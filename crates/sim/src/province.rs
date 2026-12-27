@@ -362,7 +362,7 @@ impl Game {
         Some(self.new_building(city, kind))
     }
 
-    fn new_building(&self, city: u32, kind: usize) -> Step {
+    pub(crate) fn new_building(&self, city: u32, kind: usize) -> Step {
         let build = Command::Build {
             city,
             kind,
@@ -399,7 +399,10 @@ impl Game {
         }
         debug_assert_eq!(self.cities[seat as usize].owner, nation);
         let cities = self.province_cities(seat);
-        let missing = |&c: &u32| self.wants_port(c).or_else(|| self.wants_industry(c));
+        let missing = |&c: &u32| {
+            let port = self.wants_port(c).or_else(|| self.wants_industry(c));
+            port.or_else(|| self.wants_airport(c))
+        };
         let mut best: Option<(u8, Step)> = None;
         for &city in &cities {
             let c = &self.cities[city as usize];
@@ -470,13 +473,16 @@ impl Game {
                 let good = self.world.deposit[b.cell as usize] as usize;
                 k.harvest > 0.0 && dear(good)
             }
+            Role::Airport => {
+                b.size < c.buildings[0].size && c.waiting > r.full * 12.0 * self.travellers(c)
+            }
         };
         if bigger && b.size < k.max_level {
             return Some(Upgrade::Size);
         }
         let plain = match k.role {
             Role::Center => c.happiness < r.unhappy,
-            Role::Port | Role::Industry => true,
+            Role::Port | Role::Industry | Role::Airport => true,
             Role::Military => false,
             Role::Outpost => k.harvest > 0.0,
         };

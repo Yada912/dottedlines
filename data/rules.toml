@@ -53,6 +53,28 @@ cost_per_1000km = 6.0
 foreign_partners = 3           # nearest foreign ports a new port links to
 own_partners = 6
 
+[market]
+# People find work in fields and buildings, and buy goods with what they earn.
+workers = 0.4                  # share of people who want work
+land_jobs = 0.12               # thousand people per worked cell
+power = 0.5                    # buying power without anything else; 1 is usual
+power_work = 0.45              # added when everyone has work
+power_trade = 0.35             # and when a lot of goods pass through
+power_visitors = 0.12          # and when many people fly in
+power_tax = 0.7                # taken by a tax of 100%
+power_crime = 0.4
+trade_per_1000 = 8.0           # daily money in goods that counts as a lot
+travel = 0.25                  # people per 1,000 who want to fly, each day
+fare = 0.45                    # for every person and 1,000 km
+# War cuts the trade between the two sides at once by the first number, and in
+# the end by the second. It gets there with time and with the units lost.
+war_cut = 0.5
+war_deepest = 0.95
+war_months = 24                # brings a war half of the way
+war_losses = 60                # units lost on both sides, for all of the way
+border_km = 1500               # longest road built by itself to another nation
+border_roads = 2               # for each pair of neighbours
+
 [road]
 cost_per_cell = 26.0
 days_per_cell = 1.6
@@ -119,6 +141,8 @@ crew = 2
 march_off_road = 1.0           # multiplies how much rough ground slows units
 resupply_days = 3.0            # to refill every magazine at a base
 repair_days = 30.0             # from wreck to full, at facilities level 1
+repair_price = 0.4             # of the repair cost in units.toml
+repair_broke = 0.25            # pace of repairs while the treasury is empty
 base_km = 160                  # how close to a base counts as being at it
 tanker_km = 450                # how far around a refuelling point aircraft are served
 loiter = 0.35                  # fuel use of aircraft that circle, as a share

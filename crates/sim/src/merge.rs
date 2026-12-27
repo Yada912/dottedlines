@@ -63,7 +63,11 @@ impl Game {
         c.happiness = mix(c.happiness, gone.happiness);
         c.crime = mix(c.crime, gone.crime);
         c.damage = mix(c.damage, gone.damage);
+        c.power = mix(c.power, gone.power);
         c.population = p + q;
+        c.turnover += gone.turnover;
+        c.visitors += gone.visitors;
+        c.waiting += gone.waiting;
         for g in 0..c.stock.len() {
             c.stock[g] += gone.stock[g];
             c.incoming[g] += gone.incoming[g];
@@ -111,9 +115,10 @@ impl Game {
             let other = if l.a == city { l.b } else { l.a };
             let twice =
                 |x: &Lane| x.mode == l.mode && [(x.a, x.b), (x.b, x.a)].contains(&(into, other));
-            if l.mode == Mode::Sea {
-                // One port stays, and it has routes of its own.
-                if !both && other != into {
+            if l.mode != Mode::Road {
+                // One port or airport stays, and it has routes of its own.
+                let both = both && l.mode == Mode::Sea;
+                if !both && other != into && !keep.iter().any(twice) {
                     if l.a == city {
                         l.a = into;
                     } else {

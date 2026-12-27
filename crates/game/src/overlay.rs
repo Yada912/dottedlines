@@ -214,12 +214,14 @@ impl Play {
         for l in &g.lanes {
             let (strong, own) = (picked(l), mine(l.a) || mine(l.b));
             let road = l.mode == Mode::Road;
+            let air = l.mode == Mode::Air;
             if !(own || strong || (road && size > 9.0)) {
                 continue;
             }
             let color = match (road, strong) {
                 (_, true) => WARN,
                 (true, _) => Color32::from_rgb(196, 184, 150).gamma_multiply(0.75),
+                _ if air => Color32::WHITE.gamma_multiply(0.10),
                 (false, _) => ACCENT.gamma_multiply(0.24),
             };
             let color = if l.open {
@@ -239,6 +241,8 @@ impl Play {
                         painter.line(points[..split].to_vec(), stroke);
                     }
                     painter.extend(Shape::dashed_line(&points[split - 1..], stroke, 3.0, 5.0));
+                } else if air {
+                    painter.extend(Shape::dashed_line(&points, stroke, 2.0, 6.0));
                 } else if road {
                     road_line(painter, points, l.level, color, strong, size);
                 } else {
@@ -312,11 +316,15 @@ impl Play {
             };
             let color = rgb(self.game.nations[v.owner as usize].color);
             let light = color.lerp_to_gamma(Color32::WHITE, 0.45);
-            if road {
+            if kind.mode == Mode::Air {
+                let r = 5.5 + (kind.capacity as f32 / 70.0).sqrt();
+                airliner(painter, p, dir, r * scale, light);
+            } else if road {
                 let r = 2.4 * scale;
                 painter.circle(p, r, light, Stroke::new(1.0, BACK));
             } else {
-                ship(painter, p, dir, 7.5 * scale, light, v.settlers.is_some());
+                let r = 7.5 * (kind.capacity.max(24.0) as f32 / 24.0).powf(0.28);
+                ship(painter, p, dir, r * scale, light, v.settlers.is_some());
                 // A harbour icebreaker goes ahead of ships in the ice.
                 if let Place::Moving { path, at, .. } = &v.place
                     && self
@@ -324,7 +332,7 @@ impl Play {
                         .has_channel(path[(*at as usize).min(path.len() - 1)])
                     && size > 8.0
                 {
-                    let front = p + dir * 17.0 * scale;
+                    let front = p + dir * (r + 9.0) * scale;
                     ship(painter, front, dir, 5.5 * scale, WARN, false);
                 }
                 if let Some(c) = &v.cargo
@@ -712,6 +720,22 @@ fn ship(painter: &Painter, p: Pos2, dir: Vec2, r: f32, color: Color32, settlers:
     if settlers {
         painter.circle_stroke(p, r + 3.0, Stroke::new(1.0, color));
     }
+}
+
+fn airliner(painter: &Painter, p: Pos2, dir: Vec2, r: f32, color: Color32) {
+    let side = dir.rot90();
+    let edge = Stroke::new(1.0, BACK);
+    for s in [-1.0, 1.0] {
+        let wing = vec![
+            p + dir * r * 0.25,
+            p - dir * r * 0.35 + side * s * r * 0.9,
+            p - dir * r * 0.2,
+        ];
+        painter.add(Shape::convex_polygon(wing, color, edge));
+        let tail = [p - dir * r * 0.7, p - dir * r * 0.95 + side * s * r * 0.35];
+        painter.line_segment(tail, Stroke::new(1.5, color));
+    }
+    painter.line_segment([p + dir * r, p - dir * r * 0.9], Stroke::new(2.0, color));
 }
 
 const ROAD: Color32 = Color32::from_rgb(214, 202, 166);

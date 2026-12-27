@@ -424,8 +424,10 @@ impl Game {
             let rules = &self.content.rules.war;
             let hurt = u.hp < k.hp;
             let fix = if skill > 0.0 && hurt && k.repair_cost > 0.0 {
-                let share = (1.0 - u.hp / k.hp).min(skill / rules.repair_days);
-                cost += share * k.repair_cost;
+                let broke = self.nations[u.owner as usize].money < 0.0;
+                let pace = if broke { rules.repair_broke } else { 1.0 };
+                let share = (1.0 - u.hp / k.hp).min(skill * pace / rules.repair_days);
+                cost += share * k.repair_cost * rules.repair_price;
                 share * k.hp
             } else {
                 0.0

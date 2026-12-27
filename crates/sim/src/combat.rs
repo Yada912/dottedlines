@@ -432,6 +432,9 @@ impl Game {
         if dead {
             self.nations[by as usize].kills += 1;
             self.nations[owner as usize].losses += 1;
+            for w in self.wars.iter_mut().filter(|w| w.between(by, owner)) {
+                w.lost += 1;
+            }
             let foe = self.nations[owner as usize].name.clone();
             let killer = self.unit(shooter).map(|s| s.name.clone());
             self.tell(owner, Tone::Bad, cell, format!("{name} was destroyed"));

@@ -19,6 +19,11 @@ impl Game {
         Some(ice + if shore { 135 } else { 100 })
     }
 
+    fn port_size(&self, city: u32) -> u8 {
+        let port = self.cities[city as usize].port(&self.content);
+        port.map_or(0, |b| b.size)
+    }
+
     fn harbour(&self, city: u32) -> Option<u32> {
         self.cities[city as usize]
             .port(&self.content)
@@ -186,12 +191,26 @@ impl Game {
         if from == to {
             return Err("A road needs two ends".into());
         }
-        if [from, to].iter().any(|&c| self.owner[c as usize] != nation) {
-            return Err("Roads must stay on your land".into());
+        if self.owner[from as usize] != nation {
+            return Err("Roads must start on your land".into());
         }
-        let path = self
-            .road_way(nation, &[from, to])
-            .ok_or("A road can't get there over your own land")?;
+        // A road may cross the border to a city of a nation at peace.
+        let host = self.owner[to as usize];
+        let abroad = host != nation;
+        if abroad && !self.cities.iter().any(|c| c.cell == to && c.owner == host) {
+            return Err("Roads must stay on your land, or lead to a city abroad".into());
+        }
+        if abroad && self.at_war(nation, host) {
+            return Err("You are at war with them".into());
+        }
+        if abroad && self.city_on(nation, from).is_none() {
+            return Err("A road to another nation starts in one of your cities".into());
+        }
+        let way = match abroad {
+            true => self.border_way(nation, from, to),
+            false => self.road_way(nation, &[from, to]),
+        };
+        let path = way.ok_or("A road can't get there over this land")?;
         let cost = self.road_cost(&path, level, &self.road_cells(nation));
         if cost <= 0.0 && self.lane_between(nation, from, to).is_none() {
             let linked = self.city_on(nation, from).zip(self.city_on(nation, to));
@@ -203,7 +222,8 @@ impl Game {
     }
 
     fn lane_between(&self, nation: u8, from: u32, to: u32) -> Option<usize> {
-        let (a, b) = self.city_on(nation, from).zip(self.city_on(nation, to))?;
+        let host = self.owner[to as usize];
+        let (a, b) = self.city_on(nation, from).zip(self.city_on(host, to))?;
         self.lanes
             .iter()
             .position(|l| l.mode == Mode::Road && [(l.a, l.b), (l.b, l.a)].contains(&(a, b)))
@@ -229,7 +249,8 @@ impl Game {
         self.pay(nation, cost)?;
         self.nations[nation as usize].this_month.building -= cost;
         let id = self.new_id();
-        if let Some((a, b)) = self.city_on(nation, from).zip(self.city_on(nation, to)) {
+        let host = self.owner[to as usize];
+        if let Some((a, b)) = self.city_on(nation, from).zip(self.city_on(host, to)) {
             self.lanes.push(Lane {
                 id,
                 mode: Mode::Road,
@@ -393,6 +414,7 @@ impl Game {
                 self.sky_effect(self.world.grid.pos[c as usize], |s| match k.mode {
                     Mode::Road => s.march,
                     Mode::Sea => s.sail,
+                    Mode::Air => s.fly,
                 })
             }
             _ => 1.0,
@@ -423,6 +445,9 @@ impl Game {
         self.work_on_roads();
         if self.day().is_multiple_of(30) {
             self.improve_roads();
+            for nation in 0..self.nations.len() as u8 {
+                self.link_neighbours(nation);
+            }
         }
         for nation in 0..self.nations.len() as u8 {
             let n = &self.nations[nation as usize];
@@ -508,7 +533,11 @@ impl Game {
                     .ok_or("Ships can't get there")?;
                 self.lanes[i].path = path;
             }
+            Mode::Air => return Err("Aircraft fly the shortest way".into()),
             Mode::Road => {
+                if self.cities[l.a as usize].owner != self.cities[l.b as usize].owner {
+                    return Err("A road across a border can't be moved".into());
+                }
                 if via.iter().any(|&v| self.owner[v as usize] != nation) {
                     return Err("Roads must stay on your land".into());
                 }
@@ -535,11 +564,24 @@ impl Game {
         let mut missing = Vec::new();
         for b in &c.buildings {
             let k = &self.content.buildings[b.kind];
-            let Some(kind) = k.vehicle else { continue };
-            let has = |v: &&Vehicle| v.home == city && v.kind == kind;
-            let have = self.vehicles.iter().filter(has).count() as u32;
-            let want = k.vehicles_per_size * b.size as u32;
-            missing.extend((have..want).map(|_| kind));
+            let Some(small) = k.vehicle else { continue };
+            let kinds = &self.content.vehicles;
+            // Each size level brings the biggest that fits a port of that size,
+            // and good facilities serve a few small ones more.
+            let mut want = vec![small; b.facilities.saturating_sub(1) as usize];
+            want.truncate(k.vehicles_per_size as usize * b.size as usize);
+            for level in 1..=b.size {
+                let fits = k.bigger.iter().filter(|&&v| kinds[v].berth <= level);
+                let kind = *fits.max_by_key(|&&v| kinds[v].berth).unwrap_or(&small);
+                want.extend((0..k.vehicles_per_size).map(|_| kind));
+            }
+            let mine = self.vehicles.iter().filter(|v| v.home == city);
+            for v in mine {
+                if let Some(i) = want.iter().position(|&w| w == v.kind) {
+                    want.swap_remove(i);
+                }
+            }
+            missing.extend(want);
         }
         for kind in missing {
             let id = self.new_id();
@@ -554,6 +596,8 @@ impl Game {
                 },
                 cargo: None,
                 settlers: None,
+                people: 0.0,
+                fares: 0.0,
                 earned: 0.0,
             });
         }
@@ -567,10 +611,13 @@ impl Game {
                 Place::Docked { city, until } => {
                     let (city, until) = (*city, *until);
                     let port = self.cities[city as usize].port(&self.content);
-                    let shut = port.is_some_and(|p| p.broken > 0.0)
-                        && self.content.vehicles[self.vehicles[i].kind].mode == Mode::Sea;
+                    let mode = self.content.vehicles[self.vehicles[i].kind].mode;
+                    let shut = port.is_some_and(|p| p.broken > 0.0) && mode == Mode::Sea;
                     if self.tick >= until && !shut {
-                        self.dispatch(i, city);
+                        match mode {
+                            Mode::Air => self.fly_out(i, city),
+                            _ => self.dispatch(i, city),
+                        }
                     }
                 }
                 Place::Moving { path, at, to } => {
@@ -602,14 +649,19 @@ impl Game {
         let role = match k.mode {
             Mode::Sea => Role::Port,
             Mode::Road => Role::Center,
+            Mode::Air => Role::Airport,
         };
-        let b = self.cities[city as usize].building(self.content.building(role));
+        let at = |b: &&Building| self.content.buildings[b.kind].role == role;
+        let b = self.cities[city as usize].buildings.iter().find(at);
         let level = b.map_or(1, |b| b.facilities) as f64;
         (k.load_days * 24.0 / (1.0 + 0.35 * (level - 1.0))) as u64
     }
 
     fn arrive(&mut self, i: usize, to: u32) {
         let (owner, kind) = (self.vehicles[i].owner, self.vehicles[i].kind);
+        if self.vehicles[i].people > 0.0 {
+            self.let_out(i, to);
+        }
         if let Some(cargo) = self.vehicles[i].cargo.take() {
             let city = &self.cities[to as usize];
             let g = cargo.good;
@@ -620,6 +672,7 @@ impl Game {
             let (host, cell) = (city.owner, city.cell);
             let city = &mut self.cities[to as usize];
             city.stock[g] += amount;
+            city.turnover += sale / 30.0;
             city.incoming[g] = (city.incoming[g] - cargo.amount).max(0.0);
             let mut profit = sale - cargo.paid;
             if host != owner {
@@ -711,28 +764,29 @@ impl Game {
         let mut best: Option<(f64, usize, u32, Option<Cargo>)> = None;
         let mut way_home = None;
         for (l, lane) in self.lanes.iter().enumerate() {
-            if self.icebound(lane)
-                || lane.mode != kind.mode
-                || !lane.usable()
-                || !self.lane_safe(lane, v.owner)
-            {
+            if self.icebound(lane) || lane.mode != kind.mode || !lane.usable() {
                 continue;
             }
             let Some(to) = lane.other(city) else { continue };
+            // War scares off many, but never all of the trade.
+            let room = kind.capacity * self.lane_share(lane, v.owner);
+            if room <= 0.0 || (kind.berth > 1 && self.port_size(to) < kind.berth) {
+                continue;
+            }
             if to == v.home {
                 way_home = Some((l, to));
             }
             let km = lane.path.len() as f64 * self.world.cell_km as f64;
             let speed = match lane.mode {
                 Mode::Road => self.content.rules.road.levels[lane.level as usize].speed,
-                Mode::Sea => 1.0,
+                _ => 1.0,
             };
             let days = km / (kind.speed_kmh * speed) / 24.0 + 2.0 * kind.load_days;
-            let running = trade.cost_per_1000km * km / 1000.0;
-            let out = self.best_load(city, to, v.owner, kind.capacity, 0.0);
+            let running = trade.cost_per_1000km * kind.running * km / 1000.0;
+            let out = self.best_load(city, to, v.owner, room, 0.0);
             let others = fetching[to as usize];
             let back = self
-                .best_load(to, city, v.owner, kind.capacity, others)
+                .best_load(to, city, v.owner, room, others)
                 .map_or(0.0, |b| b.1 - running);
             let (cargo, out) = match out {
                 Some((c, p)) if p - running > trade.min_profit => (Some(c), p - running),
@@ -766,8 +820,9 @@ impl Game {
         let mut cargo = cargo;
         if let Some(c) = &mut cargo {
             self.cities[city as usize].stock[c.good] -= c.amount;
+            self.cities[city as usize].turnover += c.paid / 30.0;
             self.cities[to as usize].incoming[c.good] += c.amount;
-            c.paid += trade.cost_per_1000km * km / 1000.0;
+            c.paid += trade.cost_per_1000km * kind.running * km / 1000.0;
         }
         self.vehicles[i].cargo = cargo;
         self.vehicles[i].place = Place::Moving { path, at: 0.0, to };

@@ -17,6 +17,7 @@ pub mod grid;
 pub mod ice;
 pub mod land;
 pub mod maps;
+pub mod market;
 pub mod merge;
 pub mod names;
 mod noise;

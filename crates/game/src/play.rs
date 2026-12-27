@@ -1391,6 +1391,7 @@ impl Play {
         match mode {
             Mode::Sea => "Sea route",
             Mode::Road => "Road",
+            Mode::Air => "Air route",
         }
     }
 }

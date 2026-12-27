@@ -848,6 +848,10 @@ impl Play {
             let days = self.game.day() - w.since;
             ui.horizontal(|ui| {
                 ui.label(RichText::new(format!("At war for {days} days")).color(BAD));
+                let cut = self.game.war_cut(PLAYER, nation) * 100.0;
+                let text = RichText::new(format!("trade -{cut:.0}%")).color(WARN);
+                let hint = "War cuts the trade between you, deeper with time and losses";
+                ui.label(text).on_hover_text(hint);
                 right(ui, |ui| {
                     let text = match w.offer {
                         Some(o) if o == nation => "Accept peace",
@@ -861,7 +865,7 @@ impl Play {
             });
         } else if self.confirm_war == Some(nation) {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Trade with them stops").color(WARN));
+                ui.label(RichText::new("Halves trade with them").color(WARN));
                 right(ui, |ui| {
                     if ui.small_button("Cancel").clicked() {
                         self.confirm_war = None;

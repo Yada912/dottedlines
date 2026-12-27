@@ -3,6 +3,8 @@
 #   facilities  how well it supports them (loading speed, efficiency)
 # `icon` names a drawing in icons.toml. `water` is for buildings on a coast: the
 # smallest sea or lake that will do, in map cells. They can't be built elsewhere.
+# `jobs` is work for that many thousand people per size level. `bigger` lists larger
+# vehicles it gets once its size reaches their `berth` in vehicles.toml.
 # `tech` is an id in tech.toml it needs.
 # The price of an upgrade is cost * level ^ 1.5.
 #
@@ -25,6 +27,7 @@ max_level = 8
 housing = 45                 # thousand people per size level
 storage = 220                # units of each good per size level
 vehicle = "truck"
+jobs = 7
 vehicles_per_size = 1
 facilities_comfort = 0.03    # happiness per facilities level
 
@@ -39,6 +42,8 @@ build_days = 30
 max_level = 8
 storage = 160
 vehicle = "freighter"
+bigger = ["bulk_carrier", "container_ship", "super_freighter"]
+jobs = 5
 vehicles_per_size = 2
 facilities_comfort = 0.0
 
@@ -53,10 +58,25 @@ max_level = 8
 storage = 60
 inputs = { ore = 2.4, timber = 1.2 }   # per day, per size level
 outputs = { wares = 4.0 }
+jobs = 12
+
+[airport]
+name = "Airport"
+icon = "airliner"
+role = "airport"             # flies people between cities, not units
+cost = 1700
+upkeep_per_year = 420
+build_days = 35
+max_level = 6
+vehicle = "airliner"
+bigger = ["jetliner", "wide_body"]
+vehicles_per_size = 1
+jobs = 5
 
 # Military buildings: size is how many units they support and raise at once,
 # facilities make training and repairs faster.
 [barracks]
+jobs = 2
 name = "Army base"
 icon = "tent"
 role = "military"
@@ -67,6 +87,7 @@ max_level = 8
 supports = 5
 
 [naval_yard]
+jobs = 6
 name = "Naval yard"
 icon = "shipyard"
 water = 60
@@ -78,6 +99,7 @@ max_level = 8
 supports = 4                 # warships and submarines
 
 [airbase]
+jobs = 3
 name = "Airbase"
 icon = "runway"
 role = "military"
@@ -88,6 +110,7 @@ max_level = 8
 supports = 4
 
 [space_centre]
+jobs = 5
 tech = "icbm"
 name = "Space centre"
 icon = "rocket"
@@ -99,6 +122,7 @@ max_level = 4
 supports = 3
 
 [mine]
+jobs = 5
 name = "Mine"
 icon = "mine"
 role = "outpost"
@@ -110,6 +134,7 @@ max_level = 5
 about = "Digs up the deposit it stands on"
 
 [oil_rig]
+jobs = 3
 tech = "offshore"
 name = "Offshore rig"
 icon = "rig"

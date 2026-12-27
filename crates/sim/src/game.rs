@@ -127,6 +127,8 @@ pub struct Nation {
 pub struct Ledger {
     pub taxes: f64,
     pub trade: f64,
+    /// What airliners earn.
+    pub flights: f64,
     pub tariffs: f64,
     pub upkeep: f64,
     pub security: f64,
@@ -143,6 +145,7 @@ impl Ledger {
     pub fn running(&self) -> f64 {
         self.taxes
             + self.trade
+            + self.flights
             + self.tariffs
             + self.upkeep
             + self.security
@@ -175,6 +178,13 @@ pub struct City {
     pub support: f64,
     pub food_met: f64,
     pub comfort_met: f64,
+    /// What people here can buy, where 1 is usual.
+    pub power: f64,
+    /// Money in goods that comes and goes, and people who fly in, per day.
+    pub turnover: f64,
+    pub visitors: f64,
+    /// Travellers at the airport.
+    pub waiting: f64,
     /// Tax and security look after themselves.
     pub auto: bool,
     /// The first is always the city centre.
@@ -316,6 +326,9 @@ pub struct Vehicle {
     pub place: Place,
     pub cargo: Option<Cargo>,
     pub settlers: Option<Settlers>,
+    /// Passengers, and what their tickets bring in on arrival.
+    pub people: f64,
+    pub fares: f64,
     /// Lifetime trading profit.
     pub earned: f64,
 }

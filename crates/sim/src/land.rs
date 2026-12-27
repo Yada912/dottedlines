@@ -204,6 +204,8 @@ impl Game {
                     target,
                     budget,
                 }),
+                people: 0.0,
+                fares: 0.0,
                 earned: 0.0,
             });
             return Ok(());
@@ -336,6 +338,10 @@ impl Game {
             support: 0.0,
             food_met: 1.0,
             comfort_met: 0.0,
+            power: 0.9,
+            turnover: 0.0,
+            visitors: 0.0,
+            waiting: 0.0,
             auto: true,
             buildings: vec![Building {
                 id,

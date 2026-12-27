@@ -293,6 +293,7 @@ impl Play {
         for (name, v) in [
             ("Taxes", l.taxes),
             ("Trade", l.trade),
+            ("Air travel", l.flights),
             ("Tariffs from visitors", l.tariffs),
             ("Upkeep", l.upkeep),
             ("Security", l.security),
@@ -428,7 +429,35 @@ impl Play {
             "Happiness",
             c.happiness,
             mood_color(c.happiness),
-            "Food, comforts and facilities raise it. Taxes and crime lower it. Happy cities grow.",
+            &causes(
+                "Happy cities grow and have less crime",
+                &self.game.mood_parts(&c),
+            ),
+        );
+        meter(
+            ui,
+            "Wealth",
+            c.power,
+            level_color(c.power / 1.3),
+            &causes(
+                "What people can pay. It raises taxes, happiness, travel and the demand for goods",
+                &self.game.power_parts(&c),
+            ),
+        );
+        meter(
+            ui,
+            "Work",
+            self.game.employment(&c),
+            level_color(self.game.employment(&c)),
+            &format!(
+                "{} of the {} who want work have it. Factories give the most work",
+                people(
+                    self.game
+                        .jobs(&c)
+                        .min(c.population * self.game.content.rules.market.workers)
+                ),
+                people(c.population * self.game.content.rules.market.workers)
+            ),
         );
         meter(
             ui,
@@ -449,7 +478,10 @@ impl Play {
             "Crime",
             c.crime,
             level_color(1.0 - c.crime * 3.0),
-            "Costs taxes, cargo and happiness",
+            &causes(
+                "Costs taxes, cargo and happiness",
+                &self.game.crime_parts(&c),
+            ),
         );
 
         if mine {
@@ -935,6 +967,9 @@ impl Play {
             (_, Some(_)) => {
                 row(ui, "Carrying", "Settlers");
             }
+            _ if v.people > 0.0 => {
+                row(ui, "Carrying", format!("{:.0} passengers", v.people));
+            }
             _ => {
                 row(ui, "Carrying", "Nothing");
             }
@@ -943,7 +978,9 @@ impl Play {
             row(ui, "Home", name(v.home));
             row(ui, "Earned so far", gain(v.earned));
         }
-        row(ui, "Capacity", format!("{:.0} units", kind.capacity));
+        let air = kind.mode == dl_sim::content::Mode::Air;
+        let unit = if air { "people" } else { "units" };
+        row(ui, "Capacity", format!("{:.0} {unit}", kind.capacity));
         row(ui, "Speed", format!("{:.0} km/h", kind.speed_kmh));
         row(ui, "Upkeep per year", money(kind.upkeep_per_year));
         if ui.button("Go to it").clicked()
@@ -1382,10 +1419,23 @@ fn level_color(v: f64) -> Color32 {
     }
 }
 
+/// What a number does, and a line for everything that makes it up.
+fn causes(what: &str, parts: &dl_sim::market::Parts) -> String {
+    let mut text = format!("{what}.\n");
+    for (name, v) in parts.iter().filter(|p| p.1.abs() >= 0.005) {
+        text += &format!("\n{:+.0}%  {name}", v * 100.0);
+    }
+    text
+}
+
 pub fn size_hint(k: &dl_sim::content::BuildingKind) -> String {
     match k.role {
         Role::Center => format!("Houses {} more people", people(k.housing)),
-        Role::Port => format!("Adds {} trading ships", k.vehicles_per_size),
+        Role::Port => format!(
+            "Adds {} trading ships, larger ones as the port grows",
+            k.vehicles_per_size
+        ),
+        Role::Airport => "Flies people between cities, larger airliners as it grows".into(),
         Role::Industry => "Adds a production line".into(),
         Role::Military => format!("Supports {} more units", k.supports),
         Role::Outpost => k.about.clone(),
@@ -1395,7 +1445,8 @@ pub fn size_hint(k: &dl_sim::content::BuildingKind) -> String {
 pub fn facilities_hint(k: &dl_sim::content::BuildingKind) -> String {
     match k.role {
         Role::Center => "Makes people happier and speeds up trucks".into(),
-        Role::Port => "Loads and unloads ships faster".into(),
+        Role::Port => "Loads and unloads ships faster, with a few more small ones".into(),
+        Role::Airport => "Turns airliners around faster".into(),
         Role::Industry => "Makes more from the same inputs".into(),
         Role::Military => "Raises, trains and repairs units faster".into(),
         Role::Outpost if k.harvest > 0.0 => "Gets more out of the ground".into(),

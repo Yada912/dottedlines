@@ -67,6 +67,8 @@ pub enum Role {
     Center,
     Port,
     Industry,
+    /// Carries people, not goods.
+    Airport,
     /// Raises and supports units.
     Military,
     /// Stands on its own away from a city: mines, rigs, depots, forward bases.
@@ -110,7 +112,11 @@ pub struct BuildingKind {
     pub housing: f64,
     pub storage: f64,
     pub vehicle: Option<usize>,
+    /// Larger vehicles it gets as it grows.
+    pub bigger: Vec<usize>,
     pub vehicles_per_size: u32,
+    /// Work for this many thousand people per size level.
+    pub jobs: f64,
     pub facilities_comfort: f64,
     /// Units per size level.
     pub supports: u32,
@@ -133,6 +139,8 @@ pub struct BuildingKind {
 pub enum Mode {
     Sea,
     Road,
+    /// Between airports, and only for people.
+    Air,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,6 +165,12 @@ pub struct VehicleKind {
     pub upkeep_per_year: f64,
     #[serde(default)]
     pub cost: f64,
+    /// The smallest port or airport that can take it.
+    #[serde(default = "first")]
+    pub berth: u8,
+    /// Times the usual cost of a km.
+    #[serde(default = "whole")]
+    pub running: f64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -172,6 +186,7 @@ pub struct Rules {
     pub land: LandRules,
     pub city: CityRules,
     pub trade: TradeRules,
+    pub market: crate::market::MarketRules,
     pub road: RoadRules,
     pub ai: AiRules,
     pub war: WarRules,
@@ -313,6 +328,8 @@ pub struct WarRules {
     pub march_off_road: f64,
     pub resupply_days: f64,
     pub repair_days: f64,
+    pub repair_price: f64,
+    pub repair_broke: f64,
     pub base_km: f32,
     /// How far around a refuelling point aircraft are served.
     pub tanker_km: f32,
@@ -698,6 +715,10 @@ struct RawBuilding {
     storage: f64,
     vehicle: Option<String>,
     #[serde(default)]
+    bigger: Vec<String>,
+    #[serde(default)]
+    jobs: f64,
+    #[serde(default)]
     vehicles_per_size: u32,
     #[serde(default)]
     facilities_comfort: f64,
@@ -723,6 +744,12 @@ struct RawBuilding {
     outputs: BTreeMap<String, f64>,
 }
 
+fn first() -> u8 {
+    1
+}
+fn whole() -> f64 {
+    1.0
+}
 fn one() -> f32 {
     1.0
 }
@@ -1003,12 +1030,12 @@ impl Content {
         let icons: BTreeMap<String, Icon> = parse("icons", Value::Table(take("icons")))?;
         let mut buildings = Vec::new();
         for (id, b) in &raw_buildings {
-            let vehicle = match &b.vehicle {
-                None => None,
-                Some(v) => Some(vehicles.iter().position(|x| x.id == *v).ok_or_else(|| {
-                    format!("buildings.toml: there is no vehicle called \"{v}\"")
-                })?),
+            let find_vehicle = |v: &String| {
+                let at = vehicles.iter().position(|x| x.id == *v);
+                at.ok_or_else(|| format!("buildings.toml: there is no vehicle called \"{v}\""))
             };
+            let vehicle = b.vehicle.as_ref().map(find_vehicle).transpose()?;
+            let bigger = b.bigger.iter().map(find_vehicle);
             let ids = |list: &[String]| {
                 let find = |x: &String| {
                     let at = raw_buildings.iter().position(|r| r.0 == *x);
@@ -1041,6 +1068,8 @@ impl Content {
                 housing: b.housing,
                 storage: b.storage,
                 vehicle,
+                bigger: bigger.collect::<Result<_, _>>()?,
+                jobs: b.jobs,
                 vehicles_per_size: b.vehicles_per_size,
                 facilities_comfort: b.facilities_comfort,
                 supports: b.supports,

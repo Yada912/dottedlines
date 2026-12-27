@@ -1,8 +1,7 @@
 //! War and peace, and how computer nations arm themselves and fight.
 
-use crate::content::{Class, Domain, Guidance, Mode, Role, UnitKind};
+use crate::content::{Class, Domain, Guidance, Role, UnitKind};
 use crate::game::*;
-use crate::grid::NONE;
 use crate::units::*;
 use serde::{Deserialize, Serialize};
 
@@ -11,6 +10,8 @@ pub struct War {
     pub a: u8,
     pub b: u8,
     pub since: u64,
+    /// Units that both sides have lost to each other.
+    pub lost: u32,
     /// Who has asked for peace.
     pub offer: Option<u8>,
 }
@@ -49,6 +50,7 @@ impl Game {
             a: me,
             b: on,
             since: self.day(),
+            lost: 0,
             offer: None,
         });
         self.change_trust(on, me, -60.0);
@@ -506,19 +508,5 @@ impl Game {
                 },
             );
         }
-    }
-
-    /// Merchant ships stay away from enemy ports.
-    pub(crate) fn lane_safe(&self, lane: &Lane, owner: u8) -> bool {
-        let of = |c: u32| {
-            if c == NONE {
-                owner
-            } else {
-                self.cities[c as usize].owner
-            }
-        };
-        let (a, b) = (of(lane.a), of(lane.b));
-        !(self.at_war(a, owner) || self.at_war(b, owner) || self.at_war(a, b))
-            && (lane.mode == Mode::Sea || a == b || lane.usable())
     }
 }

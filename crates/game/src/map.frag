@@ -120,10 +120,14 @@ vec3 weather(vec3 c) {
 }
 
 // Heights with ridges and gullies that the map is too coarse to hold.
+// Turned, so that the ridges don't line up with the axes of the noise.
+const mat3 TURN = mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
+
 float relief(float height, vec3 place) {
+    vec3 turned = TURN * place;
     float rugged = smoothstep(700.0, 2600.0, height);
-    float a = 1.0 - abs(noise(place * 1.9 + 5.0));
-    float b = 1.0 - abs(noise(place * 4.7 + 9.0));
+    float a = 1.0 - abs(noise(turned * 1.9 + 5.0));
+    float b = 1.0 - abs(noise(TURN * turned * 4.7 + 9.0));
     float carved = a * a * 0.7 + b * b * 0.35;
     if (u_cell_size > 40.0) carved += (1.0 - abs(noise(place * 12.0))) * 0.13;
     return height / 1000.0 + carved * (0.12 + 2.3 * rugged);

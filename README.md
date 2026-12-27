@@ -105,6 +105,10 @@ province, or turn off automatic roads.
 - **Worlds:** continents drift and collide, which raises mountain chains, island arcs
   behind deep trenches, volcanic chains and archipelagos. Rivers run from the wet
   mountains to the sea.
+- **Economy:** ports take bigger ships as they grow, trucks trade across borders and
+  airports fly people between cities. People need work, and those who earn more buy
+  more. War halves the trade between two nations, and more as it drags on. Point at
+  a bar in a city to see what makes it up.
 - **Sea ice:** cold seas freeze in winter and close to ships. Harbours near ice keep
   icebreakers of their own, and an icebreaker ship opens a way for your fleet.
 - **Weather:** rain, cyclones, gales, snow, sandstorms and fog follow the climate of

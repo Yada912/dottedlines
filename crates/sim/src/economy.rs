@@ -2,6 +2,7 @@
 
 use crate::content::{Need, Role, Stands};
 use crate::game::*;
+use crate::market::total;
 use crate::tech::Bonus;
 use crate::units::Host;
 use glam::Vec3;
@@ -93,7 +94,12 @@ impl Game {
         // People use goods.
         let (mut food, mut foods, mut comfort, mut comforts) = (0.0, 0.0, 0.0, 0.0);
         for (g, good) in content.goods.iter().enumerate() {
-            let want = good.demand * c.population;
+            // Food is always needed; the rest depends on what people can pay.
+            let buys = match good.need {
+                Need::Comfort => c.power,
+                _ => 1.0,
+            };
+            let want = good.demand * c.population * buys;
             let got = want.min(c.stock[g]);
             c.stock[g] = (c.stock[g] - got).min(storage);
             c.used[g] += got;
@@ -111,16 +117,10 @@ impl Game {
         c.food_met += (met(food, foods) - c.food_met) * 0.15;
         c.comfort_met += (met(comfort, comforts) - c.comfort_met) * 0.15;
 
-        let ease: f64 = c
-            .buildings
-            .iter()
-            .map(|b| content.buildings[b.kind].facilities_comfort * b.facilities as f64)
-            .sum();
-        let crowd = c.population / (c.population + 400.0);
-        let crime = 0.10 + 0.5 * crowd + 0.3 * (0.6 - c.happiness) - 0.45 * c.security;
+        self.run_market(c);
+        let crime = total(&self.crime_parts(c));
         c.crime += (crime.clamp(0.0, 1.0) - c.crime) * 0.04;
-        let mood =
-            0.48 + 0.22 * c.food_met + 0.24 * c.comfort_met + ease - 1.1 * c.tax - 0.5 * c.crime;
+        let mood = total(&self.mood_parts(c));
         c.happiness += (mood.clamp(0.0, 1.0) - c.happiness) * 0.04;
 
         let room = 1.0 - c.population / c.housing(content).max(1.0);
@@ -140,7 +140,7 @@ impl Game {
             c.security = c.security.clamp(0.05, 0.9);
         }
 
-        let wealth = 0.8 + 0.8 * c.comfort_met;
+        let wealth = 0.4 + 0.4 * c.comfort_met + 0.7 * c.power;
         let taxes = c.population * rules.tax_base * wealth * c.tax * (1.0 - 0.5 * c.crime);
         let guards = c.population * rules.security_cost * c.security;
         let upkeep: f64 = c
@@ -614,8 +614,11 @@ impl Game {
                 if role == Role::Port && size == 1 {
                     self.open_sea_lanes(city);
                 }
-                self.supply_vehicles(city);
+                if role == Role::Airport && size == 1 {
+                    self.open_air_routes(city);
+                }
             }
+            self.supply_vehicles(city);
         }
     }
 }
@@ -648,6 +651,10 @@ fn placeholder() -> City {
         support: 0.0,
         food_met: 0.0,
         comfort_met: 0.0,
+        power: 0.9,
+        turnover: 0.0,
+        visitors: 0.0,
+        waiting: 0.0,
         auto: false,
         buildings: Vec::new(),
         stock: Vec::new(),

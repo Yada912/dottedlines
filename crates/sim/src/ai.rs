@@ -125,7 +125,9 @@ impl Game {
         }
         let city = mine[self.rng.below(mine.len())];
         let c = &self.cities[city as usize];
-        if let Some((build, cost, _)) = self.wants_industry(city)
+        if let Some((build, cost, _)) = self
+            .wants_industry(city)
+            .or_else(|| self.wants_airport(city))
             && spare > cost + 300.0
         {
             let _ = self.apply(me, build);

@@ -40,12 +40,12 @@ The panels for units, bases, contacts, war and peace.
 - uses: game/hud, game/play, game/spies, game/style, game/symbols, sim/content, sim/game, sim/units
 - used by: game/bar, game/hud, game/play
 
-## game/hud (1400 lines)
+## game/hud (1450 lines)
 
 The panels around the map.
 
 - functions: date, hud, figure, right, size_hint, facilities_hint
-- uses: game/bar, game/forces, game/menu, game/play, game/style, sim/content, sim/game, sim/units
+- uses: game/bar, game/forces, game/menu, game/play, game/style, sim/content, sim/game, sim/market, sim/units
 - used by: game/bar, game/forces, game/lab, game/spies
 
 ## game/lab (1250 lines)
@@ -156,14 +156,14 @@ Shooting, missiles, interception, and taking land.
 - uses: sim/content, sim/game, sim/grid, sim/province, sim/units
 - used by: game/symbols, sim/game, sim/sense
 
-## sim/content (1350 lines)
+## sim/content (1400 lines)
 
 Everything a mod can change, loaded from TOML files.
 
 - types: Good, Need, Deposit, Terrain, Role, Stands, Icon, BuildingKind, Mode, VehicleRole, VehicleKind, Rules, TechRules, DivisionRules, ProvinceRules, Outposts, WorldRules, LandRules, CityRules, Rank, TradeRules, RoadRules, RoadLevel, AiRules, Level, WarRules, Trim, Industry, Tier, Domain, Class, Guidance, Weapon, UnitKind, Names, Content, ModInfo
 - functions: and, id, name, has_radar, emits, de_color, installed_mods, switch_mod, load, building
-- uses: sim/division, sim/ice, sim/maps, sim/names, sim/spies, sim/tech, sim/weather
-- used by: game/bar, game/forces, game/hud, game/lab, game/menu, game/overlay, game/play, game/symbols, sim/air, sim/combat, sim/division, sim/economy, sim/game, sim/ice, sim/land, sim/merge, sim/names, sim/province, sim/scenario, sim/sense, sim/spies, sim/tech, sim/trade, sim/units, sim/war, sim/weather, sim/worldgen
+- uses: sim/division, sim/ice, sim/maps, sim/market, sim/names, sim/spies, sim/tech, sim/weather
+- used by: game/bar, game/forces, game/hud, game/lab, game/menu, game/overlay, game/play, game/symbols, sim/air, sim/combat, sim/division, sim/economy, sim/game, sim/ice, sim/land, sim/market, sim/merge, sim/names, sim/province, sim/scenario, sim/sense, sim/spies, sim/tech, sim/trade, sim/units, sim/war, sim/weather, sim/worldgen
 
 ## sim/division (300 lines)
 
@@ -179,7 +179,7 @@ Divisions: presets of units that are raised, shown and sent as one.
 What cities make, use, build and pay.
 
 - functions: price_at, price, run_cities, output, upgrade_cost, building_site, keeper, find_building, building_by_id, add_building, remove, hand_over, city_rank, build, quay, berth, best_harbour, upgrade, advance_building, a
-- uses: sim/content, sim/game, sim/noise, sim/tech, sim/units
+- uses: sim/content, sim/game, sim/market, sim/noise, sim/tech, sim/units
 - used by: game/play, sim/units
 
 ## sim/game (1000 lines)
@@ -189,7 +189,7 @@ The state of a game, the commands that change it, and the clock.
 - types: Game, Nation, Ledger, City, Building, Work, Upgrade, Lane, Track, Vehicle, Place, Cargo, Settlers, Front, Event, Tone, Payment, Command
 - functions: running, total, work_speed, building, port, docks, housing, storage, usable, other, new, with, level, day, apply, step, step_part, own_city, lane, own_lane, valid, pay, tell, new_id, settler_kind
 - uses: sim/air, sim/combat, sim/content, sim/division, sim/grid, sim/names, sim/noise, sim/province, sim/sense, sim/spies, sim/tech, sim/units, sim/war, sim/weather, sim/worldgen
-- used by: game/bar, game/forces, game/hud, game/lab, game/overlay, game/play, game/spies, game/symbols, sim/ai, sim/air, sim/combat, sim/division, sim/economy, sim/ice, sim/land, sim/merge, sim/names, sim/province, sim/save, sim/scenario, sim/sense, sim/spies, sim/tech, sim/trade, sim/units, sim/war, sim/weather
+- used by: game/bar, game/forces, game/hud, game/lab, game/overlay, game/play, game/spies, game/symbols, sim/ai, sim/air, sim/combat, sim/division, sim/economy, sim/ice, sim/land, sim/market, sim/merge, sim/names, sim/province, sim/save, sim/scenario, sim/sense, sim/spies, sim/tech, sim/trade, sim/units, sim/war, sim/weather
 
 ## sim/grid (300 lines)
 
@@ -197,7 +197,7 @@ The cell grid under every map.
 
 - types: Shape, Grid
 - functions: new, len, is_empty, is_globe, near, dist, nearest, uv, at_uv, within, lon_lat, from_lon_lat
-- used by: game/map_gl, game/overlay, game/view, sim/ai, sim/combat, sim/game, sim/land, sim/maps, sim/merge, sim/path, sim/plates, sim/province, sim/trade, sim/war, sim/worldgen
+- used by: game/map_gl, game/overlay, game/view, sim/ai, sim/combat, sim/game, sim/land, sim/maps, sim/market, sim/merge, sim/path, sim/plates, sim/province, sim/trade, sim/worldgen
 
 ## sim/ice (150 lines)
 
@@ -230,6 +230,15 @@ Map presets: a small TOML file, with an optional greyscale height image.
 - functions: read, is_globe, spec
 - uses: sim/grid, sim/worldgen
 - used by: sim/content
+
+## sim/market (350 lines)
+
+What makes a city rich and content, how people travel, and what war does to trade. Every sum here is a list of causes, so the game can show them.
+
+- types: MarketRules
+- functions: total, jobs, employment, power_parts, mood_parts, crime_parts, run_market, travellers, war_cut, lane_share, open_air_routes, fly_out, let_out, border_way, link_neighbours, wants_airport
+- uses: sim/content, sim/game, sim/grid, sim/province
+- used by: game/hud, sim/content, sim/economy
 
 ## sim/merge (250 lines)
 
@@ -277,9 +286,9 @@ The shape of a generated world: continents that broke apart, plates that push ag
 Provinces: which cities share one, and plans that run them.
 
 - types: Growth, Plan
-- functions: active, seat_of, province_cities, province_size, can_share, share_province, split_province, leave_province, set_plan, plan_purse, run_provinces, next_mine_road, pick_deposit, wants_port, wants_industry
+- functions: active, seat_of, province_cities, province_size, can_share, share_province, split_province, leave_province, set_plan, plan_purse, run_provinces, next_mine_road, pick_deposit, wants_port, wants_industry, new_building
 - uses: sim/content, sim/game, sim/grid
-- used by: game/bar, sim/combat, sim/game, sim/land
+- used by: game/bar, sim/combat, sim/game, sim/land, sim/market
 
 ## sim/save (50 lines)
 
@@ -322,7 +331,7 @@ Technology: research, the parts units carry, and bringing new parts to units tha
 - uses: sim/content, sim/game, sim/units
 - used by: game/lab, sim/content, sim/division, sim/economy, sim/game, sim/trade
 
-## sim/trade (800 lines)
+## sim/trade (850 lines)
 
 Routes, and the vehicles that carry goods along them.
 
@@ -343,8 +352,8 @@ Units: raising, training, grouping, orders and movement.
 War and peace, and how computer nations arm themselves and fight.
 
 - types: War
-- functions: between, other, at_war, enemies, declare_war, offer_peace, seat, fall, strength, plan_wars, run_missions, lane_safe
-- uses: sim/content, sim/game, sim/grid, sim/units
+- functions: between, other, at_war, enemies, declare_war, offer_peace, seat, fall, strength, plan_wars, run_missions
+- uses: sim/content, sim/game, sim/units
 - used by: sim/game
 
 ## sim/weather (350 lines)

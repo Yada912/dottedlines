@@ -50,6 +50,7 @@ impl Game {
         for city in 0..self.cities.len() as u32 {
             self.supply_vehicles(city);
             self.open_sea_lanes(city);
+            self.open_air_routes(city);
         }
         self.events.clear();
         self.apply(1, Command::DeclareWar { nation: PLAYER })
@@ -93,11 +94,12 @@ impl Game {
             if self.cities[i].owner != nation {
                 continue;
             }
-            self.cities[i].population = if i == city { 160.0 } else { 45.0 };
-            self.cities[i].buildings[0].size = if i == city { 4 } else { 2 };
+            self.cities[i].population = if i == city { 300.0 } else { 90.0 };
+            self.cities[i].buildings[0].size = if i == city { 7 } else { 3 };
             for kind in 0..self.content.buildings.len() {
                 let role = self.content.buildings[kind].role;
-                if !(role == Role::Port || (role == Role::Military && i == city)) {
+                let main = matches!(role, Role::Military | Role::Airport) && i == city;
+                if !(role == Role::Port || main) {
                     continue;
                 }
                 let cell = match self.content.buildings[kind].water {
@@ -108,6 +110,7 @@ impl Game {
                 // Room to raise a division straight away.
                 let size = match role {
                     Role::Military => 6,
+                    Role::Airport => 2,
                     _ if i == city => 4,
                     _ => 1,
                 };
