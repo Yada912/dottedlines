@@ -54,7 +54,10 @@ province, or turn off automatic roads.
   Mediterranean. Plates, wind, rain and rivers shape the generated ones.
 - **Land:** pick a target and a budget, and your nation grows towards it. With a
   port, settlers can sail to other shores.
-- **Provinces:** every city has one. Borders are automatic until you paint them.
+- **Provinces:** every city has one, and two cities can share. Click its land to
+  open it. Within a monthly budget it can harvest deposits, expand to a size you
+  set, and upgrade buildings, either when needed or up to a level. Borders are
+  automatic until you paint them.
 - **Cities:** people need food and comforts. Taxes, crime and facilities affect
   their mood, and happy cities grow.
 - **Buildings:** each has a size (how much it supports) and facilities (how well).

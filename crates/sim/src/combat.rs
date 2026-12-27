@@ -3,6 +3,7 @@
 use crate::content::{Class, Domain, Guidance, Mode, Role, Weapon};
 use crate::game::*;
 use crate::grid::NONE;
+use crate::province::Plan;
 use crate::units::*;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
@@ -706,7 +707,13 @@ impl Game {
     }
 
     pub(crate) fn take_city(&mut self, city: u32, to: u8) {
+        self.leave_province(city);
         let c = &mut self.cities[city as usize];
+        c.plan = Plan {
+            budget: c.plan.budget,
+            cells: c.plan.cells,
+            ..Plan::default()
+        };
         let from = std::mem::replace(&mut c.owner, to);
         c.happiness *= 0.5;
         c.population *= 0.9;

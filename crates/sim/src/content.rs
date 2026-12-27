@@ -166,7 +166,23 @@ pub struct Rules {
     pub war: WarRules,
     pub industry: Industry,
     pub outposts: Outposts,
+    pub province: ProvinceRules,
     pub world: WorldRules,
+}
+/// Sharing provinces, and when their plans act.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ProvinceRules {
+    pub cities: u32,
+    pub share_km: f32,
+    pub budget: f64,
+    pub cells: u32,
+    pub save_months: f64,
+    pub claim_step: f64,
+    pub stay_close: f64,
+    pub crowded: f64,
+    pub unhappy: f64,
+    pub full: f64,
+    pub dear: f64,
 }
 /// How far from their city structures may stand.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -230,6 +246,8 @@ pub struct RoadLevel {
     pub pace: f64,
     /// Speed multiplier for trucks.
     pub speed: f64,
+    /// How much more a mine at such a road gives, as a share.
+    pub haul: f64,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AiRules {

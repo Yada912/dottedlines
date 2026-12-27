@@ -1,6 +1,5 @@
 //! Rival nations. They play through the same commands as a person.
 
-use crate::content::Role;
 use crate::game::*;
 use crate::grid::NONE;
 
@@ -91,7 +90,6 @@ impl Game {
         let mine: Vec<u32> = (0..self.cities.len() as u32)
             .filter(|&c| self.cities[c as usize].owner == me)
             .collect();
-        let port = self.content.building(Role::Port);
         // Keep a month of running costs aside.
         let spare = money + self.nations[me as usize].last_month.running().min(0.0);
 
@@ -102,18 +100,9 @@ impl Game {
             return;
         }
         for &c in &mine {
-            if self.cities[c as usize].building(port).is_none()
-                && spare > self.upgrade_cost(port, 1, Upgrade::Size).0
-                && self
-                    .best_harbour(c, self.content.buildings[port].water)
-                    .is_some_and(|h| self.world.grid.dist(h, self.cities[c as usize].cell) < 9.0)
+            if let Some((build, cost, _)) = self.wants_port(c)
+                && spare > cost
             {
-                let build = Command::Build {
-                    city: c,
-                    kind: port,
-                    cell: None,
-                    at: None,
-                };
                 let _ = self.apply(me, build);
                 return;
             }
@@ -136,30 +125,19 @@ impl Game {
         }
         let city = mine[self.rng.below(mine.len())];
         let c = &self.cities[city as usize];
-        // Industry goes where its inputs are, or where ships can bring them.
-        let industry = (0..self.content.buildings.len()).find(|&k| {
-            let b = &self.content.buildings[k];
-            b.role == Role::Industry
-                && c.building(k).is_none()
-                && (c.port(&self.content).is_some()
-                    || b.inputs.iter().any(|&(g, r)| c.yields[g] > r * 0.6))
-        });
-        if let Some(kind) = industry
-            && spare > self.content.buildings[kind].cost + 300.0
+        if let Some((build, cost, _)) = self.wants_industry(city)
+            && spare > cost + 300.0
         {
-            let build = Command::Build {
-                city,
-                kind,
-                cell: None,
-                at: None,
-            };
             let _ = self.apply(me, build);
             return;
         }
         if spare > 2500.0
-            && let Some(build) = self.pick_deposit(me, city)
+            && let Some((work, cost, _)) = self
+                .next_mine_road(me, city)
+                .or_else(|| self.pick_deposit(me, city))
+            && spare > cost
         {
-            let _ = self.apply(me, build);
+            let _ = self.apply(me, work);
             return;
         }
         let slot = if c.population > 0.75 * c.housing(&self.content) {
@@ -187,30 +165,6 @@ impl Game {
                 },
             );
         }
-    }
-
-    /// A mine or rig on the nearest deposit nobody works yet.
-    fn pick_deposit(&self, me: u8, city: u32) -> Option<Command> {
-        let c = &self.cities[city as usize];
-        let far = |x: u32| self.world.grid.dist(c.cell, x);
-        let kinds = &self.content.buildings;
-        let kinds: Vec<usize> = (0..kinds.len())
-            .filter(|&k| kinds[k].harvest > 0.0)
-            .collect();
-        let near = (0..self.owner.len() as u32)
-            .filter(|&x| self.world.deposit[x as usize] != 255)
-            .filter(|&x| self.province[x as usize] == city || self.world.is_water(x))
-            .filter_map(|x| {
-                let fits = |&&k: &&usize| self.building_site(me, city, k, Some(x)).is_ok();
-                Some((x, *kinds.iter().find(fits)?))
-            })
-            .min_by(|a, b| far(a.0).total_cmp(&far(b.0)))?;
-        Some(Command::Build {
-            city,
-            kind: near.1,
-            cell: Some(near.0),
-            at: None,
-        })
     }
 
     pub(crate) fn best_site(&self, me: u8) -> Option<u32> {
@@ -265,7 +219,7 @@ impl Game {
         best.map(|b| b.1)
     }
 
-    fn free_land(&self, c: u32) -> bool {
+    pub(crate) fn free_land(&self, c: u32) -> bool {
         c != NONE && self.owner[c as usize] == NOBODY && !self.world.is_water(c)
     }
 }

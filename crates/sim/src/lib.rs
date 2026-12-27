@@ -17,6 +17,7 @@ pub mod maps;
 pub mod names;
 mod noise;
 pub mod path;
+pub mod province;
 mod save;
 mod scenario;
 pub mod sense;

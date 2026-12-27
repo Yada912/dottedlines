@@ -109,6 +109,7 @@ This is `mods/coastal-war`, which is included and turned off.
 | Speed on open ground, climate, farm output | `terrain.toml` |
 | Kinds of road and rail, their price and speed | `levels` under `[road]` in `rules.toml` |
 | Village, town, city and metropolis sizes | `ranks` under `[city]` in `rules.toml` |
+| Sharing provinces, their budget, and when they upgrade by themselves | `[province]` in `rules.toml` |
 | Mines, rigs, forward bases, airstrips, depots | `buildings.toml`, `role = "outpost"` |
 | How many small islands a world has | `[world]` in `rules.toml` |
 | Growth, crime, taxes, tariffs, game speeds | `rules.toml` |

@@ -7,7 +7,7 @@ flat in vec3 v_river;
 
 uniform sampler2D u_height;   // metres
 uniform sampler2D u_ground;   // terrain colour
-uniform highp usampler2D u_land; // owner, province (2 bytes), highlight and fog bits
+uniform highp usampler2D u_land; // owner, province (2 bytes), highlight, fog and selection bits
 uniform vec3 u_nations[32];
 uniform int u_projection;
 uniform float u_cell_size;    // points on screen
@@ -74,7 +74,7 @@ void main() {
     uvec4 l0 = texelFetch(u_land, at(v_cells.x), 0);
     uvec4 l1 = texelFetch(u_land, at(v_cells.y), 0);
     uvec4 l2 = texelFetch(u_land, at(v_cells.z), 0);
-    float fog = dot(b, vec3(uvec3(l0.w, l1.w, l2.w) >> 1));
+    float fog = dot(b, vec3((uvec3(l0.w, l1.w, l2.w) >> 1) & 1u));
 
     vec3 c;
     if (shore < 0.0) {
@@ -97,11 +97,12 @@ void main() {
         float height = dot(w, h) / max(w.x + w.y + w.z, 0.001);
         c *= 0.72 + 0.16 * smoothstep(0.0, 3500.0, height) + 0.05 * rough;
 
-        uint owner, province, mark;
+        uint owner, province, mark, chosen;
         float border = contest(w, uvec3(l0.x, l1.x, l2.x), owner);
         float edge = contest(w,
             uvec3(l0.y + l0.z * 256u, l1.y + l1.z * 256u, l2.y + l2.z * 256u), province);
         contest(w, uvec3(l0.w, l1.w, l2.w) & 1u, mark);
+        float rim = contest(w, uvec3(l0.w, l1.w, l2.w) >> 2, chosen);
 
         for (int i = 0; i < 3; i++) {
             if (v_river[i] > 0.0 && mixed > 2.5) {
@@ -116,6 +117,10 @@ void main() {
                 c = mix(c, flag * 0.5 + 0.45, line(edge, 0.55) * 0.55);
             c = mix(c, flag * 1.05, 0.5 * (1.0 - smoothstep(0.0, 0.8, border)));
             c = mix(c, min(flag * 1.25 + 0.05, vec3(1.0)), line(border, 1.1));
+        }
+        if (chosen == 1u) {
+            c = mix(c, vec3(0.75, 0.92, 1.0), 0.13);
+            c = mix(c, vec3(0.92, 0.98, 1.0), line(rim, 1.3) * 0.9);
         }
         if (mark == 1u) {
             float stripe = mod(gl_FragCoord.x + gl_FragCoord.y, 9.0 * u_pixels);

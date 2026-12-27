@@ -4,6 +4,7 @@ use crate::content::Role;
 use crate::game::*;
 use crate::grid::NONE;
 use crate::path;
+use crate::province::Plan;
 use glam::Vec3;
 
 /// What an expansion would do.
@@ -357,8 +358,21 @@ impl Game {
             used: vec![0.0; goods],
             yields: vec![0.0; goods],
             cells: 0,
+            seat: self.cities.len() as u32,
+            plan: Plan {
+                budget: self.content.rules.province.budget,
+                cells: self.content.rules.province.cells,
+                ..Default::default()
+            },
+            spent: 0.0,
+            doing: String::new(),
         });
         let id = self.cities.len() as u32 - 1;
+        // A new neighbour settles in the province it was founded in.
+        let host = self.province[cell as usize];
+        if !self.nations[nation as usize].ai && self.can_share(id, host).is_ok() {
+            self.cities[id as usize].seat = self.cities[host as usize].seat;
+        }
         self.supply_vehicles(id);
         self.nations[nation as usize].borders_stale = true;
         self.refresh_borders();

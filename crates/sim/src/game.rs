@@ -5,6 +5,7 @@ use crate::content::{BuildingKind, Content, Level, Mode, Rgb, Role, VehicleRole}
 use crate::grid::NONE;
 use crate::names::Identity;
 use crate::noise::Rng;
+use crate::province::Plan;
 use crate::sense::Contact;
 use crate::units::{Behaviour, Job, Order, STEPS_PER_HOUR, Unit};
 use crate::war::War;
@@ -149,6 +150,14 @@ pub struct City {
     /// What the province yields per day when fully worked.
     pub yields: Vec<f64>,
     pub cells: u32,
+    /// The city that heads the province this one is in, often itself.
+    pub seat: u32,
+    /// The next three only count for a seat.
+    pub plan: Plan,
+    /// This month, by the plan. Below zero for savings.
+    pub spent: f64,
+    /// What the plan is up to, in words.
+    pub doing: String,
 }
 
 impl City {
@@ -399,6 +408,20 @@ pub enum Command {
     ResetProvince {
         city: u32,
     },
+    /// What a province does by itself. Any of its cities will do.
+    SetPlan {
+        city: u32,
+        plan: Plan,
+    },
+    /// Joins the province of `city` to the one `with` is in.
+    ShareProvince {
+        city: u32,
+        with: u32,
+    },
+    /// Gives a city a province of its own again.
+    SplitProvince {
+        city: u32,
+    },
     RouteVia {
         lane: u32,
         via: Vec<u32>,
@@ -596,6 +619,9 @@ impl Game {
             }
             Command::Paint { city, cells } => self.paint(nation, city, &cells),
             Command::ResetProvince { city } => self.reset_province(nation, city),
+            Command::SetPlan { city, plan } => self.set_plan(nation, city, plan),
+            Command::ShareProvince { city, with } => self.share_province(nation, city, with),
+            Command::SplitProvince { city } => self.split_province(nation, city),
             Command::RouteVia { lane, via } => self.route_via(nation, lane, via),
             Command::OpenRoute { lane, open } => {
                 let i = self.own_lane(nation, lane)?;
@@ -691,6 +717,7 @@ impl Game {
             self.refresh_roads();
             self.run_military();
             self.think();
+            self.run_provinces();
             self.plan_wars();
             if self.day().is_multiple_of(5) {
                 self.connect_roads();

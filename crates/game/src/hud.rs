@@ -208,6 +208,7 @@ impl Play {
                     ui.set_width(SIDE - 14.0);
                     match self.selected {
                         Some(Select::City(c)) => self.city(ui, c),
+                        Some(Select::Province(p)) => self.province(ui, p),
                         Some(Select::Lane(l)) => self.route(ui, l),
                         Some(Select::Track(t)) => self.track(ui, t),
                         Some(Select::Site(b)) => self.site(ui, b),
@@ -432,12 +433,9 @@ impl Play {
 
         if mine {
             section(ui, "Province");
-            if ui
-                .button("Redraw borders")
-                .on_hover_text("Paint cells into this province by hand")
-                .clicked()
-            {
-                self.tool = Tool::Province(id);
+            let hint = "Its borders, and what it does by itself. Or click its land on the map";
+            if ui.button("Open province").on_hover_text(hint).clicked() {
+                self.selected = Some(Select::Province(c.seat));
             }
         }
     }
@@ -598,6 +596,85 @@ impl Play {
     }
 
     /// An outpost: what it does, and for whom.
+    fn province(&mut self, ui: &mut Ui, seat: u32) {
+        let c = &self.game.cities[seat as usize];
+        if c.owner != PLAYER {
+            self.selected = None;
+            return;
+        }
+        if c.seat != seat {
+            // It joined another one.
+            self.selected = Some(Select::Province(c.seat));
+            return;
+        }
+        title(ui, &format!("{} province", c.name));
+        if c.plan.active() {
+            let text = match c.doing.as_str() {
+                "" => "Making plans",
+                text => text,
+            };
+            ui.label(RichText::new(text).color(ACCENT))
+                .on_hover_text("What its plan is up to. Change it in the bar below");
+        } else {
+            ui.label(RichText::new("Waits for you. Let it run itself below.").color(DIM));
+        }
+        let cities = self.game.province_cities(seat);
+        let sum = |f: &dyn Fn(&dl_sim::game::City) -> f64| -> f64 {
+            let of = |&c: &u32| f(&self.game.cities[c as usize]);
+            cities.iter().map(of).sum()
+        };
+        ui.add_space(4.0);
+        row(
+            ui,
+            "Land",
+            format!("{} cells", self.game.province_size(seat)),
+        );
+        row(ui, "People", people(sum(&|c| c.population)));
+        let (used, all) = self.deposits(seat);
+        row(ui, "Deposits worked", format!("{used} of {all}"));
+        let plan = c.plan;
+        if plan.active() {
+            let spent = c.spent;
+            let share = spent.max(0.0) / plan.budget.max(1.0);
+            meter(ui, "Budget", share, ACCENT, "Spent this month by its plan");
+        }
+
+        let goods = &self.game.content.goods;
+        if sum(&|c| c.made.iter().chain(&c.used).sum()) > 0.0 {
+            section(ui, "Goods a day, made / used");
+        }
+        for (g, good) in goods.iter().enumerate() {
+            let (made, used) = (sum(&|c| c.made[g]), sum(&|c| c.used[g]));
+            if made < 0.05 && used < 0.05 {
+                continue;
+            }
+            ui.horizontal(|ui| {
+                let (dot, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
+                ui.painter()
+                    .circle_filled(dot.center(), 3.5, rgb(good.color));
+                ui.label(&good.name);
+                right(ui, |ui| {
+                    ui.monospace(format!("{made:.1} / {used:.1}"));
+                });
+            });
+        }
+
+        section(ui, if cities.len() == 1 { "City" } else { "Cities" });
+        for id in cities {
+            let c = &self.game.cities[id as usize];
+            let (name, size, mood) = (c.name.clone(), c.population, c.happiness);
+            ui.horizontal(|ui| {
+                let (dot, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
+                ui.painter()
+                    .circle_filled(dot.center(), 3.5, mood_color(mood));
+                if ui.link(RichText::new(name).color(TEXT)).clicked() {
+                    self.selected = Some(Select::City(id));
+                }
+                right(ui, |ui| ui.monospace(people(size)));
+            });
+        }
+    }
+
     fn site(&mut self, ui: &mut Ui, id: u32) {
         let Some((city, slot)) = self.game.find_building(id) else {
             self.selected = None;
@@ -638,11 +715,19 @@ impl Play {
         let deposit = self.game.world.deposit[b.cell as usize] as usize;
         if k.harvest > 0.0
             && let Some(g) = self.game.content.goods.get(deposit)
-            && let Some(d) = &g.deposit
         {
-            let skill = 1.0 + 0.15 * (b.facilities as f64 - 1.0);
-            let day = d.amount * k.harvest * b.size as f64 * skill;
+            let day = self.game.output(&b);
             row(ui, &g.name, format!("{day:.1} a day"));
+            if !self.game.world.is_water(b.cell) {
+                let (text, hint) = match self.game.road_at(b.cell) {
+                    Some(r) => (
+                        format!("{} +{:.0}%", r.name, r.haul * 100.0),
+                        "A better road carries off more",
+                    ),
+                    None => ("None".into(), "A road to its city makes it give more"),
+                };
+                row(ui, "Road", text).on_hover_text(hint);
+            }
         }
         if !k.serves.is_empty() {
             row(

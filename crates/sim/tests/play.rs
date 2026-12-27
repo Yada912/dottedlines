@@ -2,6 +2,7 @@
 
 use dl_sim::content::{Role, installed_mods, switch_mod};
 use dl_sim::game::{NOBODY, PLAYER, Place};
+use dl_sim::province::{Growth, Plan};
 use dl_sim::worldgen::MapSpec;
 use dl_sim::{Command, Content, Game, Shape, World};
 use std::path::{Path, PathBuf};
@@ -453,4 +454,65 @@ fn roads_reach_anywhere_and_grow_into_railways() {
     assert!(g.apply(PLAYER, Command::UpgradeRoad { id }).is_err());
     g.apply(PLAYER, Command::RemoveRoad { id }).unwrap();
     assert!(g.road_at(to).is_none());
+}
+
+#[test]
+fn a_province_runs_itself_within_its_budget() {
+    let mut g = game(3, 0);
+    g.nations[0].money = 1e6;
+    let city = found(&mut g);
+    let plan = Plan {
+        harvest: true,
+        expand: true,
+        cells: 90,
+        upgrade: Growth::Need,
+        budget: 3000.0,
+    };
+    let before = g.nations[0].cells;
+    g.apply(PLAYER, Command::SetPlan { city, plan }).unwrap();
+    days(&mut g, 29);
+    assert!(g.cities[city as usize].spent > 0.0);
+    assert!(g.cities[city as usize].spent <= 3001.0);
+    days(&mut g, 400);
+    assert!(g.nations[0].cells > before);
+    let c = &g.cities[city as usize];
+    let digs = |b: &&dl_sim::game::Building| g.content.buildings[b.kind].harvest > 0.0;
+    assert!(c.buildings.iter().any(|b| digs(&b)), "{}", c.doing);
+    // On land a mine gets its road, and gives more for it.
+    let mine = c.buildings.iter().filter(digs);
+    let mut mine = mine.filter(|b| b.size > 0 && !g.world.is_water(b.cell));
+    if let Some(m) = mine.next() {
+        assert!(g.road_at(m.cell).is_some());
+    }
+    assert!(g.nations[0].cells <= 100);
+}
+
+#[test]
+fn two_cities_can_share_a_province() {
+    let mut g = game(3, 0);
+    g.nations[0].money = 1e6;
+    let first = found(&mut g);
+    let near = |g: &Game, c: u32| g.km_between(g.cities[0].pos, g.world.grid.pos[c as usize]);
+    for target in g.world.grid.within(g.cities[0].cell, 9) {
+        let budget = 2000.0;
+        let _ = g.apply(PLAYER, Command::Expand { target, budget });
+        days(&mut g, 1);
+    }
+    days(&mut g, 30);
+    let cell = (0..g.owner.len() as u32)
+        .filter(|&c| g.can_found(PLAYER, c).is_ok())
+        .min_by(|&a, &b| near(&g, a).total_cmp(&near(&g, b)))
+        .unwrap();
+    g.apply(PLAYER, Command::FoundCity { cell, at: None })
+        .unwrap();
+    assert_eq!(g.province_cities(first), [0, 1]);
+    // Split from its seat, the other one keeps its own.
+    let city = first;
+    g.apply(PLAYER, Command::SplitProvince { city }).unwrap();
+    assert_eq!((g.cities[0].seat, g.cities[1].seat), (0, 1));
+    assert!(g.apply(PLAYER, Command::SplitProvince { city }).is_err());
+    let with = 1;
+    g.apply(PLAYER, Command::ShareProvince { city, with })
+        .unwrap();
+    assert_eq!(g.province_cities(1), [1, 0]);
 }

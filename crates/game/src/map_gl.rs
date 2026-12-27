@@ -111,17 +111,19 @@ impl MapGl {
         &self,
         gl: &glow::Context,
         owner: &[u8],
-        province: &[u32],
+        province: &[u32], // by its seat
         marked: &[u32],
         seen: &[bool],
+        chosen: Option<u32>,
     ) {
         let mut data = vec![0u8; self.rows * ROW * 4];
         for (i, (o, p)) in owner.iter().zip(province).enumerate() {
             let p = if *p == NONE { 65535 } else { *p % 65535 };
             data[i * 4..i * 4 + 3].copy_from_slice(&[*o, p as u8, (p >> 8) as u8]);
+            data[i * 4 + 3] = if chosen == Some(p) { 4 } else { 0 };
         }
         for &c in marked {
-            data[c as usize * 4 + 3] = 1;
+            data[c as usize * 4 + 3] |= 1;
         }
         // The second bit is the fog.
         for (i, seen) in seen.iter().enumerate() {

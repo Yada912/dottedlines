@@ -8,6 +8,7 @@ use crate::style::*;
 use crate::symbols::{icon, structure};
 use dl_sim::content::{Domain, Role, Stands, UnitKind};
 use dl_sim::game::{Command, PLAYER, Upgrade};
+use dl_sim::province::Growth;
 use dl_sim::units::{Behaviour, Fire, Height, Host, Order, Radar, Throttle, Unit};
 use egui::{
     Align, Align2, Button, Color32, Context, FontId, Layout, Rect, Response, RichText, Sense,
@@ -22,6 +23,8 @@ pub enum Bar {
     Base(usize),
     /// The selected outpost.
     Site(u32),
+    /// The plan of the selected province.
+    Province(u32),
     Orders,
 }
 
@@ -125,6 +128,9 @@ impl Play {
         if let Some(Select::Site(id)) = self.selected {
             tabs.push(Bar::Site(id));
         }
+        if let Some(Select::Province(p)) = self.selected {
+            tabs.push(Bar::Province(p));
+        }
         // A new selection opens what belongs to it.
         if self.bar_for != self.selected {
             self.bar_for = self.selected;
@@ -166,6 +172,7 @@ impl Play {
                         Bar::Build => self.build_cards(ui, city),
                         Bar::Base(b) => self.base_cards(ui, city.unwrap_or(0), b),
                         Bar::Site(id) => self.site_cards(ui, id),
+                        Bar::Province(p) => self.province_cards(ui, p),
                         Bar::Orders => self.order_cards(ui),
                     }
                 });
@@ -177,6 +184,7 @@ impl Play {
             Bar::Build => "Build".to_owned(),
             Bar::Orders if self.picked.len() == 1 => "Unit".to_owned(),
             Bar::Orders => format!("{} units", self.picked.len()),
+            Bar::Province(_) => "Province".to_owned(),
             Bar::Site(id) => {
                 let b = self.game.building_by_id(id);
                 b.map_or(String::new(), |b| {
@@ -1188,6 +1196,153 @@ impl Play {
                 self.confirm_disband = false;
             }
         });
+    }
+
+    /// What a province does by itself, and its borders.
+    fn province_cards(&mut self, ui: &mut Ui, seat: u32) {
+        let c = &self.game.cities[seat as usize];
+        let (old, left) = (c.plan, self.game.plan_purse(seat));
+        let mut plan = old;
+        let small = |ui: &mut Ui, text: String| {
+            ui.label(RichText::new(text).small().color(DIM));
+        };
+        let gap = |ui: &mut Ui| {
+            ui.add_space(6.0);
+            ui.separator();
+            ui.add_space(6.0);
+        };
+        const SWITCH: [(bool, &str, Color32, &str); 2] = [
+            (false, "Off", DIM, "Only you decide"),
+            (true, "On", GOOD, "Done for you, within the budget"),
+        ];
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                if let Some(v) = segments(ui, "Harvest deposits", Some(plan.harvest), &SWITCH) {
+                    plan.harvest = v;
+                }
+                let (used, all) = self.deposits(seat);
+                small(
+                    ui,
+                    match all {
+                        0 => "No deposits on its land".into(),
+                        _ => format!("{used} of {all} deposits worked"),
+                    },
+                );
+                small(ui, "Builds mines, rigs and roads".into());
+            });
+            gap(ui);
+            ui.vertical(|ui| {
+                if let Some(v) = segments(ui, "Expand", Some(plan.expand), &SWITCH) {
+                    plan.expand = v;
+                    // A goal it has already reached would do nothing.
+                    let now = self.game.province_size(seat);
+                    if v && plan.cells <= now {
+                        plan.cells = (now + 49) / 10 * 10;
+                    }
+                }
+                ui.horizontal(|ui| {
+                    small(ui, "Up to".into());
+                    let cells = egui::DragValue::new(&mut plan.cells);
+                    ui.add(cells.range(1..=2000).suffix(" cells"));
+                });
+                let now = self.game.province_size(seat);
+                small(ui, format!("{now} cells now"));
+            });
+            gap(ui);
+            ui.vertical(|ui| {
+                let kind = match plan.upgrade {
+                    Growth::Off => 0,
+                    Growth::Need => 1,
+                    Growth::Level(_) => 2,
+                };
+                let need = "Enlarges what has become too small: housing that fills up, busy \
+                            ports and bases, goods that got dear";
+                let all = [
+                    (0, "Off", DIM, "Only you decide"),
+                    (1, "When needed", GOOD, need),
+                    (2, "To a level", GOOD, "Raises every building to this level"),
+                ];
+                if let Some(v) = segments(ui, "Upgrade buildings", Some(kind), &all) {
+                    plan.upgrade = [Growth::Off, Growth::Need, Growth::Level(3)][v];
+                }
+                if let Growth::Level(l) = &mut plan.upgrade {
+                    ui.horizontal(|ui| {
+                        small(ui, "Size and facilities up to".into());
+                        ui.add(egui::DragValue::new(l).range(1..=10));
+                    });
+                } else if plan.upgrade == Growth::Need {
+                    small(ui, "Also adds a port and industry".into());
+                }
+            });
+            gap(ui);
+            ui.vertical(|ui| {
+                small(ui, "Budget a month".into());
+                let most = (self.game.nations[PLAYER as usize].money * 0.5).max(5000.0);
+                let most = most.max(plan.budget);
+                let slider = egui::Slider::new(&mut plan.budget, 0.0..=most);
+                let slider = slider.step_by(50.0).custom_formatter(|v, _| money(v));
+                ui.add(slider)
+                    .on_hover_text("What it does not spend is saved up for a few months");
+                small(ui, format!("{} left to spend", money(left.max(0.0))));
+            });
+            gap(ui);
+            ui.vertical(|ui| self.border_buttons(ui, seat));
+        });
+        if plan != old {
+            self.send(Command::SetPlan { city: seat, plan });
+        }
+    }
+
+    fn border_buttons(&mut self, ui: &mut Ui, seat: u32) {
+        let cities = self.game.province_cities(seat);
+        ui.label(RichText::new("Borders").small().color(DIM));
+        let name = |g: &dl_sim::Game, c: u32| g.cities[c as usize].name.clone();
+        ui.horizontal(|ui| {
+            for &c in &cities {
+                let text = match cities.len() {
+                    1 => "Redraw".to_owned(),
+                    _ => format!("Redraw {}", name(&self.game, c)),
+                };
+                let hint = "Paint the land this city works by hand";
+                if ui.button(text).on_hover_text(hint).clicked() {
+                    self.tool = Tool::Province(c);
+                }
+            }
+        });
+        if let Some(&city) = cities.get(1) {
+            let text = format!("Split off {}", name(&self.game, city));
+            let hint = "Gives it a province of its own, with the land it works";
+            if ui.button(text).on_hover_text(hint).clicked() {
+                self.send(Command::SplitProvince { city });
+            }
+            return;
+        }
+        let mut near: Vec<u32> = (0..self.game.cities.len() as u32)
+            .filter(|&c| self.game.can_share(c, seat).is_ok())
+            .collect();
+        let at = self.game.cities[seat as usize].pos;
+        let far = |c: &u32| self.game.km_between(at, self.game.cities[*c as usize].pos);
+        near.sort_by(|a, b| far(a).total_cmp(&far(b)));
+        for city in near.into_iter().take(2) {
+            let text = format!("Join with {}", name(&self.game, city));
+            let hint = "Both cities then share one province and one plan";
+            if ui.button(text).on_hover_text(hint).clicked() {
+                self.send(Command::ShareProvince { city, with: seat });
+            }
+        }
+    }
+
+    /// Deposits a province has on its land: how many are worked, and all.
+    pub fn deposits(&self, seat: u32) -> (usize, usize) {
+        let g = &self.game;
+        let here = |&c: &u32| g.world.deposit[c as usize] != 255 && g.seat_of(c) == Some(seat);
+        let all = (0..g.owner.len() as u32).filter(here).count();
+        let cities = g.province_cities(seat);
+        let buildings = cities.iter().flat_map(|&c| &g.cities[c as usize].buildings);
+        let dug = |b: &&dl_sim::game::Building| {
+            b.size > 0 && g.content.buildings[b.kind].harvest > 0.0 && here(&b.cell)
+        };
+        (buildings.filter(dug).count(), all)
     }
 
     /// The bases in the side panel, which open here.

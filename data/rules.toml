@@ -39,10 +39,11 @@ days_per_cell = 1.6
 max_cells = 34                 # longest road built automatically
 # Each level multiplies the numbers above. `pace` is the time units need for a
 # km, with 1 for open ground. `speed` multiplies the speed of trucks and trains.
+# `haul` is how much more a mine gives once such a road reaches it.
 levels = [
-  { name = "Road", cost = 1.0, days = 1.0, pace = 0.7, speed = 1.0 },
-  { name = "Highway", cost = 2.2, days = 1.4, pace = 0.5, speed = 1.5 },
-  { name = "Railway", cost = 3.6, days = 1.8, pace = 0.32, speed = 2.3 },
+  { name = "Road", cost = 1.0, days = 1.0, pace = 0.7, speed = 1.0, haul = 0.2 },
+  { name = "Highway", cost = 2.2, days = 1.4, pace = 0.5, speed = 1.5, haul = 0.35 },
+  { name = "Railway", cost = 3.6, days = 1.8, pace = 0.32, speed = 2.3, haul = 0.6 },
 ]
 
 [ai]
@@ -200,6 +201,21 @@ near_km = 500
 sea_km = 900
 abroad_km = 3500
 reach_km = 90
+
+# Provinces: how many cities can share one, and the plans that run them.
+[province]
+cities = 2
+share_km = 600                 # cities further apart can't share
+budget = 800                   # a month, until the player changes it
+cells = 80                     # the size it grows to, until the player changes it
+save_months = 5                # unspent money is kept for this long
+claim_step = 500               # most money for one bit of new land
+stay_close = 5.0               # how much it dislikes land far from its city
+# When a building counts as needed:
+crowded = 0.85                 # people, as a share of housing
+unhappy = 0.55                 # happiness below this wants better facilities
+full = 0.9                     # share of storage or of room for units in use
+dear = 1.25                    # local price, as a multiple of the normal one
 
 [world]
 islands = 5.0                  # small islands per 1,000 cells of open sea

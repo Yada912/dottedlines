@@ -52,11 +52,8 @@ impl Game {
         for b in &c.buildings {
             let k = &content.buildings[b.kind];
             let good = self.world.deposit[b.cell as usize] as usize;
-            if k.harvest > 0.0
-                && let Some(d) = content.goods.get(good).and_then(|g| g.deposit.as_ref())
-            {
-                let skill = 1.0 + 0.15 * (b.facilities as f64 - 1.0);
-                c.made[good] += d.amount * k.harvest * b.size as f64 * skill;
+            if k.harvest > 0.0 && good < c.made.len() {
+                c.made[good] += self.output(b);
             }
         }
         for (stock, made) in c.stock.iter_mut().zip(&c.made) {
@@ -161,6 +158,20 @@ impl Game {
         n.this_month.upkeep -= upkeep;
     }
 
+    /// What a mine or rig digs up in a day. A road helps to carry it off.
+    pub fn output(&self, b: &Building) -> f64 {
+        let k = &self.content.buildings[b.kind];
+        let good = self.world.deposit[b.cell as usize] as usize;
+        let deposit = self
+            .content
+            .goods
+            .get(good)
+            .and_then(|g| g.deposit.as_ref());
+        let skill = 1.0 + 0.15 * (b.facilities as f64 - 1.0);
+        let road = 1.0 + self.road_at(b.cell).map_or(0.0, |r| r.haul);
+        deposit.map_or(0.0, |d| d.amount * k.harvest * b.size as f64 * skill * road)
+    }
+
     /// Price and days to raise a building to `level`.
     pub fn upgrade_cost(&self, kind: usize, level: u8, upgrade: Upgrade) -> (f64, f64) {
         let k = &self.content.buildings[kind];
@@ -200,7 +211,7 @@ impl Game {
         if k.water == 0 {
             let cell = cell.unwrap_or(c.cell);
             self.valid(cell)?;
-            if self.province[cell as usize] != city || self.world.is_water(cell) {
+            if !self.in_province(city, cell) || self.world.is_water(cell) {
                 return Err(format!("{one} stands on land in this city's province"));
             }
             return Ok(cell);
@@ -211,13 +222,17 @@ impl Game {
                 .ok_or_else(|| format!("{} has no open water for {}", c.name, a(&name)));
         };
         self.valid(cell)?;
-        if self.province[cell as usize] != city || !self.world.is_coast(cell) {
+        if !self.in_province(city, cell) || !self.world.is_coast(cell) {
             return Err(format!("{one} needs a coast in this city's province"));
         }
         if !self.is_harbour(city, cell, k.water) {
             return Err(format!("There is no room for {} here", a(&name)));
         }
         Ok(cell)
+    }
+
+    fn in_province(&self, city: u32, cell: u32) -> bool {
+        self.seat_of(cell) == Some(self.cities[city as usize].seat)
     }
 
     /// Whether an outpost may stand on a cell.
@@ -381,7 +396,7 @@ impl Game {
     /// A coast on enough water that no other city uses.
     fn is_harbour(&self, city: u32, cell: u32, water: u32) -> bool {
         // The cheap checks come first, since this runs over the whole map.
-        if self.province[cell as usize] != city || self.world.is_water(cell) {
+        if !self.in_province(city, cell) || self.world.is_water(cell) {
             return false;
         }
         let Some(sea) = self.world.sea_at(cell) else {
@@ -582,5 +597,9 @@ fn placeholder() -> City {
         used: Vec::new(),
         yields: Vec::new(),
         cells: 0,
+        seat: 0,
+        plan: Default::default(),
+        spent: 0.0,
+        doing: String::new(),
     }
 }

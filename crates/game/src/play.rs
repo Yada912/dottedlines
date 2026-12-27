@@ -48,6 +48,8 @@ pub enum Tool {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Select {
     City(u32),
+    /// A province, by its seat.
+    Province(u32),
     Lane(u32),
     /// A road that links no two cities.
     Track(u32),
@@ -970,13 +972,20 @@ impl Play {
             .iter()
             .filter(near)
             .min_by(|a, b| a.0.distance(p).total_cmp(&b.0.distance(p)));
-        self.selected = match closest {
-            Some(t) => Some(t.2),
-            None => self.lane_near(p).map(|(id, _)| match self.game.lane(id) {
+        let line = || {
+            self.lane_near(p).map(|(id, _)| match self.game.lane(id) {
                 Some(_) => Select::Lane(id),
                 None => Select::Track(id),
-            }),
+            })
         };
+        // Open land selects its province, and a second click lets go of it.
+        let province = || {
+            let cell = self.hover?;
+            let seat = self.game.seat_of(cell).map(Select::Province);
+            let mine = self.game.owner[cell as usize] == PLAYER;
+            seat.filter(|s| mine && self.selected != Some(*s))
+        };
+        self.selected = closest.map(|t| t.2).or_else(line).or_else(province);
     }
 
     /// The player's route under a screen position, and where along it.
@@ -1107,16 +1116,19 @@ impl Play {
         let mark = marked.iter().fold(marked.len() as u64, |h, c| {
             h.wrapping_mul(1_000_003).wrapping_add(*c as u64)
         });
+        let chosen = match self.selected {
+            Some(Select::Province(p)) => Some(p),
+            _ => None,
+        };
+        let mark = mark.wrapping_add(chosen.map_or(0, |c| (c as u64 + 1) << 40));
         let now = (self.game.land_version, mark, self.fog_version);
         if now != self.uploaded {
             self.uploaded = now;
-            self.map.set_land(
-                gl,
-                &self.game.owner,
-                &self.game.province,
-                marked,
-                &self.seen,
-            );
+            let cities = &self.game.cities;
+            let seat = |p: &u32| cities.get(*p as usize).map_or(dl_sim::NONE, |c| c.seat);
+            let seats: Vec<u32> = self.game.province.iter().map(seat).collect();
+            self.map
+                .set_land(gl, &self.game.owner, &seats, marked, &self.seen, chosen);
         }
     }
 
