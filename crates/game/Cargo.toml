@@ -1,0 +1,12 @@
+[package]
+name = "dottedlines"
+description = "Global-scale economy RTS"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+dl-sim = { path = "../sim" }
+eframe = { version = "0.38", default-features = false, features = ["glow", "x11", "wayland"] }
+egui = "0.38"
+glam = "0.30"

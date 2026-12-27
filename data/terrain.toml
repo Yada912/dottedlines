@@ -1,0 +1,107 @@
+# Terrain types. A land cell takes the first type, from highest priority to
+# lowest, whose ranges all contain it.
+#   temp    yearly mean temperature in degrees C
+#   rain    0 (driest) to 1 (wettest)
+#   height  metres above sea level
+#   yields  units per day from a fully worked cell
+#   claim   cost multiplier for expanding into the cell
+#   road    cost multiplier for building a road through the cell
+
+[ice]
+name = "Ice sheet"
+priority = 100
+temp = [-99, -12]
+color = "#8FA3AB"
+claim = 3.0
+road = 5.0
+
+[mountain]
+name = "Mountains"
+priority = 90
+height = [2300, 9999]
+color = "#6B6F6E"
+yields = { ore = 0.06 }
+claim = 2.5
+road = 5.0
+
+[tundra]
+name = "Tundra"
+priority = 80
+temp = [-12, -2]
+color = "#66757A"
+yields = { food = 0.07 }
+claim = 1.6
+road = 2.2
+
+[highland]
+name = "Highlands"
+priority = 70
+height = [1300, 2300]
+color = "#5F6A5E"
+yields = { food = 0.19, timber = 0.07 }
+claim = 1.6
+road = 2.6
+
+[desert]
+name = "Desert"
+priority = 60
+temp = [6, 99]
+rain = [0, 0.16]
+color = "#857C62"
+yields = { food = 0.04 }
+claim = 1.3
+road = 1.5
+
+[steppe]
+name = "Steppe"
+priority = 50
+rain = [0, 0.27]
+color = "#74775A"
+yields = { food = 0.35 }
+claim = 1.0
+road = 1.0
+
+[taiga]
+name = "Boreal forest"
+priority = 40
+temp = [-2, 5]
+color = "#44604F"
+yields = { food = 0.14, timber = 0.25 }
+claim = 1.4
+road = 1.8
+
+[rainforest]
+name = "Rainforest"
+priority = 30
+temp = [21, 99]
+rain = [0.60, 9]
+color = "#33604A"
+yields = { food = 0.22, timber = 0.29 }
+claim = 1.8
+road = 2.6
+
+[savanna]
+name = "Savanna"
+priority = 20
+temp = [19, 99]
+color = "#6F7C50"
+yields = { food = 0.49, timber = 0.04 }
+claim = 1.0
+road = 1.1
+
+[forest]
+name = "Temperate forest"
+priority = 10
+rain = [0.50, 9]
+color = "#49694D"
+yields = { food = 0.43, timber = 0.18 }
+claim = 1.2
+road = 1.4
+
+[grassland]
+name = "Grassland"
+priority = 0
+color = "#5E7650"
+yields = { food = 0.74, timber = 0.03 }
+claim = 1.0
+road = 1.0

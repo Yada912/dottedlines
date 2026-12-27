@@ -1,0 +1,35 @@
+# Numbers that shape the pace of a game. One tick is one hour.
+
+start_money = 5000
+start_radius = 3               # cells granted at the landing site
+hours_per_second = [4, 12, 36, 120]  # the four speed settings
+
+[land]
+claim_cost = 7.0               # per cell, times the terrain's claim multiplier
+claim_growth = 0.0025          # extra cost per cell already owned
+claims_per_day = 12
+upkeep_per_year = 3.0          # per cell
+
+[city]
+min_distance = 5               # cells between cities
+cost_growth = 0.35             # each further city costs this much more
+start_population = 12.0        # thousands
+growth_per_month = 0.075
+cells_per_1000 = 1.6           # land worked by every 1,000 people
+tax_base = 1.5                 # daily income per 1,000 people at 100% tax
+security_cost = 0.16           # daily cost per 1,000 people at 100% security
+
+[trade]
+min_profit = 12.0              # vehicles wait instead of sailing for less
+tariff = 0.10                  # share of a foreign sale paid to the host nation
+cost_per_1000km = 6.0
+foreign_partners = 3           # nearest foreign ports a new port links to
+own_partners = 6
+
+[road]
+cost_per_cell = 26.0
+days_per_cell = 1.6
+max_cells = 34
+
+[ai]
+think_days = 6

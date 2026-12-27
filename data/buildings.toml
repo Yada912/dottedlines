@@ -1,0 +1,40 @@
+# Buildings stack inside a city. Each has two levels:
+#   size        how much it supports (ships, housing, factory lines)
+#   facilities  how well it supports them (loading speed, efficiency)
+# The price of an upgrade is cost * level ^ 1.5.
+
+[center]
+name = "City centre"
+role = "center"              # every city starts with one
+cost = 700
+upkeep_per_year = 240
+build_days = 25
+max_level = 8
+housing = 45                 # thousand people per size level
+storage = 220                # units of each good per size level
+vehicle = "truck"
+vehicles_per_size = 1
+facilities_comfort = 0.03    # happiness per facilities level
+
+[port]
+name = "Port"
+role = "port"                # needs a coastal cell in the city's province
+cost = 900
+upkeep_per_year = 480
+build_days = 30
+max_level = 8
+storage = 160
+vehicle = "freighter"
+vehicles_per_size = 2
+facilities_comfort = 0.0
+
+[factory]
+name = "Factory"
+role = "industry"
+cost = 1300
+upkeep_per_year = 700
+build_days = 40
+max_level = 8
+storage = 60
+inputs = { ore = 2.4, timber = 1.2 }   # per day, per size level
+outputs = { wares = 4.0 }

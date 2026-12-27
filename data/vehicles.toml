@@ -1,0 +1,32 @@
+# Anything that moves on the map.
+#   mode              "sea" or "road"
+#   capacity          units of goods it can carry
+#   speed_kmh         cruising speed
+#   load_days         days to load or unload at facilities level 1
+#   upkeep_per_year   maintenance
+
+[freighter]
+name = "Freighter"
+mode = "sea"
+capacity = 24
+speed_kmh = 38
+load_days = 1.5
+upkeep_per_year = 200
+
+[truck]
+name = "Truck convoy"
+mode = "road"
+capacity = 10
+speed_kmh = 45
+load_days = 0.5
+upkeep_per_year = 60
+
+[settler]
+name = "Settler ship"
+mode = "sea"
+role = "settler"             # carries an overseas expansion
+capacity = 0
+speed_kmh = 34
+load_days = 0
+upkeep_per_year = 0
+cost = 350

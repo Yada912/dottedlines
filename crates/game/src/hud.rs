@@ -1,0 +1,1081 @@
+//! The panels around the map.
+
+use crate::menu::save_list;
+use crate::play::{Exit, Play, Select, Tool};
+use crate::style::*;
+use dl_sim::NONE;
+use dl_sim::content::Role;
+use dl_sim::game::{Command, NOBODY, PLAYER, Place, Tone, Upgrade};
+use egui::{
+    Align2, Color32, Context, FontId, Response, RichText, Sense, Shape, Stroke, Ui, Vec2, pos2,
+    vec2,
+};
+
+const SIDE: f32 = 300.0;
+
+fn tone(t: Tone) -> Color32 {
+    match t {
+        Tone::Info => TEXT,
+        Tone::Good => GOOD,
+        Tone::Bad => BAD,
+    }
+}
+
+pub fn date(day: u64) -> String {
+    const MONTHS: [(&str, u64); 12] = [
+        ("Jan", 31),
+        ("Feb", 28),
+        ("Mar", 31),
+        ("Apr", 30),
+        ("May", 31),
+        ("Jun", 30),
+        ("Jul", 31),
+        ("Aug", 31),
+        ("Sep", 30),
+        ("Oct", 31),
+        ("Nov", 30),
+        ("Dec", 31),
+    ];
+    let (year, mut left) = (day / 365 + 1, day % 365);
+    for (name, days) in MONTHS {
+        if left < days {
+            return format!("{:02} {name}, year {year}", left + 1);
+        }
+        left -= days;
+    }
+    unreachable!("the months add up to 365 days")
+}
+
+impl Play {
+    pub fn hud(&mut self, ctx: &Context, map: &Response) {
+        self.top_bar(ctx);
+        if self.tool == Tool::Land {
+            self.landing(ctx);
+        } else {
+            self.toolbar(ctx);
+            self.side(ctx);
+            self.guide(ctx);
+            self.news(ctx);
+            self.tool_options(ctx);
+        }
+        self.readout(ctx);
+        self.pointer_hint(map);
+        self.show_notice(ctx);
+        if self.menu_open {
+            self.game_menu(ctx);
+        }
+    }
+
+    fn top_bar(&mut self, ctx: &Context) {
+        let n = self.game.nations[PLAYER as usize].clone();
+        let mine = |c: &&dl_sim::game::City| c.owner == PLAYER;
+        let population: f64 = self
+            .game
+            .cities
+            .iter()
+            .filter(mine)
+            .map(|c| c.population)
+            .sum();
+        panel(ctx, "top", Align2::CENTER_TOP, vec2(0.0, 10.0), |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 14.0;
+                if ui.button("Menu").clicked() {
+                    self.open_menu();
+                }
+                let (dot, _) = ui.allocate_exact_size(Vec2::splat(11.0), Sense::hover());
+                ui.painter().rect_filled(dot, 1.0, rgb(n.color));
+                ui.label(
+                    RichText::new(&n.name)
+                        .font(FontId::new(14.0, bold()))
+                        .color(Color32::WHITE),
+                );
+                figure(
+                    ui,
+                    "Treasury",
+                    RichText::new(money(n.money)).color(if n.money < 0.0 { BAD } else { TEXT }),
+                );
+                figure(ui, "Per month", gain(n.last_month.running()))
+                    .on_hover_text("Last month's income and running costs, without new building");
+                figure(ui, "People", RichText::new(people(population)));
+                figure(ui, "Land", RichText::new(format!("{} cells", n.cells)));
+                ui.separator();
+                let day = ui.label(RichText::new(date(self.game.day())).monospace());
+                if self.lagging {
+                    day.on_hover_text("This computer can't run the game any faster");
+                }
+                self.speed_buttons(ui);
+                ui.separator();
+                if self.game.world.grid.is_globe() {
+                    let globe = self.camera.is_globe();
+                    let text = if globe { "Flat map" } else { "Globe" };
+                    if ui.button(text).on_hover_text("M").clicked() {
+                        self.camera.toggle();
+                    }
+                }
+                ui.toggle_value(&mut self.political, "Nations")
+                    .on_hover_text("Colour land by nation (N)");
+            });
+        });
+    }
+
+    fn speed_buttons(&mut self, ui: &mut Ui) {
+        ui.spacing_mut().item_spacing.x = 3.0;
+        let started = self.game.nations[PLAYER as usize].started;
+        for s in 0..=4usize {
+            let width = 26.0 + 5.0 * s.saturating_sub(1) as f32;
+            let sense = if started {
+                Sense::click()
+            } else {
+                Sense::hover()
+            };
+            let (rect, r) = ui.allocate_exact_size(vec2(width, 24.0), sense);
+            let on = self.speed == s && started;
+            let style = ui.style().interact_selectable(&r, on);
+            ui.painter().rect(
+                rect,
+                2.0,
+                style.bg_fill,
+                style.bg_stroke,
+                egui::StrokeKind::Inside,
+            );
+            let color = if started { style.fg_stroke.color } else { EDGE };
+            let c = rect.center();
+            if s == 0 {
+                for x in [-3.0, 3.0] {
+                    let bar = egui::Rect::from_center_size(c + vec2(x, 0.0), vec2(2.6, 10.0));
+                    ui.painter().rect_filled(bar, 0.0, color);
+                }
+            } else {
+                for i in 0..s {
+                    let x = c.x + (i as f32 - (s as f32 - 1.0) / 2.0) * 6.5;
+                    let tri = vec![
+                        pos2(x - 2.8, c.y - 4.6),
+                        pos2(x + 3.4, c.y),
+                        pos2(x - 2.8, c.y + 4.6),
+                    ];
+                    ui.painter()
+                        .add(Shape::convex_polygon(tri, color, Stroke::NONE));
+                }
+            }
+            let hint = if s == 0 {
+                "Pause (space)".into()
+            } else {
+                let hours = self.game.content.rules.hours_per_second[s - 1];
+                format!("{hours} hours per second ({s})")
+            };
+            if r.on_hover_text(hint).clicked() {
+                self.set_speed(s);
+            }
+        }
+    }
+
+    fn landing(&mut self, ctx: &Context) {
+        panel(ctx, "land", Align2::CENTER_BOTTOM, vec2(0.0, -24.0), |ui| {
+            ui.set_width(430.0);
+            title(ui, "Choose where to land");
+            ui.label(
+                RichText::new(
+                    "Turn the map and click a spot. A fertile coast is a strong start: ports \
+                     bring trade. Coloured diamonds mark deposits when you zoom in.",
+                )
+                .color(DIM),
+            );
+            ui.add_space(4.0);
+            if ui.button("Show me a good spot").clicked()
+                && let Some(cell) = self.game.suggest_start()
+            {
+                self.go_to(cell, 16.0);
+                self.suggested = Some(cell);
+            }
+        });
+    }
+
+    fn toolbar(&mut self, ctx: &Context) {
+        let at = Align2::LEFT_TOP;
+        panel(ctx, "tools", at, vec2(12.0, 70.0), |ui| {
+            ui.set_width(150.0);
+            let port = self.game.content.building(Role::Port);
+            let port_cost = self.game.upgrade_cost(port, 1, Upgrade::Size).0;
+            let city_cost = self.game.city_cost(PLAYER);
+            for (tool, name, key, cost) in [
+                (Tool::Select, "Select", "Esc", None),
+                (Tool::Expand, "Expand", "E", None),
+                (Tool::City, "City", "C", Some(city_cost)),
+                (Tool::Port, "Port", "P", Some(port_cost)),
+            ] {
+                let on = self.tool == tool;
+                let have = self.game.nations[PLAYER as usize].money;
+                let size = vec2(ui.available_width(), 28.0);
+                let (rect, r) = ui.allocate_exact_size(size, Sense::click());
+                let style = ui.style().interact_selectable(&r, on);
+                ui.painter().rect(
+                    rect,
+                    2.0,
+                    style.bg_fill,
+                    style.bg_stroke,
+                    egui::StrokeKind::Inside,
+                );
+                ui.painter().text(
+                    rect.left_center() + vec2(10.0, 0.0),
+                    Align2::LEFT_CENTER,
+                    name,
+                    FontId::proportional(13.0),
+                    style.fg_stroke.color,
+                );
+                let (side, color) = match cost {
+                    Some(c) if c > have => (money(c), BAD),
+                    Some(c) => (money(c), DIM),
+                    None => (key.to_owned(), DIM),
+                };
+                ui.painter().text(
+                    rect.right_center() - vec2(10.0, 0.0),
+                    Align2::RIGHT_CENTER,
+                    side,
+                    FontId::monospace(11.5),
+                    color,
+                );
+                let r = r.on_hover_text(match tool {
+                    Tool::Select => "Click cities, ships and routes (Esc)",
+                    Tool::Expand => "Claim free land, also overseas once you have a port (E)",
+                    Tool::City => "Found a city on your land (C)",
+                    _ => "Build a port on a coast in one of your provinces (P)",
+                });
+                if r.clicked() {
+                    self.tool = tool;
+                }
+            }
+        });
+    }
+
+    fn tool_options(&mut self, ctx: &Context) {
+        let at = Align2::CENTER_BOTTOM;
+        match self.tool {
+            Tool::Expand => {
+                panel(ctx, "budget", at, vec2(0.0, -24.0), |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Spend up to");
+                        ui.add(
+                            egui::Slider::new(&mut self.budget_share, 0.05..=1.0).show_value(false),
+                        );
+                        ui.label(RichText::new(money(self.budget())).monospace());
+                        ui.label(RichText::new("on this expansion").color(DIM));
+                    });
+                });
+            }
+            Tool::Province(city) => {
+                let name = self.game.cities[city as usize].name.clone();
+                panel(ctx, "paint", at, vec2(0.0, -24.0), |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(format!("Paint your land into {name}'s province"));
+                        if ui.button("Automatic borders").clicked() {
+                            self.send(Command::ResetProvince { city });
+                        }
+                        if ui.button("Done").clicked() {
+                            self.tool = Tool::Select;
+                        }
+                    });
+                });
+            }
+            _ => {}
+        }
+    }
+
+    fn side(&mut self, ctx: &Context) {
+        let at = Align2::RIGHT_TOP;
+        let height = ctx.content_rect().height() - 190.0;
+        panel(ctx, "side", at, vec2(-12.0, 70.0), |ui| {
+            ui.set_width(SIDE);
+            egui::ScrollArea::vertical()
+                .max_height(height)
+                .min_scrolled_height(height)
+                .show(ui, |ui| {
+                    ui.set_width(SIDE - 6.0);
+                    match self.selected {
+                        Some(Select::City(c)) => self.city(ui, c),
+                        Some(Select::Lane(l)) => self.route(ui, l),
+                        Some(Select::Vehicle(v)) => self.vehicle(ui, v),
+                        None => self.nation(ui),
+                    }
+                });
+        });
+    }
+
+    fn nation(&mut self, ui: &mut Ui) {
+        title(ui, "Overview");
+        let l = self.game.nations[PLAYER as usize].last_month;
+        section(ui, "Last month");
+        for (name, v) in [
+            ("Taxes", l.taxes),
+            ("Trade", l.trade),
+            ("Tariffs from visitors", l.tariffs),
+            ("Upkeep", l.upkeep),
+            ("Security", l.security),
+            ("New building", l.building),
+            ("Expansion", l.expansion),
+        ] {
+            row(ui, name, gain(v));
+        }
+        ui.separator();
+        row(ui, "Total", gain(l.total()));
+
+        section(ui, "Nations");
+        let mut order: Vec<usize> = (0..self.game.nations.len())
+            .filter(|&n| self.game.nations[n].started)
+            .collect();
+        order.sort_by_key(|&n| std::cmp::Reverse(self.game.nations[n].cells));
+        for i in order {
+            let n = &self.game.nations[i];
+            ui.horizontal(|ui| {
+                let (dot, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
+                ui.painter().rect_filled(dot, 1.0, rgb(n.color));
+                ui.label(&n.name);
+                right(ui, |ui| ui.monospace(format!("{} cells", n.cells)));
+            });
+        }
+
+        section(ui, "Automation");
+        let mut roads = self.game.nations[PLAYER as usize].auto_roads;
+        if ui
+            .checkbox(&mut roads, "Build roads between cities")
+            .changed()
+        {
+            self.send(Command::AutoRoads { on: roads });
+        }
+
+        section(ui, "Your cities");
+        let mut mine: Vec<u32> = (0..self.game.cities.len() as u32)
+            .filter(|&c| self.game.cities[c as usize].owner == PLAYER)
+            .collect();
+        if mine.is_empty() {
+            ui.label(RichText::new("None yet").color(DIM));
+        }
+        mine.sort_by(|&a, &b| {
+            let of = |c: u32| self.game.cities[c as usize].population;
+            of(b).total_cmp(&of(a))
+        });
+        for c in mine {
+            let city = &self.game.cities[c as usize];
+            let (name, cell) = (city.name.clone(), city.cell);
+            let mood = mood_color(city.happiness);
+            let size = people(city.population);
+            ui.horizontal(|ui| {
+                let (dot, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
+                ui.painter().circle_filled(dot.center(), 3.5, mood);
+                if ui.link(RichText::new(name).color(TEXT)).clicked() {
+                    self.selected = Some(Select::City(c));
+                    self.go_to(cell, 14.0);
+                }
+                right(ui, |ui| ui.monospace(size));
+            });
+        }
+    }
+
+    fn city(&mut self, ui: &mut Ui, id: u32) {
+        let c = self.game.cities[id as usize].clone();
+        let mine = c.owner == PLAYER;
+        ui.horizontal(|ui| {
+            if let Some((_, text)) = self.rename.as_mut().filter(|r| r.0 == id) {
+                let r = ui.add(
+                    egui::TextEdit::singleline(text)
+                        .desired_width(170.0)
+                        .char_limit(24),
+                );
+                r.request_focus();
+                if ui.input(|i| i.key_pressed(egui::Key::Enter)) || r.clicked_elsewhere() {
+                    let name = std::mem::take(text);
+                    self.rename = None;
+                    self.send(Command::RenameCity { city: id, name });
+                }
+            } else {
+                title(ui, &c.name);
+                if mine {
+                    right(ui, |ui| {
+                        if ui.small_button("Rename").clicked() {
+                            self.rename = Some((id, c.name.clone()));
+                        }
+                    });
+                }
+            }
+        });
+        let n = &self.game.nations[c.owner as usize];
+        ui.label(RichText::new(&n.name).color(rgb(n.color)));
+        let room = c.housing(&self.game.content);
+        row(
+            ui,
+            "People",
+            format!("{} of {}", people(c.population), people(room)),
+        )
+        .on_hover_text("Raise the city centre's size to house more");
+        row(ui, "Province", format!("{} cells", c.cells));
+        meter(
+            ui,
+            "Happiness",
+            c.happiness,
+            mood_color(c.happiness),
+            "Food, comforts and facilities raise it. Taxes and crime lower it. Happy cities grow.",
+        );
+        meter(
+            ui,
+            "Food",
+            c.food_met,
+            level_color(c.food_met),
+            "How much of the food people want they get",
+        );
+        meter(
+            ui,
+            "Comforts",
+            c.comfort_met,
+            level_color(c.comfort_met),
+            "How much of the other goods people want they get. Comfort also raises tax income.",
+        );
+        meter(
+            ui,
+            "Crime",
+            c.crime,
+            level_color(1.0 - c.crime * 3.0),
+            "Costs taxes, cargo and happiness",
+        );
+
+        if mine {
+            section(ui, "Policy");
+            // Whole numbers, so that showing a value never counts as changing it.
+            let percent = |v: f64| (v * 100.0).round() as i32;
+            let (mut tax, mut guard) = (percent(c.tax), percent(c.security));
+            ui.horizontal(|ui| {
+                label(ui, 62.0, "Tax");
+                let slider = egui::Slider::new(&mut tax, 0..=60).suffix("%");
+                if ui.add(slider).changed() {
+                    self.send(Command::SetTax {
+                        city: id,
+                        tax: tax as f64 / 100.0,
+                    });
+                }
+            });
+            ui.horizontal(|ui| {
+                label(ui, 62.0, "Security");
+                let slider = egui::Slider::new(&mut guard, 0..=100).suffix("%");
+                if ui.add(slider).changed() {
+                    self.send(Command::SetSecurity {
+                        city: id,
+                        security: guard as f64 / 100.0,
+                    });
+                }
+            });
+            let mut auto = c.auto;
+            if ui
+                .checkbox(&mut auto, "Adjust these automatically")
+                .on_hover_text("Moving a slider turns this off")
+                .changed()
+            {
+                self.send(Command::SetAuto { city: id, auto });
+            }
+        }
+        self.buildings(ui, id, &c, mine);
+
+        section(ui, "Goods");
+        egui::Grid::new("goods")
+            .num_columns(4)
+            .spacing(vec2(12.0, 3.0))
+            .show(ui, |ui| {
+                for head in ["", "Stock", "Per day", "Price"] {
+                    ui.label(RichText::new(head).color(DIM).small());
+                }
+                ui.end_row();
+                for (g, good) in self.game.content.goods.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        let (dot, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
+                        ui.painter()
+                            .circle_filled(dot.center(), 3.5, rgb(good.color));
+                        ui.label(&good.name);
+                    });
+                    ui.monospace(format!("{:.0}", c.stock[g]));
+                    let net = c.made[g] - c.used[g];
+                    let color = if net < -0.05 {
+                        BAD
+                    } else if net > 0.05 {
+                        GOOD
+                    } else {
+                        DIM
+                    };
+                    ui.monospace(RichText::new(format!("{net:+.1}")).color(color));
+                    ui.monospace(format!("${:.0}", self.game.price(&c, g)));
+                    ui.end_row();
+                }
+            });
+
+        if mine {
+            section(ui, "Province");
+            if ui
+                .button("Redraw borders")
+                .on_hover_text("Paint cells into this province by hand")
+                .clicked()
+            {
+                self.tool = Tool::Province(id);
+            }
+        }
+    }
+
+    fn buildings(&mut self, ui: &mut Ui, id: u32, c: &dl_sim::game::City, mine: bool) {
+        section(ui, "Buildings");
+        let have = self.game.nations[PLAYER as usize].money;
+        for (slot, b) in c.buildings.iter().enumerate() {
+            let kind = self.game.content.buildings[b.kind].clone();
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(&kind.name).color(Color32::WHITE));
+                right(ui, |ui| {
+                    if b.size > 0 {
+                        ui.monospace(format!("{} / {}", b.size, b.facilities))
+                            .on_hover_text("Size / facilities");
+                    }
+                });
+            });
+            if let Some(w) = &b.work {
+                let text = match (b.size, w.upgrade) {
+                    (0, _) => "Building",
+                    (_, Upgrade::Size) => "Growing",
+                    (_, Upgrade::Facilities) => "Improving",
+                };
+                let left = (w.days - w.done).max(1.0);
+                ui.add(
+                    egui::ProgressBar::new((w.done / w.days) as f32)
+                        .desired_height(16.0)
+                        .corner_radius(1.0)
+                        .fill(Color32::from_rgb(122, 92, 40))
+                        .text(
+                            RichText::new(format!("{text}, {left:.0} days left"))
+                                .small()
+                                .color(TEXT),
+                        ),
+                );
+            } else if mine {
+                ui.horizontal(|ui| {
+                    for (up, level, name, hint) in [
+                        (Upgrade::Size, b.size, "Size", size_hint(&kind)),
+                        (
+                            Upgrade::Facilities,
+                            b.facilities,
+                            "Facilities",
+                            facilities_hint(&kind),
+                        ),
+                    ] {
+                        if level >= kind.max_level {
+                            continue;
+                        }
+                        let (cost, days) = self.game.upgrade_cost(b.kind, level + 1, up);
+                        let label = format!("{name} {}", money(cost));
+                        let r = ui.add_enabled(have >= cost, egui::Button::new(label).small());
+                        if r.on_hover_text(format!("{hint}. Takes {days:.0} days"))
+                            .clicked()
+                        {
+                            self.upgrade(id, slot, up);
+                        }
+                    }
+                });
+            }
+            ui.add_space(2.0);
+        }
+        if !mine {
+            return;
+        }
+        for k in 0..self.game.content.buildings.len() {
+            let kind = &self.game.content.buildings[k];
+            if c.building(k).is_some() || kind.role == Role::Center {
+                continue;
+            }
+            let no_coast = kind.role == Role::Port && self.game.best_harbour(id).is_none();
+            let (cost, days) = self.game.upgrade_cost(k, 1, Upgrade::Size);
+            let label = format!("Build a {} {}", kind.name.to_lowercase(), money(cost));
+            let hint = if no_coast {
+                "This province has no coast".to_owned()
+            } else {
+                format!("{}. Takes {days:.0} days", size_hint(kind))
+            };
+            let ok = have >= cost && !no_coast;
+            let r = ui.add_enabled(ok, egui::Button::new(label));
+            if r.on_hover_text(&hint)
+                .on_disabled_hover_text(&hint)
+                .clicked()
+            {
+                self.build(id, k);
+            }
+        }
+    }
+
+    fn route(&mut self, ui: &mut Ui, id: u32) {
+        let Some(l) = self.game.lane(id).cloned() else {
+            self.selected = None;
+            return;
+        };
+        title(ui, Play::mode_name(l.mode));
+        for c in [l.a, l.b] {
+            let city = &self.game.cities[c as usize];
+            let (name, cell) = (city.name.clone(), city.cell);
+            if ui.link(name).clicked() {
+                self.selected = Some(Select::City(c));
+                self.go_to(cell, 12.0);
+            }
+        }
+        let km = l.path.len() as f64 * self.game.world.cell_km as f64;
+        row(ui, "Length", format!("{km:.0} km"));
+        if l.built < 1.0 {
+            meter(ui, "Built", l.built, WARN, "Vehicles start once it is done");
+        }
+        let ends = |a: u32, b: u32| (a == l.a && b == l.b) || (a == l.b && b == l.a);
+        let traffic = self
+            .game
+            .vehicles
+            .iter()
+            .filter(|v| match &v.place {
+                Place::Moving { path, to, .. } => {
+                    let far = [l.path[0], l.path[l.path.len() - 1]];
+                    let from = if *to == l.a { l.b } else { l.a };
+                    ends(from, *to) && far.contains(&path[0])
+                }
+                _ => false,
+            })
+            .count();
+        row(ui, "On the way", format!("{traffic}"));
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new(
+                "Drag the line to move this route. Drag a waypoint to change it, or \
+                 right-click one to remove it.",
+            )
+            .color(DIM),
+        );
+        ui.horizontal(|ui| {
+            let ready = !l.via.is_empty();
+            if ui
+                .add_enabled(ready, egui::Button::new("Automatic route"))
+                .clicked()
+            {
+                self.send(Command::RouteVia {
+                    lane: id,
+                    via: Vec::new(),
+                });
+            }
+            let text = if l.open { "Close route" } else { "Open route" };
+            if ui.button(text).clicked() {
+                self.send(Command::OpenRoute {
+                    lane: id,
+                    open: !l.open,
+                });
+            }
+        });
+    }
+
+    fn vehicle(&mut self, ui: &mut Ui, id: u32) {
+        let Some(v) = self.game.vehicles.iter().find(|v| v.id == id).cloned() else {
+            self.selected = None;
+            return;
+        };
+        let kind = self.game.content.vehicles[v.kind].clone();
+        title(ui, &kind.name);
+        let n = &self.game.nations[v.owner as usize];
+        ui.label(RichText::new(&n.name).color(rgb(n.color)));
+        let name = |c: u32| {
+            if c == NONE {
+                "New land".to_owned()
+            } else {
+                self.game.cities[c as usize].name.clone()
+            }
+        };
+        match &v.place {
+            Place::Docked { city, .. } => {
+                row(ui, "In", name(*city));
+            }
+            Place::Moving { path, at, to } => {
+                row(ui, "Heading to", name(*to));
+                let km = (path.len() as f64 - 1.0 - at).max(0.0) * self.game.world.cell_km as f64;
+                let days = km / kind.speed_kmh / 24.0;
+                row(ui, "Arrives in", format!("{days:.1} days"));
+            }
+        }
+        match (&v.cargo, &v.settlers) {
+            (Some(c), _) => {
+                let good = &self.game.content.goods[c.good].name;
+                row(
+                    ui,
+                    "Carrying",
+                    format!("{:.0} {}", c.amount, good.to_lowercase()),
+                );
+            }
+            (_, Some(_)) => {
+                row(ui, "Carrying", "Settlers");
+            }
+            _ => {
+                row(ui, "Carrying", "Nothing");
+            }
+        }
+        if v.home != NONE {
+            row(ui, "Home", name(v.home));
+            row(ui, "Earned so far", gain(v.earned));
+        }
+        row(ui, "Capacity", format!("{:.0} units", kind.capacity));
+        row(ui, "Speed", format!("{:.0} km/h", kind.speed_kmh));
+        row(ui, "Upkeep per year", money(kind.upkeep_per_year));
+        if ui.button("Go to it").clicked()
+            && let Some(p) = self.vehicle_position(&v)
+        {
+            self.camera.look_at(p);
+        }
+    }
+
+    /// First steps, until a ship has brought money home.
+    fn guide(&mut self, ctx: &Context) {
+        if !self.show_guide {
+            return;
+        }
+        let port = self.game.content.building(Role::Port);
+        let mine: Vec<_> = self
+            .game
+            .cities
+            .iter()
+            .filter(|c| c.owner == PLAYER)
+            .collect();
+        let ports = mine.iter().filter(|c| c.building(port).is_some()).count();
+        let radius = self.game.content.rules.start_radius;
+        let start = 3 * radius * (radius + 1) + 1;
+        let steps = [
+            (!mine.is_empty(), "Found your first city (C)"),
+            (ports > 0, "Build a port on its coast (P)"),
+            (
+                self.game.nations[PLAYER as usize].cells > start + 15,
+                "Expand your land (E)",
+            ),
+            (ports > 1, "Found a second city with a port"),
+            (self.delivered, "Earn money from a delivery"),
+        ];
+        if steps.iter().all(|s| s.0) {
+            self.show_guide = false;
+            self.say("Trade is running. The world is yours to build.", Tone::Good);
+            return;
+        }
+        let at = Align2::LEFT_TOP;
+        panel(ctx, "guide", at, vec2(12.0, 232.0), |ui| {
+            ui.set_width(220.0);
+            ui.horizontal(|ui| {
+                section(ui, "First steps");
+                right(ui, |ui| {
+                    if ui.small_button("Hide").clicked() {
+                        self.show_guide = false;
+                    }
+                });
+            });
+            for (done, text) in steps {
+                ui.horizontal(|ui| {
+                    let (r, _) = ui.allocate_exact_size(Vec2::splat(11.0), Sense::hover());
+                    let color = if done { GOOD } else { DIM };
+                    let p = ui.painter();
+                    p.rect_stroke(r, 1.0, Stroke::new(1.0, color), egui::StrokeKind::Inside);
+                    if done {
+                        p.rect_filled(r.shrink(3.0), 0.0, color);
+                    }
+                    ui.label(RichText::new(text).color(if done { DIM } else { TEXT }));
+                });
+            }
+        });
+    }
+
+    fn news(&mut self, ctx: &Context) {
+        let recent: Vec<_> = self
+            .game
+            .events
+            .iter()
+            .rev()
+            .filter(|e| e.nation == PLAYER)
+            .take(4)
+            .cloned()
+            .collect();
+        if recent.is_empty() {
+            return;
+        }
+        let at = Align2::LEFT_BOTTOM;
+        panel(ctx, "news", at, vec2(12.0, -12.0), |ui| {
+            ui.set_width(330.0);
+            for e in recent.iter().rev() {
+                ui.horizontal(|ui| {
+                    let day = date(e.tick / 24);
+                    ui.label(RichText::new(&day[..6]).monospace().color(DIM));
+                    let text = RichText::new(&e.text).color(tone(e.tone));
+                    if ui.link(text).clicked() {
+                        self.go_to(e.cell, 12.0);
+                    }
+                });
+            }
+        });
+    }
+
+    /// What is under the pointer, and the scale of the map.
+    fn readout(&mut self, ctx: &Context) {
+        let at = Align2::RIGHT_BOTTOM;
+        panel(ctx, "readout", at, vec2(-12.0, -12.0), |ui| {
+            ui.set_width(SIDE);
+            let (length, km) = self.scale_bar();
+            ui.horizontal(|ui| {
+                let size = vec2(length.min(SIDE - 90.0), 8.0);
+                let (r, _) = ui.allocate_exact_size(size, Sense::hover());
+                let s = Stroke::new(1.0, DIM);
+                ui.painter().hline(r.x_range(), r.bottom(), s);
+                ui.painter().vline(r.left(), r.y_range(), s);
+                ui.painter().vline(r.right(), r.y_range(), s);
+                ui.label(RichText::new(format!("{km:.0} km")).monospace().color(DIM));
+            });
+            let Some(cell) = self.hover else {
+                ui.label(RichText::new(" ").small());
+                ui.label(RichText::new(" ").small());
+                return;
+            };
+            let w = &self.game.world;
+            let i = cell as usize;
+            let mut what = if w.is_water(cell) {
+                format!("Sea, {:.0} m deep", -w.height[i])
+            } else {
+                let t = &self.game.content.terrain[w.terrain[i] as usize];
+                format!("{}, {:.0} m", t.name, w.height[i])
+            };
+            if let Some(g) = self.game.content.goods.get(w.deposit[i] as usize) {
+                what += &format!(", {} deposit", g.name.to_lowercase());
+            }
+            ui.label(RichText::new(what).small());
+            let mut place = self.place_name(cell);
+            let owner = self.game.owner[i];
+            if owner != NOBODY {
+                place += &format!("   {}", self.game.nations[owner as usize].name);
+                if let Some(p) = self.owner_of_province(cell) {
+                    place += &format!(", {p}");
+                }
+            }
+            ui.label(RichText::new(place).small().color(DIM));
+        });
+    }
+
+    /// Says what a click would do.
+    fn pointer_hint(&mut self, map: &Response) {
+        let Some(cell) = self.hover.filter(|_| map.hovered() && !map.dragged()) else {
+            return;
+        };
+        let lines: Vec<(String, Color32)> = match self.tool {
+            Tool::Land => match self.game.can_start(cell) {
+                Ok(()) => {
+                    let mut text = self.site_text(cell);
+                    text.insert(0, ("Land here".into(), Color32::WHITE));
+                    text
+                }
+                Err(e) => vec![(e, WARN)],
+            },
+            Tool::City => match self.game.can_found(PLAYER, cell) {
+                Ok(()) => {
+                    let mut text = self.site_text(cell);
+                    let cost = money(self.game.city_cost(PLAYER));
+                    text.insert(0, (format!("Found a city for {cost}"), Color32::WHITE));
+                    text
+                }
+                Err(e) => vec![(e, WARN)],
+            },
+            Tool::Expand => match self.plan.as_ref().map(|p| &p.1) {
+                Some(Ok(plan)) => {
+                    let mut text = vec![(
+                        format!("Claim {} cells for {}", plan.cells.len(), money(plan.cost)),
+                        Color32::WHITE,
+                    )];
+                    if let Some(path) = &plan.by_sea {
+                        let km = path.len() as f32 * self.game.world.cell_km;
+                        text.push((format!("Settlers sail {km:.0} km"), DIM));
+                    }
+                    text
+                }
+                Some(Err(e)) => vec![(e.clone(), WARN)],
+                None => return,
+            },
+            Tool::Port => {
+                let city = self.game.province[cell as usize];
+                let own = self.game.owner[cell as usize] == PLAYER && city != NONE;
+                if own && self.game.world.is_coast(cell) {
+                    let name = &self.game.cities[city as usize].name;
+                    vec![(format!("Build {name}'s port here"), Color32::WHITE)]
+                } else {
+                    vec![("Choose a coast in your provinces".into(), WARN)]
+                }
+            }
+            Tool::Select | Tool::Province(_) => return,
+        };
+        map.clone().on_hover_ui_at_pointer(|ui| {
+            for (text, color) in lines {
+                ui.label(RichText::new(text).color(color));
+            }
+        });
+    }
+
+    /// What the land around a possible city offers.
+    fn site_text(&self, cell: u32) -> Vec<(String, Color32)> {
+        let w = &self.game.world;
+        let goods = &self.game.content.goods;
+        let mut yields = vec![0.0; goods.len()];
+        for c in w.grid.within(cell, 3) {
+            if w.is_water(c) {
+                continue;
+            }
+            let t = &self.game.content.terrain[w.terrain[c as usize] as usize];
+            for (sum, y) in yields.iter_mut().zip(&t.yields) {
+                *sum += y;
+            }
+            let d = w.deposit[c as usize] as usize;
+            if let Some(dep) = goods.get(d).and_then(|g| g.deposit.as_ref()) {
+                yields[d] += dep.amount;
+            }
+        }
+        let coast = if w.is_coast(cell) {
+            ("On the coast", GOOD)
+        } else {
+            ("Inland", DIM)
+        };
+        let mut out = vec![(coast.0.to_owned(), coast.1)];
+        for (g, y) in yields.iter().enumerate() {
+            if *y >= 0.5 {
+                out.push((
+                    format!("{} {y:.0} a day nearby", goods[g].name),
+                    rgb(goods[g].color),
+                ));
+            }
+        }
+        out
+    }
+
+    fn show_notice(&mut self, ctx: &Context) {
+        let now = ctx.input(|i| i.time);
+        let Some((text, t, until)) = &mut self.notice else {
+            return;
+        };
+        if *until == f64::MAX {
+            *until = now + 4.0;
+        }
+        if now > *until {
+            self.notice = None;
+            return;
+        }
+        let at = Align2::CENTER_TOP;
+        panel(ctx, "notice", at, vec2(0.0, 70.0), |ui| {
+            ui.label(RichText::new(&*text).color(tone(*t)));
+        });
+    }
+
+    fn game_menu(&mut self, ctx: &Context) {
+        let modal = egui::Modal::new(egui::Id::unique("game menu")).frame(frame());
+        let r = modal.show(ctx, |ui| {
+            ui.set_width(300.0);
+            title(ui, "Paused");
+            let wide = vec2(ui.available_width(), 30.0);
+            if primary(ui, "Continue", wide).clicked() {
+                self.menu_open = false;
+            }
+            section(ui, "Save");
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.save_name)
+                        .desired_width(210.0)
+                        .char_limit(40),
+                );
+                if ui.button("Save").clicked() {
+                    let name = self.save_name.clone();
+                    self.save(&name, true);
+                }
+            });
+            if !self.saves.is_empty() {
+                section(ui, "Load");
+                let mut picked = None;
+                egui::ScrollArea::vertical()
+                    .max_height(170.0)
+                    .show(ui, |ui| picked = save_list(ui, &self.saves));
+                if let Some(path) = picked {
+                    self.load(&path);
+                }
+            }
+            section(ui, "Controls");
+            for (key, what) in [
+                ("Drag, WASD", "Move the map"),
+                ("Wheel", "Zoom"),
+                ("Space, 1 to 4", "Pause, speed"),
+                ("Right-click, Esc", "Cancel"),
+                ("M, N", "Flat map, nation colours"),
+                ("F5, F9", "Quick save, quick load"),
+            ] {
+                row(ui, what, key);
+            }
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if ui.button("Main menu").clicked() {
+                    self.exit = Some(Exit::Menu);
+                }
+                if ui.button("Quit").clicked() {
+                    self.exit = Some(Exit::Quit);
+                }
+                ui.label(
+                    RichText::new("Save first to keep your game")
+                        .color(DIM)
+                        .small(),
+                );
+            });
+        });
+        if r.backdrop_response.clicked() {
+            self.menu_open = false;
+        }
+    }
+}
+
+fn figure(ui: &mut Ui, label: &str, value: RichText) -> Response {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 1.0;
+        ui.label(RichText::new(label).small().color(DIM));
+        ui.label(value.monospace());
+    })
+    .response
+}
+
+fn right<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) {
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);
+}
+
+fn mood_color(v: f64) -> Color32 {
+    match v {
+        v if v < 0.35 => BAD,
+        v if v < 0.5 => WARN,
+        _ => GOOD,
+    }
+}
+
+fn level_color(v: f64) -> Color32 {
+    match v {
+        v if v < 0.4 => BAD,
+        v if v < 0.75 => WARN,
+        _ => GOOD,
+    }
+}
+
+fn size_hint(k: &dl_sim::content::BuildingKind) -> String {
+    match k.role {
+        Role::Center => format!("Houses {} more people", people(k.housing)),
+        Role::Port => format!("Adds {} ships", k.vehicles_per_size),
+        Role::Industry => "Adds a production line".into(),
+    }
+}
+
+fn facilities_hint(k: &dl_sim::content::BuildingKind) -> String {
+    match k.role {
+        Role::Center => "Makes people happier and speeds up trucks".into(),
+        Role::Port => "Loads and unloads ships faster".into(),
+        Role::Industry => "Makes more from the same inputs".into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dates_cover_the_year() {
+        assert_eq!(date(0), "01 Jan, year 1");
+        assert_eq!(date(364), "31 Dec, year 1");
+        assert_eq!(date(365 + 59), "01 Mar, year 2");
+    }
+}

@@ -1,0 +1,16 @@
+player_color = "#5AB4E5"
+
+nations = [
+  { name = "Kestrel Republic", color = "#D9774A" },
+  { name = "Oren Union", color = "#B9A33F" },
+  { name = "Varda", color = "#A86FB5" },
+  { name = "Solmark", color = "#C9566B" },
+  { name = "Tessaly", color = "#6FA86A" },
+  { name = "Norvane", color = "#8C9BD6" },
+  { name = "Ibarra League", color = "#CF9A5E" },
+  { name = "Quill Federation", color = "#5FA69A" },
+]
+
+city_start = ["Al", "Bar", "Cor", "Dun", "El", "Fen", "Gar", "Hal", "Is", "Jor", "Kal", "Lor", "Mar", "Nor", "Os", "Pel", "Quen", "Ras", "Sol", "Tar", "Ul", "Ver", "Wes", "Yar", "Zan", "Ash", "Bel", "Cal", "Den", "Ever"]
+city_mid = ["", "", "", "a", "e", "i", "o", "an", "en", "er", "or", "is", "ul"]
+city_end = ["dor", "ford", "gate", "haven", "holm", "mere", "mouth", "port", "stad", "ton", "vale", "wick", "berg", "ra", "nia", "sk", "ville", "mar", "quay", "rest"]
