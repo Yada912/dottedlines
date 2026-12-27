@@ -27,7 +27,7 @@ On Linux you also need the usual X11 or Wayland libraries and OpenGL.
 | Space, 1 to 5 | Pause, game speed |
 | M, N | Globe or flat map, nation colours |
 | Click, Shift-drag | Select a unit, or several |
-| Right-click | Send the selected units: move, attack, board or land |
+| Right-click | Send the selected units: move, attack, board or land. Aircraft patrol there, or escort the unit you click |
 | Click a structure | Open it in the bottom bar |
 | G, H | Group, stop |
 | F | Weapons free, tight or hold |
@@ -83,6 +83,9 @@ province, or turn off automatic roads.
   Jammers blind it, and some missiles follow it home.
 - **Missiles:** cruise and ballistic missiles cross the map and can be shot down
   by ground batteries, ships and aircraft.
+- **Aircraft:** pick flights on an airbase, then click to patrol, attack or escort.
+  A patrol keeps to a zone, meets enemies in it and can fly in turns. With air
+  refuelling on, tankers go along. You can also place refuelling points yourself.
 - **Landings:** ships carry troops to a coast, and carriers bring aircraft.
 - **Rivals:** up to eleven computer nations, each with its own difficulty. Names of
   nations and their cities belong together.

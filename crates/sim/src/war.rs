@@ -1,6 +1,6 @@
 //! War and peace, and how computer nations arm themselves and fight.
 
-use crate::content::{Domain, Guidance, Mode, Role};
+use crate::content::{Class, Domain, Guidance, Mode, Role};
 use crate::game::*;
 use crate::grid::NONE;
 use crate::units::*;
@@ -400,6 +400,20 @@ impl Game {
                 let sea = grid.within(goal, 2);
                 let sea = sea.into_iter().find(|&c| self.world.is_water(c))?;
                 Order::Patrol(sea)
+            }
+            // Fighters guard the city closest to the enemy.
+            Domain::Air if u.based.is_some() && k.class == Class::Fighter => {
+                let own = self.cities.iter().filter(|c| c.owner == u.owner);
+                let front = |c: &&City| {
+                    let far = |x: &(u32, Option<u32>)| self.world.grid.dist(c.cell, x.0);
+                    cities.iter().map(far).fold(f32::MAX, f32::min)
+                };
+                let city = own.min_by(|a, b| front(a).total_cmp(&front(b)))?;
+                let far = self.km_between(u.pos, city.pos) as f64;
+                if far * 3.0 > k.range_km {
+                    return None;
+                }
+                Order::Patrol(city.cell)
             }
             Domain::Air if hits_ground && u.based.is_some() => {
                 let goal = near(cities.iter().map(|c| c.0).collect())?;

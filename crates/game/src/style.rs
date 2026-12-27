@@ -47,6 +47,8 @@ pub fn apply(ctx: &Context) {
     ctx.set_fonts(fonts);
     ctx.set_theme(egui::Theme::Dark);
     ctx.all_styles_mut(|s| {
+        // A plain wheel moves the bottom bar sideways.
+        s.always_scroll_the_only_direction = true;
         s.text_styles = [
             (TextStyle::Heading, FontId::new(17.0, bold())),
             (TextStyle::Body, FontId::proportional(13.0)),

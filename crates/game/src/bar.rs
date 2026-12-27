@@ -289,14 +289,24 @@ impl Play {
                 say(ui, &format!("{name}: {text}"));
             }
             Tool::Strike => say(ui, "Click a target on enemy land"),
-            Tool::Patrol => say(ui, "Click where to patrol"),
+            Tool::Patrol => {
+                say(ui, "Click where to patrol");
+                self.air_settings(ui);
+            }
+            Tool::Attack => say(ui, "Click an enemy, or a place on enemy land"),
+            Tool::Escort => say(ui, "Click one of your units to protect"),
+            Tool::Refuel => say(ui, "Click where tankers should wait for other aircraft"),
             _ => match (self.bar, city) {
                 (Bar::Build, Some(c)) => {
                     let name = self.game.cities[c as usize].name.clone();
                     say(ui, &format!("In {name}  "));
                     self.speed_note(ui, c);
                 }
-                (Bar::Orders, _) => self.order_hint(ui),
+                (Bar::Orders, _) => {
+                    if !self.air_settings(ui) {
+                        self.order_hint(ui);
+                    }
+                }
                 (Bar::Base(_), Some(c)) => {
                     self.speed_note(ui, c);
                     say(ui, "   Click a unit to select it, Shift-click to add more");
@@ -338,6 +348,51 @@ impl Play {
             });
     }
 
+    /// Refuelling and patrol zones, for selected aircraft. False without any.
+    fn air_settings(&mut self, ui: &mut Ui) -> bool {
+        let all = self.picked.iter().filter_map(|&i| self.game.unit(i));
+        let flies = |u: &&Unit| {
+            let k = self.game.kind_of(u);
+            k.domain == Domain::Air && k.tanker <= 0.0
+        };
+        let units: Vec<Unit> = all.filter(flies).cloned().collect();
+        let Some(first) = units.first() else {
+            return false;
+        };
+        let mut change: Vec<Change> = Vec::new();
+        let mut tank = units.iter().all(|u| u.plan.tank);
+        ui.add_space(4.0);
+        let mine = |u: &&Unit| u.owner == PLAYER && self.game.kind_of(u).tanker > 0.0;
+        let tankers = self.game.units.iter().filter(mine).count();
+        let hint = match tankers {
+            0 => "Needs a tanker aircraft, which any airbase can raise".to_owned(),
+            n => format!("Sends tankers along, so they fly further and stay longer. You have {n}"),
+        };
+        let box_ = ui.checkbox(&mut tank, "Air refuelling");
+        if box_.on_hover_text(hint).changed() {
+            change.push(Box::new(move |p| p.tank = tank));
+        }
+        ui.add_space(8.0);
+        ui.label(RichText::new("Patrol zone").color(DIM));
+        let mut km = first.plan.zone_km;
+        let drag = egui::DragValue::new(&mut km).range(0.0..=1500.0).speed(5.0);
+        let drag = ui.add(drag.max_decimals(0).suffix(" km"));
+        let hint = "How far around the place they fly and meet enemies. Drag to change";
+        if drag.on_hover_text(hint).changed() {
+            change.push(Box::new(move |p| p.zone_km = km));
+        }
+        ui.add_space(8.0);
+        let mut turns = units.iter().all(|u| u.plan.turns);
+        let hint = "Half of the flights on a patrol wait at their base, so that someone is \
+                    always there";
+        let r = ui.checkbox(&mut turns, "Take turns");
+        if r.on_hover_text(hint).changed() {
+            change.push(Box::new(move |p| p.turns = turns));
+        }
+        self.change_plans(&units, &change);
+        true
+    }
+
     fn order_hint(&mut self, ui: &mut Ui) {
         let units: Vec<&Unit> = self
             .picked
@@ -346,7 +401,9 @@ impl Play {
             .collect();
         let moves = units.iter().any(|u| self.game.kind_of(u).speed_kmh > 0.0);
         let ids = |u: &&Unit| self.game.units.iter().any(|x| x.aboard == Some(u.id));
-        let text = if units.iter().any(ids) {
+        let text = if units.iter().any(|u| self.game.kind_of(u).tanker > 0.0) {
+            "Right-click where it should wait to refuel others"
+        } else if units.iter().any(ids) {
             "Right-click a coast to land the troops"
         } else if moves {
             "Right-click to move, attack or board"
@@ -1146,7 +1203,26 @@ impl Play {
                         self.tool = Tool::Patrol;
                     }
                 }
-                if self.can_strike() {
+                if moves && kinds.iter().any(|k| !k.weapons.is_empty()) {
+                    let hint = "Go after an enemy unit, or strike a place";
+                    if button(ui, tool == Tool::Attack, "Attack", hint) {
+                        self.tool = Tool::Attack;
+                    }
+                }
+                if moves {
+                    let hint = "Stay with one of your units and fight what comes near it";
+                    if button(ui, tool == Tool::Escort, "Escort", hint) {
+                        self.tool = Tool::Escort;
+                    }
+                }
+                if kinds.iter().any(|k| k.tanker > 0.0) {
+                    let hint = "Wait at a place and refuel your aircraft that come near";
+                    if button(ui, tool == Tool::Refuel, "Refuel here", hint) {
+                        self.tool = Tool::Refuel;
+                    }
+                }
+                let air = kinds.iter().all(|k| k.domain == Domain::Air);
+                if self.can_strike() && !air {
                     let hint = "Fire at a place, with strategic weapons too (T)";
                     if button(ui, tool == Tool::Strike, "Strike", hint) {
                         self.tool = Tool::Strike;

@@ -97,6 +97,9 @@ march_off_road = 1.0           # multiplies how much rough ground slows units
 resupply_days = 3.0            # to refill every magazine at a base
 repair_days = 30.0             # from wreck to full, at facilities level 1
 base_km = 160                  # how close to a base counts as being at it
+tanker_km = 450                # how far around a refuelling point aircraft are served
+loiter = 0.35                  # fuel use of aircraft that circle, as a share
+escort_km = 120                # how far from its charge an escort meets enemies
 jam_strength = 0.55            # how much one jammer cuts radar and guidance
 lost_after_hours = 60          # forget a contact nobody has seen for this long
 satellite_years = 4
@@ -182,6 +185,7 @@ carrier = 1
 fighter = 3
 strike_fighter = 2
 radar_plane = 1
+tanker = 1
 jammer_plane = 1
 recon_satellite = 1
 

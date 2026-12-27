@@ -13,7 +13,7 @@ Switches between the menu and a running game.
 - functions: new
 - uses: game/menu, game/play
 
-## game/bar (1400 lines)
+## game/bar (1500 lines)
 
 The bar along the bottom: building, what is inside a base, and orders.
 
@@ -22,7 +22,7 @@ The bar along the bottom: building, what is inside a base, and orders.
 - uses: game/forces, game/hud, game/overlay, game/play, game/style, game/symbols, sim/content, sim/game, sim/province, sim/units
 - used by: game/hud, game/play
 
-## game/forces (800 lines)
+## game/forces (850 lines)
 
 The panels for units, bases, contacts, war and peace.
 
@@ -31,7 +31,7 @@ The panels for units, bases, contacts, war and peace.
 - uses: game/hud, game/play, game/style, game/symbols, sim/content, sim/game, sim/units
 - used by: game/bar, game/hud, game/play
 
-## game/hud (1250 lines)
+## game/hud (1300 lines)
 
 The panels around the map.
 
@@ -70,12 +70,12 @@ Everything drawn on top of the ground: routes, vehicles, cities and signs.
 - uses: game/map_gl, game/play, game/style, game/symbols, game/view, sim/content, sim/game, sim/grid, sim/units
 - used by: game/bar
 
-## game/play (1200 lines)
+## game/play (1300 lines)
 
 A running game: time, tools and what a click does.
 
 - types: Tool, Select, Exit, MovingVia, Play
-- functions: new, close, go_to, show, pick_units, give, switch_radar, toggle_group, aim, defender, set_speed, build_at, land, send, say, budget, refresh_plan, open_menu, save, load, build, upgrade, mode_name
+- functions: new, close, go_to, show, pick_units, give, switch_radar, toggle_group, charge_at, aim, defender, set_speed, build_at, land, send, say, budget, refresh_plan, open_menu, save, load, build, upgrade, mode_name
 - uses: game/bar, game/forces, game/map_gl, game/menu, game/style, game/symbols, game/view, sim/content, sim/economy, sim/game, sim/land, sim/units
 - used by: game/app, game/bar, game/forces, game/hud, game/overlay, game/symbols
 
@@ -86,7 +86,7 @@ Colours, fonts and small widgets shared by every screen.
 - functions: apply, bold, panel, frame, title, section, row, line, label, meter, primary, health, money, gain, people, rgb
 - used by: game/bar, game/forces, game/hud, game/menu, game/overlay, game/play, game/symbols
 
-## game/symbols (700 lines)
+## game/symbols (750 lines)
 
 Drawing units, contacts, missiles and shots on the map.
 
@@ -111,6 +111,15 @@ Rival nations. They play through the same commands as a person.
 - functions: site_score, suggest_start, place_rivals, think, best_site, free_land
 - uses: sim/game, sim/grid
 
+## sim/air (550 lines)
+
+Aircraft: sorties, patrol zones, escorts and refuelling in the air.
+
+- types: RefuelPoint
+- functions: goal_of, refuel_point, zone_km, place_refuel, remove_refuel, plan_refuelling, back_to_duty, fly, keep_up, can_escort
+- uses: sim/content, sim/game, sim/units
+- used by: sim/game
+
 ## sim/combat (800 lines)
 
 Shooting, missiles, interception, and taking land.
@@ -127,7 +136,7 @@ Everything a mod can change, loaded from TOML files.
 - types: Good, Need, Deposit, Terrain, Role, Stands, Icon, BuildingKind, Mode, VehicleRole, VehicleKind, Rules, ProvinceRules, Outposts, WorldRules, LandRules, CityRules, Rank, TradeRules, RoadRules, RoadLevel, AiRules, Level, WarRules, Trim, Industry, Tier, Domain, Class, Guidance, Weapon, UnitKind, Names, Content, ModInfo
 - functions: and, name, has_radar, emits, installed_mods, switch_mod, load, building
 - uses: sim/maps, sim/names
-- used by: game/bar, game/forces, game/hud, game/menu, game/overlay, game/play, game/symbols, sim/combat, sim/economy, sim/game, sim/land, sim/names, sim/province, sim/scenario, sim/sense, sim/trade, sim/units, sim/war, sim/worldgen
+- used by: game/bar, game/forces, game/hud, game/menu, game/overlay, game/play, game/symbols, sim/air, sim/combat, sim/economy, sim/game, sim/land, sim/names, sim/province, sim/scenario, sim/sense, sim/trade, sim/units, sim/war, sim/worldgen
 
 ## sim/economy (600 lines)
 
@@ -143,8 +152,8 @@ The state of a game, the commands that change it, and the clock.
 
 - types: Game, Nation, Ledger, City, Building, Work, Upgrade, Lane, Track, Vehicle, Place, Cargo, Settlers, Front, Event, Tone, Payment, Command
 - functions: running, total, work_speed, building, port, docks, housing, storage, usable, other, new, with, level, day, apply, step, step_part, own_city, lane, own_lane, valid, pay, tell, new_id, settler_kind
-- uses: sim/combat, sim/content, sim/grid, sim/names, sim/noise, sim/province, sim/sense, sim/units, sim/war, sim/worldgen
-- used by: game/bar, game/forces, game/hud, game/overlay, game/play, game/symbols, sim/ai, sim/combat, sim/economy, sim/land, sim/names, sim/province, sim/save, sim/scenario, sim/sense, sim/trade, sim/units, sim/war
+- uses: sim/air, sim/combat, sim/content, sim/grid, sim/names, sim/noise, sim/province, sim/sense, sim/units, sim/war, sim/worldgen
+- used by: game/bar, game/forces, game/hud, game/overlay, game/play, game/symbols, sim/ai, sim/air, sim/combat, sim/economy, sim/land, sim/names, sim/province, sim/save, sim/scenario, sim/sense, sim/trade, sim/units, sim/war
 
 ## sim/grid (300 lines)
 
@@ -241,14 +250,14 @@ Routes, and the vehicles that carry goods along them.
 - functions: sea_way_from_port, open_sea_lanes, road_cost, road_cells, road_way, plan_road, build_road, road_upgrade, upgrade_road, remove_road, vehicle_speed, connect_roads, route_via, supply_vehicles, move_vehicles
 - uses: sim/content, sim/game, sim/grid
 
-## sim/units (1800 lines)
+## sim/units (1700 lines)
 
 Units: raising, training, grouping, orders and movement.
 
 - types: Unit, Host, Order, Behaviour, Fire, Movement, Radar, Mission, Throttle, Height, WhenLow, Job
-- functions: unit, unit_index, kind_of, trim, own_unit, km_between, toward, support, can_raise, raise, run_military, add_unit, is_supplied, outpost_reach, drill_cost, drill, group, behave, disband, order, spot_in, place_at, pace, road_at, refresh_roads, can_host, leave_host, move_units, stand_down, resupply, use_judgement, fall_back, bury, route_of, military_bases
+- functions: unit, unit_index, kind_of, trim, own_unit, km_between, toward, support, can_raise, raise, run_military, add_unit, is_supplied, outpost_reach, drill_cost, drill, group, behave, disband, order, spot_in, place_at, formation, pace, road_at, refresh_roads, way, can_host, host_pos, leave_host, nearest_host, move_units, follow, stand_down, resupply, use_judgement, fall_back, bury, route_of, military_bases
 - uses: sim/content, sim/economy, sim/game, sim/sense
-- used by: game/bar, game/forces, game/hud, game/overlay, game/play, game/symbols, sim/combat, sim/economy, sim/game, sim/scenario, sim/sense, sim/war
+- used by: game/bar, game/forces, game/hud, game/overlay, game/play, game/symbols, sim/air, sim/combat, sim/economy, sim/game, sim/scenario, sim/sense, sim/war
 
 ## sim/war (500 lines)
 
@@ -272,4 +281,4 @@ Building a world, either from moving plates or from a height image.
 
 Every change a player or computer nation can make (`sim/game`):
 
-Start, Expand, FoundCity, Build, Remove, BuildRoad, UpgradeRoad, RemoveRoad, Upgrade, SetTax, SetSecurity, SetAuto, RenameCity, Paint, ResetProvince, SetPlan, ShareProvince, SplitProvince, RouteVia, OpenRoute, AutoRoads, Raise, CancelRaise, Order, Behave, Drill, Group, Disband, DeclareWar, OfferPeace
+Start, Expand, FoundCity, Build, Remove, BuildRoad, UpgradeRoad, RemoveRoad, Upgrade, SetTax, SetSecurity, SetAuto, RenameCity, Paint, ResetProvince, SetPlan, ShareProvince, SplitProvince, RouteVia, OpenRoute, AutoRoads, Raise, CancelRaise, Order, Behave, Drill, Group, PlaceRefuel, RemoveRefuel, Disband, DeclareWar, OfferPeace

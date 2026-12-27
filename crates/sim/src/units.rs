@@ -40,6 +40,10 @@ pub struct Unit {
     pub(crate) post_at: Vec3,
     /// Acting on its own judgement instead of an order.
     pub on_own: bool,
+    /// The patrol or escort it goes back to after a fight.
+    pub(crate) duty: Option<(Order, Vec3)>,
+    /// On its way to a tanker, or behind one.
+    pub thirsty: bool,
     /// Cells to steer for in straight lines, the last one first.
     pub path: Vec<u32>,
     /// The exact point where the path ends.
@@ -89,6 +93,10 @@ pub enum Order {
     Base(Host),
     /// Back to a base for repairs and ammunition.
     Return,
+    /// Stay with one of its own units and fight what comes near.
+    Escort(u32),
+    /// Tankers wait at a refuelling point, by its id.
+    Refuel(u32),
 }
 
 /// Standing orders. Units follow them without being told.
@@ -109,6 +117,12 @@ pub struct Behaviour {
     pub when_low: WhenLow,
     /// Goes to meet enemies by itself, as far as its training allows.
     pub initiative: bool,
+    /// Aircraft: how far around its place a patrol looks after.
+    pub zone_km: f32,
+    /// Flights with the same patrol take turns, so that some are always there.
+    pub turns: bool,
+    /// Asks for tankers to fly further and stay longer.
+    pub tank: bool,
 }
 
 impl Default for Behaviour {
@@ -125,6 +139,9 @@ impl Default for Behaviour {
             low: 0.35,
             when_low: WhenLow::FallBack,
             initiative: true,
+            zone_km: 150.0,
+            turns: false,
+            tank: false,
         }
     }
 }
@@ -470,6 +487,8 @@ impl Game {
             post: cell,
             post_at: pos,
             on_own: false,
+            duty: None,
+            thirsty: false,
             path: Vec::new(),
             end: pos,
             based: flies.then_some(Host::City(home)),
@@ -601,8 +620,14 @@ impl Game {
         for &id in ids {
             let i = self.own_unit(nation, id)?;
             let low = if plan.low.is_finite() { plan.low } else { 0.0 };
+            let zone = if plan.zone_km.is_finite() {
+                plan.zone_km
+            } else {
+                0.0
+            };
             self.units[i].plan = Behaviour {
                 low: low.clamp(0.0, 0.95),
+                zone_km: zone.clamp(0.0, 1500.0),
                 ..plan
             };
         }
@@ -643,6 +668,8 @@ impl Game {
                 placed += 1;
                 let u = &mut self.units[i];
                 u.on_own = false;
+                u.duty = None;
+                u.thirsty = false;
                 u.dug = if order == Order::Hold { u.dug } else { 0.0 };
                 (u.post, u.post_at) = match order {
                     Order::Move(_) | Order::Land(_) => {
@@ -711,6 +738,13 @@ impl Game {
                 }
                 if used.count() >= lift {
                     return Err(format!("{} is full", self.units[s].name));
+                }
+            }
+            Order::Escort(t) => self.can_escort(i, t, &k)?,
+            Order::Refuel(p) => {
+                let mine = self.refuel_point(p).is_some_and(|p| p.owner == u.owner);
+                if !mine || k.tanker <= 0.0 {
+                    return Err("Only tankers can wait there".into());
                 }
             }
             Order::Land(_) if !self.units.iter().any(|x| x.aboard == Some(id)) => {
@@ -790,7 +824,7 @@ impl Game {
     }
 
     /// The n-th place of a group standing around a point.
-    fn formation(&self, at: Vec3, n: usize) -> Vec3 {
+    pub(crate) fn formation(&self, at: Vec3, n: usize) -> Vec3 {
         if n == 0 {
             return at;
         }
@@ -903,7 +937,7 @@ impl Game {
         }
     }
 
-    fn way(&self, u: &Unit, goal: u32) -> Result<Vec<u32>, String> {
+    pub(crate) fn way(&self, u: &Unit, goal: u32) -> Result<Vec<u32>, String> {
         let grid = &self.world.grid;
         // Known enemies to go around.
         let mut danger = Vec::new();
@@ -986,7 +1020,7 @@ impl Game {
         Ok(())
     }
 
-    fn host_pos(&self, h: Host) -> Option<Vec3> {
+    pub fn host_pos(&self, h: Host) -> Option<Vec3> {
         match h {
             Host::City(c) => {
                 let c = &self.cities[c as usize];
@@ -1010,7 +1044,7 @@ impl Game {
     }
 
     /// The closest place an aircraft can land.
-    fn nearest_host(&self, u: &Unit) -> Option<Host> {
+    pub(crate) fn nearest_host(&self, u: &Unit) -> Option<Host> {
         let k = self.kind_of(u);
         // Its own base, unless that is gone or too far.
         if let Some(b) = u.base
@@ -1105,6 +1139,11 @@ impl Game {
             && self.step.is_multiple_of(6)
         {
             self.close_in(i, cell);
+        }
+        if let Order::Escort(t) = self.units[i].order
+            && (self.step + i as u64).is_multiple_of(6)
+        {
+            self.keep_up(i, t);
         }
         if self.units[i].path.is_empty() {
             self.settle(i);
@@ -1299,7 +1338,7 @@ impl Game {
 
     /// Takes a way that ends at an exact point. Cells only guide it: over open
     /// ground the unit goes in straight lines.
-    fn follow(&mut self, i: usize, way: Vec<u32>, end: Vec3) {
+    pub(crate) fn follow(&mut self, i: usize, way: Vec<u32>, end: Vec3) {
         let u = &self.units[i];
         let grid = &self.world.grid;
         let last = way.len() - 1;
@@ -1372,6 +1411,9 @@ impl Game {
         let own = std::mem::take(&mut self.units[i].on_own);
         self.units[i].order = Order::Hold;
         self.units[i].path.clear();
+        if self.back_to_duty(i) {
+            return;
+        }
         if self.kind_of(&self.units[i]).domain == Domain::Air {
             self.units[i].order = Order::Return;
         } else if own
@@ -1381,177 +1423,6 @@ impl Game {
             self.units[i].order = Order::Move(post);
             self.units[i].spot = at;
             self.follow(i, p, at);
-        }
-    }
-
-    fn fly(&mut self, i: usize) {
-        let u = &self.units[i];
-        let k = &self.content.units[u.kind];
-        let full = k
-            .weapons
-            .iter()
-            .zip(&u.ammo)
-            .all(|(&w, &a)| a >= self.content.weapons[w].magazine as f32 * 0.9);
-        let goal = match u.order {
-            Order::Hold => None,
-            Order::Move(_) | Order::Patrol(_) | Order::Strike(_) => Some(u.spot),
-            Order::Attack(t) => self.contacts[u.owner as usize]
-                .iter()
-                .find(|c| c.unit == t && self.at_war(c.owner, u.owner))
-                .map(|c| c.pos),
-            Order::Base(h) => self.host_pos(h),
-            _ => None,
-        };
-        // On the ground: take off once there is something to do and it is ready.
-        if let Some(at) = u.based {
-            let same = u.order == Order::Base(at);
-            let Some(goal) = goal.filter(|_| !same) else {
-                if u.order != Order::Hold {
-                    self.units[i].order = Order::Hold;
-                    self.units[i].on_own = false;
-                }
-                return;
-            };
-            let moving = matches!(u.order, Order::Base(_));
-            let far = self.km_between(u.pos, goal) as f64;
-            let out = if moving { far } else { far * 2.1 };
-            if out * self.trim(u).fuel > k.range_km + self.strike_reach(u) * 2.0 {
-                let owner = u.owner;
-                let text = format!("{} can't fly that far", u.name);
-                let cell = u.cell;
-                self.units[i].order = Order::Hold;
-                self.tell(owner, Tone::Bad, cell, text);
-                return;
-            }
-            let fit = u.hp > k.hp * u.plan.low.min(0.8);
-            if u.fuel < k.range_km * 0.98 || !((full && fit) || moving) {
-                return; // Still being readied.
-            }
-            self.units[i].based = None;
-        }
-        let u = &self.units[i];
-        let trim = self.trim(u);
-        let step = (k.speed_kmh * trim.speed / STEPS_PER_HOUR as f64) as f32;
-        let burn = step as f64 * trim.fuel;
-        let home = self.nearest_host(u);
-        let home_km = home
-            .and_then(|h| self.host_pos(h))
-            .map_or(0.0, |p| self.km_between(p, u.pos));
-        let empty = !k.weapons.is_empty()
-            && k.weapons
-                .iter()
-                .zip(&u.ammo)
-                .all(|(&w, &a)| self.content.weapons[w].magazine > 0 && a < 1.0);
-        let fighting = matches!(u.order, Order::Attack(_) | Order::Strike(_));
-        let bingo = u.fuel < home_km as f64 * 1.15 * trim.fuel + burn;
-        let hurt = u.hp <= k.hp * u.plan.low && u.plan.when_low != WhenLow::FightOn;
-        let rebase = matches!(u.order, Order::Base(_));
-        let back = !rebase
-            && (goal.is_none() || bingo || hurt || (empty && fighting) || u.order == Order::Hold);
-        if back {
-            let Some(h) = home else {
-                self.units[i].fuel -= burn;
-                if self.units[i].fuel <= 0.0 {
-                    let (o, c) = (self.units[i].owner, self.units[i].cell);
-                    let text = format!("{} had nowhere to land", self.units[i].name);
-                    self.units[i].hp = 0.0;
-                    self.tell(o, Tone::Bad, c, text);
-                }
-                return;
-            };
-            // Patrols and unfinished strikes go out again after refuelling.
-            let again = match self.units[i].order {
-                Order::Patrol(_) => true,
-                Order::Strike(_) => empty || bingo,
-                _ => false,
-            };
-            if !again {
-                self.units[i].order = Order::Return;
-            }
-            self.go_home(i, h, step);
-            return;
-        }
-        let Some(goal) = goal else { return };
-        if let Order::Base(h) = self.units[i].order {
-            self.go_home(i, h, step);
-            return;
-        }
-        let near = self.km_between(u.pos, goal);
-        let stop = match u.order {
-            Order::Attack(_) | Order::Strike(_) => {
-                let domain = if let Order::Attack(t) = u.order {
-                    let c = self.contacts[u.owner as usize].iter().find(|c| c.unit == t);
-                    c.map_or(Domain::Land, |c| c.domain)
-                } else {
-                    Domain::Land
-                };
-                let r = self.reach(u, domain).max(if fighting {
-                    self.strike_reach(u) as f32
-                } else {
-                    0.0
-                });
-                if r <= 0.0 {
-                    self.units[i].order = Order::Return;
-                    return;
-                }
-                r * 0.85
-            }
-            _ => 0.0,
-        };
-        let pos = if near > stop.max(step * 0.6) {
-            self.toward(u.pos, goal, step.min((near - stop).max(1.0)))
-        } else {
-            // Circle.
-            let up = if self.world.grid.is_globe() {
-                u.pos
-            } else {
-                Vec3::Z
-            };
-            let out = (u.pos - goal)
-                .try_normalize()
-                .unwrap_or(up.any_orthonormal_vector());
-            let side = up.cross(out).normalize_or_zero();
-            let wide = near.max(step * 0.45);
-            let unit = self.world.grid.spacing / self.world.cell_km;
-            let p = goal + (out * 0.75 + side * 0.66) * wide * unit;
-            if self.world.grid.is_globe() {
-                p.normalize()
-            } else {
-                p
-            }
-        };
-        let u = &mut self.units[i];
-        u.pos = pos;
-        u.fuel -= burn;
-        u.cell = self.world.grid.nearest(pos, u.cell);
-    }
-
-    fn go_home(&mut self, i: usize, h: Host, step: f32) {
-        let Some(goal) = self.host_pos(h) else {
-            self.units[i].order = Order::Return;
-            return;
-        };
-        let u = &self.units[i];
-        let near = self.km_between(u.pos, goal);
-        let pos = self.toward(u.pos, goal, step);
-        let cell = self.world.grid.nearest(pos, u.cell);
-        let u = &mut self.units[i];
-        u.pos = pos;
-        u.cell = cell;
-        u.fuel -= step as f64;
-        if near <= step {
-            u.based = Some(h);
-            (u.post, u.post_at) = (cell, pos);
-            u.on_own = false;
-            if u.order == Order::Base(h) {
-                u.base = Some(h);
-            }
-            if let (Order::Base(_), Host::City(c)) = (u.order, h) {
-                u.home = c;
-            }
-            if matches!(u.order, Order::Return | Order::Base(_) | Order::Attack(_)) {
-                u.order = Order::Hold;
-            }
         }
     }
 
@@ -1590,6 +1461,7 @@ impl Game {
 
     /// Units decide what to do by themselves. Runs every half hour.
     pub(crate) fn use_judgement(&mut self) {
+        self.plan_refuelling();
         for i in 0..self.units.len() {
             let u = &self.units[i];
             let k = &self.content.units[u.kind];
@@ -1615,7 +1487,8 @@ impl Game {
                     }
                 }
             }
-            let free = matches!(u.order, Order::Hold | Order::Patrol(_)) && !u.on_own;
+            let free =
+                matches!(u.order, Order::Hold | Order::Patrol(_) | Order::Escort(_)) && !u.on_own;
             if !in_war || !free || !u.plan.initiative || u.plan.fire != Fire::Free {
                 continue;
             }
@@ -1635,8 +1508,27 @@ impl Game {
                 let far = k.range_km as f32 * 0.45;
                 reach = if far > 0.0 { far } else { reach * 6.0 };
             }
+            // On duty in the air it looks after its zone, and nothing else.
+            let duty = match u.order {
+                Order::Patrol(_) if k.domain == Domain::Air => Some(u.spot),
+                Order::Escort(_) => self.goal_of(u),
+                _ => None,
+            };
+            if let (Order::Escort(_), None) = (u.order, duty) {
+                continue;
+            }
+            if duty.is_some() && (u.based.is_some() || u.thirsty) {
+                continue;
+            }
+            let zone = self.zone_km(u) * 1.2;
+            if duty.is_some() {
+                reach = zone * 2.0;
+            }
             let mut best: Option<(f32, u32)> = None;
             for c in &self.contacts[u.owner as usize] {
+                if duty.is_some_and(|d| self.km_between(d, c.pos) > zone) {
+                    continue;
+                }
                 if !self.at_war(u.owner, c.owner)
                     || self.step - c.seen > 12
                     || self.reach(u, c.domain) <= 0.0
@@ -1689,12 +1581,8 @@ impl Game {
                 }
             }
             if let Some((_, target)) = best {
-                let patrol = matches!(u.order, Order::Patrol(_));
-                // Aircraft on patrol keep patrolling and shoot what comes near.
-                if patrol && k.domain == Domain::Air {
-                    continue;
-                }
                 let u = &mut self.units[i];
+                u.duty = duty.map(|_| (u.order, u.spot));
                 u.order = Order::Attack(target);
                 u.on_own = true;
             }

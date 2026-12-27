@@ -22,11 +22,13 @@
 #   amphibious        fights at full strength right after a landing
 #   lift              land units it carries
 #   hangar            aircraft it carries
+#   tanker            refuels aircraft in the air: km it gives for each km of its
+#                     own fuel
 #   carrier_capable   can fly from a hangar at sea
 #   ai_weight         how often computer nations pick it; 0 is never
 #
 # Classes: infantry, armour, artillery, air_defence, electronic, missile_site,
-# warship, carrier, transport, submarine, fighter, bomber, support, satellite
+# warship, carrier, transport, submarine, fighter, bomber, support, tanker, satellite
 
 [infantry]
 name = "Infantry company"
@@ -431,6 +433,24 @@ esm_km = 600
 signature = 1.8
 carrier_capable = true
 ai_weight = 1
+
+[tanker]
+name = "Tanker aircraft"
+domain = "air"
+class = "tanker"
+from = "airbase"
+cost = 6400
+build_days = 75
+upkeep_per_year = 980
+repair_cost = 3200
+hp = 60
+speed_kmh = 780
+range_km = 14000
+tanker = 1.4
+weapons = []
+sight_km = 50
+signature = 1.8
+ai_weight = 0
 
 [jammer_plane]
 like = "fighter"

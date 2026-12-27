@@ -43,6 +43,12 @@ pub enum Tool {
     /// Choosing a place for the selected units to fire at.
     Strike,
     Patrol,
+    /// Choosing an enemy to go after, or a place to strike.
+    Attack,
+    /// Choosing one of the player's own units to protect.
+    Escort,
+    /// Choosing where tankers wait.
+    Refuel,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -60,6 +66,8 @@ pub enum Select {
     Units,
     /// A foreign unit.
     Contact(u32),
+    /// A refuelling point.
+    Point(u32),
 }
 
 type RoadKey = (u32, u32, u8, u32);
@@ -424,6 +432,52 @@ impl Play {
         });
     }
 
+    /// The first unit of the marker under a position, and if it is the player's.
+    fn marker_at(&self, p: Pos2) -> Option<(u32, bool)> {
+        let hit = self
+            .markers
+            .iter()
+            .rev()
+            .find(|m| m.at.distance(p) < 13.0)?;
+        Some((hit.ids[0], hit.own))
+    }
+
+    /// An own unit under a position that is not selected itself.
+    pub fn charge_at(&self, p: Pos2) -> Option<u32> {
+        let hit = self
+            .markers
+            .iter()
+            .rev()
+            .find(|m| m.at.distance(p) < 13.0)?;
+        let free = |id: &&u32| !self.picked.contains(id);
+        hit.ids.iter().find(free).copied().filter(|_| hit.own)
+    }
+
+    fn is_tanker(&self, id: u32) -> bool {
+        let u = self.game.unit(id);
+        u.is_some_and(|u| self.game.kind_of(u).tanker > 0.0)
+    }
+
+    /// Makes a refuelling point. Selected tankers go there themselves.
+    fn place_refuel(&mut self, cell: u32) -> bool {
+        let at = self.hover_at.filter(|_| self.hover == Some(cell));
+        if !self.send(Command::PlaceRefuel { cell, at }) {
+            return false;
+        }
+        let mine = self.picked.iter().copied();
+        let units: Vec<u32> = mine.filter(|&id| self.is_tanker(id)).collect();
+        if let Some(id) = self.game.points.last().map(|p| p.id)
+            && !units.is_empty()
+        {
+            self.send(Command::Order {
+                units,
+                order: Order::Refuel(id),
+                at: None,
+            });
+        }
+        true
+    }
+
     /// A right-click with units selected: what is there decides the order.
     fn order_at(&mut self, p: Pos2) {
         let Some(cell) = self.hover else { return };
@@ -453,6 +507,21 @@ impl Play {
                 self.give(order);
                 return;
             }
+            if flying && let Some(id) = self.charge_at(p) {
+                self.give(Order::Escort(id));
+                return;
+            }
+        }
+        if self.picked.iter().all(|&id| self.is_tanker(id)) && self.airfield_at(p).is_none() {
+            let point = self.targets.iter().find_map(|t| match t.2 {
+                Select::Point(id) if t.0.distance(p) <= t.1 => Some(id),
+                _ => None,
+            });
+            match point {
+                Some(id) => self.give(Order::Refuel(id)),
+                None => self.place_refuel(cell),
+            };
+            return;
         }
         if flying {
             let order = self.airfield_at(p).map_or(Order::Patrol(cell), Order::Base);
@@ -812,6 +881,26 @@ impl Play {
             },
             (Tool::Strike, Some(cell)) => {
                 if self.give(Order::Strike(cell)) {
+                    self.tool = Tool::Select;
+                }
+            }
+            (Tool::Attack, Some(cell)) => {
+                let foe = self.marker_at(p).filter(|m| !m.1).map(|m| m.0);
+                let order = foe.map_or(Order::Strike(cell), Order::Attack);
+                if self.give(order) {
+                    self.tool = Tool::Select;
+                }
+            }
+            (Tool::Escort, Some(_)) => match self.charge_at(p) {
+                Some(id) => {
+                    if self.give(Order::Escort(id)) {
+                        self.tool = Tool::Select;
+                    }
+                }
+                None => self.say("Click one of your own units", Tone::Bad),
+            },
+            (Tool::Refuel, Some(cell)) => {
+                if self.place_refuel(cell) {
                     self.tool = Tool::Select;
                 }
             }

@@ -1,5 +1,6 @@
 //! The state of a game, the commands that change it, and the clock.
 
+use crate::air::RefuelPoint;
 use crate::combat::{Missile, Shot};
 use crate::content::{BuildingKind, Content, Level, Mode, Rgb, Role, VehicleRole};
 use crate::grid::NONE;
@@ -39,6 +40,7 @@ pub struct Game {
     pub lanes: Vec<Lane>,
     /// Roads that don't link two cities.
     pub tracks: Vec<Track>,
+    pub points: Vec<RefuelPoint>,
     pub vehicles: Vec<Vehicle>,
     pub fronts: Vec<Front>,
     pub events: Vec<Event>,
@@ -461,6 +463,14 @@ pub enum Command {
         units: Vec<u32>,
         on: bool,
     },
+    /// A place where tankers wait for as long as it stands.
+    PlaceRefuel {
+        cell: u32,
+        at: Option<Vec3>,
+    },
+    RemoveRefuel {
+        id: u32,
+    },
     Disband {
         units: Vec<u32>,
     },
@@ -540,6 +550,7 @@ impl Game {
             cities: Vec::new(),
             lanes: Vec::new(),
             tracks: Vec::new(),
+            points: Vec::new(),
             vehicles: Vec::new(),
             fronts: Vec::new(),
             events: Vec::new(),
@@ -654,6 +665,8 @@ impl Game {
             Command::Behave { units, plan } => self.behave(nation, &units, plan),
             Command::Drill { units } => self.drill(nation, &units),
             Command::Group { units, on } => self.group(nation, &units, on),
+            Command::PlaceRefuel { cell, at } => self.place_refuel(nation, cell, at),
+            Command::RemoveRefuel { id } => self.remove_refuel(nation, id),
             Command::Disband { units } => self.disband(nation, &units),
             Command::DeclareWar { nation: on } => self.declare_war(nation, on),
             Command::OfferPeace { nation: to } => self.offer_peace(nation, to),

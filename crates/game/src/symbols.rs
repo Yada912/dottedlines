@@ -171,6 +171,12 @@ pub fn icon(p: &Painter, c: Pos2, r: f32, class: Option<Class>, color: Color32) 
             plane(0.9);
             p.circle(c, r * 0.36, color, Stroke::new(1.0, BACK));
         }
+        Some(Class::Tanker) => {
+            // Hoses trail behind its wings.
+            plane(0.9);
+            line(&[(-1.15, -0.75), (0.0, -0.75)]);
+            line(&[(-1.15, 0.75), (0.0, 0.75)]);
+        }
         Some(Class::Satellite) => {
             solid(&[(-0.28, -0.34), (0.28, -0.34), (0.28, 0.34), (-0.28, 0.34)]);
             for x in [-0.8, 0.8] {
@@ -283,6 +289,7 @@ impl Play {
         self.markers.clear();
         self.draw_coverage(p);
         self.draw_orders(p);
+        self.draw_points(p);
         let size = self.camera.cell_size();
         let r = (size * 0.42).clamp(5.5, 10.0);
 
@@ -537,15 +544,52 @@ impl Play {
         }
     }
 
+    /// Places where tankers wait: a drop in a ring.
+    fn draw_points(&mut self, p: &Painter) {
+        for i in 0..self.game.points.len() {
+            let r = self.game.points[i].clone();
+            if r.owner != PLAYER {
+                continue;
+            }
+            let Some(at) = self.in_view(r.pos) else {
+                continue;
+            };
+            let picked = self.selected == Some(Select::Point(r.id));
+            let color = if r.short { WARN } else { ACCENT };
+            if picked {
+                let km = self.game.content.rules.war.tanker_km;
+                let s = Stroke::new(1.0, color.gamma_multiply(0.6));
+                self.ring(p, r.pos, km, s, true);
+                p.circle_stroke(at, 13.5, Stroke::new(1.5, Color32::WHITE));
+            }
+            let edge = if r.guest.is_some() { 1.0 } else { 1.6 };
+            p.circle(
+                at,
+                10.0,
+                BACK.gamma_multiply(0.85),
+                Stroke::new(edge, color),
+            );
+            let drop = |x: f32, y: f32| at + vec2(x, y);
+            let tip = vec![drop(0.0, -6.0), drop(3.4, 0.6), drop(-3.4, 0.6)];
+            p.add(Shape::convex_polygon(tip, color, Stroke::NONE));
+            p.circle_filled(drop(0.0, 1.6), 3.6, color);
+            self.targets.push((at, 12.0, Select::Point(r.id)));
+        }
+    }
+
     fn draw_orders(&self, p: &Painter) {
         if self.selected != Some(Select::Units) {
             return;
         }
+        let per_km = self.game.world.grid.spacing / self.game.world.cell_km;
+        let mut zones: Vec<(Vec3, f32)> = Vec::new();
         for u in self.picked.iter().filter_map(|&id| self.game.unit(id)) {
             let here = self.unit_pos(u);
             let (goal, color) = match u.order {
                 Order::Move(_) | Order::Land(_) => (Some(u.spot), ACCENT),
                 Order::Patrol(_) => (Some(u.spot), GOOD),
+                Order::Escort(_) => (self.game.goal_of(u), GOOD),
+                Order::Refuel(_) => (self.game.goal_of(u), ACCENT),
                 Order::Strike(_) => (Some(u.spot), BAD),
                 Order::Attack(id) => {
                     let find = |c: &&Contact| c.unit == id;
@@ -555,6 +599,19 @@ impl Play {
                 _ => (None, ACCENT),
             };
             let s = Stroke::new(1.4, color.gamma_multiply(0.8));
+            // The zone it looks after, once for flights that share it.
+            let flies = self.game.kind_of(u).domain == Domain::Air;
+            if flies && matches!(u.order, Order::Patrol(_)) && self.game.kind_of(u).tanker <= 0.0 {
+                let km = u.plan.zone_km;
+                let near = |z: &(Vec3, f32)| {
+                    z.1 == km && z.0.distance(u.spot) < km.max(60.0) * 0.6 * per_km
+                };
+                if !zones.iter().any(near) {
+                    let zone = Stroke::new(1.0, GOOD.gamma_multiply(0.55));
+                    self.ring(p, u.spot, km, zone, true);
+                    zones.push((u.spot, km));
+                }
+            }
             let mut route = self.game.route_of(u);
             route[0] = here;
             if route.len() > 1 {
@@ -569,12 +626,25 @@ impl Play {
                 p.circle_filled(q, 1.8, color);
             }
         }
-        if let Tool::Strike | Tool::Patrol = self.tool
+        let tool = match self.tool {
+            Tool::Strike | Tool::Attack => Some(BAD),
+            Tool::Patrol | Tool::Escort => Some(GOOD),
+            Tool::Refuel => Some(ACCENT),
+            _ => None,
+        };
+        if let Some(color) = tool
             && let Some(at) = self.hover_at
             && let Some(u) = self.picked.first().and_then(|&id| self.game.unit(id))
         {
-            let color = if self.tool == Tool::Strike { BAD } else { GOOD };
             let s = Stroke::new(1.2, color);
+            let flies = self.game.kind_of(u).domain == Domain::Air;
+            if self.tool == Tool::Patrol && flies {
+                self.ring(p, at, u.plan.zone_km, s, true);
+            }
+            if self.tool == Tool::Refuel {
+                let km = self.game.content.rules.war.tanker_km;
+                self.ring(p, at, km, s, true);
+            }
             self.trail(p, self.unit_pos(u), at, s, true);
         }
     }

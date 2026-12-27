@@ -7,6 +7,7 @@
 //! lockstep multiplayer needs later on.
 
 mod ai;
+pub mod air;
 pub mod combat;
 pub mod content;
 pub mod economy;

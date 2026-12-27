@@ -273,6 +273,12 @@ pub struct WarRules {
     pub resupply_days: f64,
     pub repair_days: f64,
     pub base_km: f32,
+    /// How far around a refuelling point aircraft are served.
+    pub tanker_km: f32,
+    /// Share of the normal fuel use while circling.
+    pub loiter: f64,
+    /// How far from its charge an escort meets enemies.
+    pub escort_km: f32,
     pub jam_strength: f64,
     pub lost_after_hours: u64,
     pub satellite_years: f64,
@@ -368,6 +374,7 @@ pub enum Class {
     Fighter,
     Bomber,
     Support,
+    Tanker,
     Satellite,
 }
 
@@ -388,6 +395,7 @@ impl Class {
             Class::Fighter => "Fighters",
             Class::Bomber => "Bombers",
             Class::Support => "Support aircraft",
+            Class::Tanker => "Tankers",
             Class::Satellite => "Satellites",
         }
     }
@@ -459,6 +467,8 @@ pub struct UnitKind {
     pub amphibious: bool,
     pub lift: usize,
     pub hangar: usize,
+    /// Km of flight it gives others for each km of its own fuel; 0 is no tanker.
+    pub tanker: f64,
     pub carrier_capable: bool,
     pub ai_weight: u32,
 }
@@ -657,6 +667,8 @@ struct RawUnit {
     lift: usize,
     #[serde(default)]
     hangar: usize,
+    #[serde(default)]
+    tanker: f64,
     #[serde(default)]
     carrier_capable: bool,
     #[serde(default)]
@@ -933,6 +945,7 @@ impl Content {
                 amphibious: u.amphibious,
                 lift: u.lift,
                 hangar: u.hangar,
+                tanker: u.tanker,
                 carrier_capable: u.carrier_capable,
                 ai_weight: u.ai_weight,
             });

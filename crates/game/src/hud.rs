@@ -215,6 +215,7 @@ impl Play {
                         Some(Select::Vehicle(v)) => self.vehicle(ui, v),
                         Some(Select::Units) => self.units_panel(ui),
                         Some(Select::Contact(c)) => self.contact(ui, c),
+                        Some(Select::Point(p)) => self.point(ui, p),
                         None => {
                             self.tabs(ui);
                             match self.tab {
@@ -675,6 +676,53 @@ impl Play {
         }
     }
 
+    /// A refuelling point and the tankers that serve it.
+    fn point(&mut self, ui: &mut Ui, id: u32) {
+        use dl_sim::units::Order;
+        let Some(p) = self.game.refuel_point(id).cloned() else {
+            self.selected = None;
+            return;
+        };
+        title(ui, "Refuelling point");
+        let guest = p.guest.and_then(|g| self.game.unit(g));
+        let text = match (guest, p.guest) {
+            (Some(g), _) => format!("Made for {}, and gone when it is done", g.name),
+            (None, Some(_)) => "No longer needed".into(),
+            _ => "Tankers keep coming until you remove it".into(),
+        };
+        ui.label(RichText::new(text).color(DIM));
+        let km = self.game.content.rules.war.tanker_km;
+        row(ui, "Serves", format!("{km:.0} km around"));
+        section(ui, "Tankers");
+        let serves = |u: &&dl_sim::units::Unit| u.order == Order::Refuel(id);
+        let all: Vec<_> = self.game.units.iter().filter(serves).cloned().collect();
+        if all.is_empty() {
+            let text = match p.short {
+                true => "No free tanker is close enough. Raise one at an airbase.",
+                false => "One is being chosen",
+            };
+            ui.label(RichText::new(text).color(if p.short { WARN } else { DIM }));
+        }
+        for u in all {
+            let share = u.fuel / self.game.kind_of(&u).range_km;
+            let state = if u.based.is_some() {
+                "at base"
+            } else {
+                "flying"
+            };
+            if ui.link(RichText::new(&u.name).color(TEXT)).clicked() {
+                self.pick_units(&[u.id], false);
+            }
+            let hint = "Fuel it has left, for itself and for others";
+            meter(ui, state, share, level_color(share), hint);
+        }
+        ui.add_space(6.0);
+        if p.guest.is_none() && ui.button("Remove").clicked() {
+            self.send(Command::RemoveRefuel { id });
+            self.selected = None;
+        }
+    }
+
     fn site(&mut self, ui: &mut Ui, id: u32) {
         let Some((city, slot)) = self.game.find_building(id) else {
             self.selected = None;
@@ -849,8 +897,7 @@ impl Play {
     /// The same for a skirmish, where the armies are there from the start.
     fn guide_to_war(&mut self, ctx: &Context) {
         let mine = || self.game.units.iter().filter(|u| u.owner == PLAYER);
-        let orders =
-            mine().any(|u| !u.on_own && matches!(u.order, Order::Move(_) | Order::Attack(_)));
+        let orders = mine().any(|u| !u.on_own && u.order != Order::Hold);
         self.learned[0] |= !self.picked.is_empty();
         self.learned[1] |= orders && !self.picked.is_empty();
         self.learned[2] |= mine().any(|u| u.group.is_some());

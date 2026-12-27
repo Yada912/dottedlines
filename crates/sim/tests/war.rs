@@ -686,3 +686,139 @@ fn a_forward_base_repairs_and_a_depot_only_refills() {
     w.hours(24);
     assert_eq!(w.g.unit(jet).unwrap().based, Some(Host::City(0)));
 }
+
+/// A cell about so many km from another, anywhere.
+fn cell_at(g: &Game, from: u32, km: f32) -> u32 {
+    let pos = |c: u32| g.world.grid.pos[c as usize];
+    let off = |c: u32| (g.km_between(pos(from), pos(c)) - km).abs();
+    let all = 0..g.owner.len() as u32;
+    all.min_by(|&a, &b| off(a).total_cmp(&off(b))).unwrap()
+}
+
+#[test]
+fn patrols_in_turns_always_have_someone_there() {
+    let mut w = setup(9.0);
+    let goal = cell_at(&w.g, w.home, 500.0);
+    let turns = Behaviour {
+        turns: true,
+        ..Behaviour::default()
+    };
+    let all: Vec<u32> = (0..4).map(|_| w.put(0, "fighter", w.home)).collect();
+    for &u in &all {
+        w.plan(PLAYER, u, turns);
+        w.order(u, Order::Patrol(goal));
+    }
+    w.hours(6);
+    let up = |w: &War| {
+        let flies = |u: &&u32| w.g.unit(**u).unwrap().based.is_none();
+        all.iter().filter(flies).count()
+    };
+    assert!((1..=3).contains(&up(&w)), "the others wait for their turn");
+    let mut gaps = 0;
+    for _ in 0..72 {
+        w.hours(1);
+        gaps += (up(&w) == 0) as u32;
+    }
+    assert!(gaps <= 2, "{gaps} hours without anyone");
+}
+
+#[test]
+fn tankers_let_aircraft_fly_further() {
+    let mut w = setup(9.0);
+    let fighter = w.put(0, "fighter", w.home);
+    let goal = cell_at(&w.g, w.home, 2000.0);
+    w.order(fighter, Order::Patrol(goal));
+    w.hours(2);
+    assert_eq!(w.g.unit(fighter).unwrap().order, Order::Hold);
+    // With a tanker, and the wish to use it, the same order works.
+    let tanker = w.put(0, "tanker", w.home);
+    let tank = Behaviour {
+        tank: true,
+        ..Behaviour::default()
+    };
+    w.plan(PLAYER, fighter, tank);
+    w.order(fighter, Order::Patrol(goal));
+    let far = w.g.world.grid.pos[goal as usize];
+    let mut there = 0;
+    for _ in 0..24 {
+        w.hours(1);
+        let u = w.g.unit(fighter).unwrap();
+        there += (w.g.km_between(u.pos, far) < 500.0) as u32;
+    }
+    assert!(there >= 6, "on patrol for {there} hours");
+    assert!(w.g.unit(tanker).unwrap().based.is_none());
+    assert_eq!(w.g.points.len(), 1);
+    // The point goes when the patrol does.
+    w.order(fighter, Order::Return);
+    w.hours(10);
+    assert!(w.g.points.is_empty());
+    assert!(w.g.unit(tanker).unwrap().based.is_some());
+}
+
+#[test]
+fn a_refuelling_point_serves_whoever_comes_near() {
+    let mut w = setup(9.0);
+    let cell = cell_at(&w.g, w.home, 400.0);
+    let place = Command::PlaceRefuel { cell, at: None };
+    assert!(w.g.apply(PLAYER, place.clone()).is_err(), "no tankers yet");
+    for _ in 0..2 {
+        w.put(0, "tanker", w.home);
+    }
+    w.g.apply(PLAYER, place).unwrap();
+    let fighter = w.put(0, "fighter", w.home);
+    w.order(fighter, Order::Patrol(cell));
+    w.hours(30);
+    // It never had to go back for fuel.
+    let u = w.g.unit(fighter).unwrap();
+    assert!(u.based.is_none() && u.fuel > 1000.0);
+    let id = w.g.points[0].id;
+    w.g.apply(PLAYER, Command::RemoveRefuel { id }).unwrap();
+    w.hours(20);
+    let kind = w.kind("tanker");
+    let tankers = |u: &&dl_sim::units::Unit| u.kind == kind;
+    let mut tankers = w.g.units.iter().filter(tankers);
+    assert!(tankers.all(|u| u.based.is_some() && u.order == Order::Hold));
+}
+
+#[test]
+fn escorts_stay_close_and_meet_enemies() {
+    let mut w = setup(12.0);
+    let plane = w.put(0, "radar_plane", w.home);
+    let fighter = w.put(0, "fighter", w.home);
+    w.order(fighter, Order::Escort(plane));
+    w.hours(3);
+    assert!(w.g.unit(fighter).unwrap().based.is_some(), "it waits");
+    let goal = cell_at(&w.g, w.home, 600.0);
+    w.order(plane, Order::Patrol(goal));
+    w.hours(3);
+    let far = |w: &War| {
+        let at = |u: u32| w.g.unit(u).unwrap().pos;
+        w.g.km_between(at(plane), at(fighter))
+    };
+    assert!(far(&w) < 250.0, "{} km apart", far(&w));
+    // An enemy that comes near is met, and then it goes back to its charge.
+    w.fight();
+    let foe = w.put(1, "bomber", w.enemy);
+    let i = w.g.units.iter().position(|u| u.id == foe).unwrap();
+    let (pos, cell) = {
+        let p = w.g.unit(plane).unwrap();
+        (p.pos, p.cell)
+    };
+    w.g.units[i].order = Order::Patrol(cell);
+    w.g.units[i].spot = pos;
+    let mut fought = false;
+    for _ in 0..12 {
+        w.hours(1);
+        let order = w.g.unit(fighter).map(|u| u.order);
+        fought |= order == Some(Order::Attack(foe)) || w.g.unit(foe).is_none_or(|u| u.hp < 110.0);
+    }
+    assert!(fought);
+    assert!(w.g.unit(fighter).is_none_or(|u| u.order != Order::Hold));
+    // Ships escort ships, but not aircraft.
+    let ship = w.put(0, "frigate", w.home);
+    let order = Order::Escort(plane);
+    let units = vec![ship];
+    let at = None;
+    let bad = Command::Order { units, order, at };
+    assert!(w.g.apply(PLAYER, bad).is_err());
+}

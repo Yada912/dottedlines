@@ -165,12 +165,18 @@ impl Play {
         if u.aboard.is_some() {
             return "aboard";
         }
+        let full = u.fuel >= self.game.kind_of(u).range_km * 0.98;
         match u.order {
             _ if self.game.kind_of(u).domain == Domain::Orbit => "in orbit",
+            _ if u.thirsty && u.based.is_none() => "refuelling",
             Order::Hold if u.based.is_some() => {
-                let full = u.fuel >= self.game.kind_of(u).range_km * 0.98;
-                if full { "ready" } else { "refuelling" }
+                if full {
+                    "ready"
+                } else {
+                    "refuelling"
+                }
             }
+            _ if u.based.is_some() && full => "waiting",
             _ if u.based.is_some() => "getting ready",
             Order::Hold if u.dug >= 0.9 => "dug in",
             Order::Hold => "holding",
@@ -178,6 +184,8 @@ impl Play {
             Order::Attack(_) => "attacking",
             Order::Strike(_) => "striking",
             Order::Patrol(_) => "patrolling",
+            Order::Escort(_) => "escorting",
+            Order::Refuel(_) => "giving fuel",
             Order::Board(_) => "boarding",
             Order::Land(_) => "landing",
             Order::Base(_) | Order::Return => "returning",
@@ -221,6 +229,9 @@ impl Play {
         }
         if k.hangar > 0 {
             facts.push(("Hangar", format!("{} flights", k.hangar)));
+        }
+        if k.tanker > 0.0 {
+            facts.push(("Refuels", "aircraft in the air".into()));
         }
         for (name, value) in facts {
             row(ui, name, value);
@@ -438,7 +449,13 @@ impl Play {
                 "Harder to see and hit while it stays put",
             );
         }
-        let doing = self.doing(u);
+        let mut doing = self.doing(u).to_owned();
+        if let Order::Escort(id) = u.order
+            && u.based.is_none()
+            && let Some(charge) = self.game.unit(id)
+        {
+            doing += &format!(" {}", charge.name);
+        }
         let place = match (u.based, u.aboard) {
             (Some(Host::City(c)), _) => format!("{doing}, {}", self.game.cities[c as usize].name),
             (Some(Host::Site(_)), _) => format!("{doing} at an outpost"),
@@ -447,7 +464,7 @@ impl Play {
                 format!("{doing}, {ship}")
             }
             _ if u.on_own => format!("{doing} on its own"),
-            _ => doing.to_owned(),
+            _ => doing,
         };
         row(ui, "Status", place);
         if k.domain == Domain::Orbit {
@@ -625,6 +642,7 @@ impl Play {
                                 Class::Fighter,
                                 Class::Bomber,
                                 Class::Support,
+                                Class::Tanker,
                             ]
                             .map(Some),
                         );
