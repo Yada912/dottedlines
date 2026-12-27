@@ -27,11 +27,22 @@ pub struct Plan {
     pub upgrade: Growth,
     /// Money a month for all of it.
     pub budget: f64,
+    /// The government leaves it alone.
+    pub by_hand: bool,
+    /// How much it matters to the government, against the others: -1 to 1.
+    pub push: f64,
+    /// Its own rules for defence, if it has some.
+    pub defence: Option<crate::policy::Defence>,
 }
 
 impl Plan {
     pub fn active(&self) -> bool {
         self.harvest || self.expand || self.upgrade != Growth::Off
+    }
+
+    /// `push` as a factor, from a third to three times.
+    pub fn push(&self) -> f64 {
+        libm::pow(3.0, self.push.clamp(-1.0, 1.0))
     }
 }
 
@@ -131,7 +142,7 @@ impl Game {
 
     pub(crate) fn set_plan(&mut self, nation: u8, city: u32, plan: Plan) -> Done {
         let seat = self.own_city(nation, city)?.seat;
-        if !plan.budget.is_finite() {
+        if !plan.budget.is_finite() || !plan.push.is_finite() {
             return Err("That is not a number".into());
         }
         let c = &mut self.cities[seat as usize];
@@ -232,13 +243,14 @@ impl Game {
                 .any(|b| b.work.is_some())
     }
 
-    fn next_harvest(&self, nation: u8, seat: u32) -> Option<Step> {
+    pub(crate) fn next_harvest(&self, nation: u8, seat: u32) -> Option<Step> {
         if let Some(road) = self.next_mine_road(nation, seat) {
             return Some(road);
         }
         let cities = self.province_cities(seat);
         // Without a port there is nobody to sell to.
-        if self.cities[seat as usize].plan.upgrade != Growth::Off
+        let plan = &self.cities[seat as usize].plan;
+        if (plan.upgrade != Growth::Off || !plan.active())
             && let Some(port) = cities.iter().find_map(|&c| self.wants_port(c))
         {
             return Some(port);
@@ -376,7 +388,7 @@ impl Game {
     }
 
     /// A better road between cities that have grown.
-    fn next_road(&self, seat: u32) -> Option<Step> {
+    pub(crate) fn next_road(&self, seat: u32) -> Option<Step> {
         let levels = &self.content.rules.road.levels;
         let ours = |c: u32| self.cities[c as usize].seat == seat;
         self.lanes
@@ -404,12 +416,31 @@ impl Game {
             let port = port.or_else(|| self.wants_airport(c));
             port.or_else(|| self.wants_lab(c))
         };
+        let best = self.best_upgrade(seat, plan, |_| true);
+        // Low levels are cheap, so they come before new buildings only once.
+        match best {
+            Some((level, step)) if level <= 2 => Some(step),
+            best => cities
+                .iter()
+                .find_map(missing)
+                .or_else(|| self.next_road(seat))
+                .or(best.map(|b| b.1)),
+        }
+    }
+
+    /// The upgrade to the lowest level among some of a province's buildings.
+    pub(crate) fn best_upgrade(
+        &self,
+        seat: u32,
+        plan: Plan,
+        of: impl Fn(&crate::content::BuildingKind) -> bool,
+    ) -> Option<(u8, Step)> {
         let mut best: Option<(u8, Step)> = None;
-        for &city in &cities {
+        for city in self.province_cities(seat) {
             let c = &self.cities[city as usize];
             for (slot, b) in c.buildings.iter().enumerate() {
                 let k = &self.content.buildings[b.kind];
-                if b.work.is_some() || b.size == 0 || b.firm.is_some() {
+                if b.work.is_some() || b.size == 0 || b.firm.is_some() || !of(k) {
                     continue;
                 }
                 let upgrade = match plan.upgrade {
@@ -439,15 +470,7 @@ impl Game {
                 best = Some((level, (command, cost, text)));
             }
         }
-        // Low levels are cheap, so they come before new buildings only once.
-        match best {
-            Some((level, step)) if level <= 2 => Some(step),
-            best => cities
-                .iter()
-                .find_map(missing)
-                .or_else(|| self.next_road(seat))
-                .or(best.map(|b| b.1)),
-        }
+        best
     }
 
     /// Whether a building has become too small or too plain for its city.
@@ -492,7 +515,7 @@ impl Game {
     }
 
     /// Land next to the province that is worth the most to it.
-    fn next_claim(&self, nation: u8, seat: u32, plan: Plan, purse: f64) -> Option<Step> {
+    pub(crate) fn next_claim(&self, nation: u8, seat: u32, plan: Plan, purse: f64) -> Option<Step> {
         if self.province_size(seat) >= plan.cells || self.fronts.iter().any(|f| f.nation == nation)
         {
             return None;
@@ -509,7 +532,8 @@ impl Game {
             {
                 continue;
             }
-            let score = self.site_score(c) - r.stay_close * grid.dist(home, c) as f64;
+            let score = self.site_score(c) + self.land_lean(nation, c)
+                - r.stay_close * grid.dist(home, c) as f64;
             if best.is_none_or(|b| score > b.0) {
                 best = Some((score, c));
             }
@@ -527,7 +551,10 @@ impl Game {
             budget = (plan.cost * left / plan.cells.len() as f64).max(least);
             plan = self.plan_expansion(nation, target, budget).ok()?;
         }
-        let text = format!("Claiming {} cells", plan.cells.len());
+        let text = match plan.cells.len() {
+            1 => "Claiming a cell".to_owned(),
+            n => format!("Claiming {n} cells"),
+        };
         Some((Command::Expand { target, budget }, plan.cost, text))
     }
 }

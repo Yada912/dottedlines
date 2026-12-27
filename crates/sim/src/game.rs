@@ -8,6 +8,7 @@ use crate::firms::{Asset, Firm};
 use crate::grid::NONE;
 use crate::names::Identity;
 use crate::noise::Rng;
+use crate::policy::{Agenda, Policy};
 use crate::province::Plan;
 use crate::sense::Contact;
 use crate::spies::{Agency, Mark};
@@ -125,6 +126,8 @@ pub struct Nation {
     pub firm_tax: f64,
     /// 0 to 1. Falls when the state takes what is theirs.
     pub firm_trust: f64,
+    pub policy: Policy,
+    pub agenda: Agenda,
     pub(crate) borders_stale: bool,
 }
 
@@ -222,6 +225,8 @@ pub struct City {
     pub spent: f64,
     /// What the plan is up to, in words.
     pub doing: String,
+    /// What the government spent here lately.
+    pub given: f64,
 }
 
 impl City {
@@ -521,6 +526,14 @@ pub enum Command {
     AutoRoads {
         on: bool,
     },
+    /// How the government runs the nation.
+    SetPolicy {
+        policy: Policy,
+    },
+    /// Hands the units based in a province to its defence.
+    GuardProvince {
+        city: u32,
+    },
     SetFirmTax {
         tax: f64,
     },
@@ -695,6 +708,8 @@ impl Game {
             auto_roads: true,
             firm_tax: content.rules.firms.tax,
             firm_trust: 1.0,
+            policy: Policy::default(),
+            agenda: Agenda::default(),
             borders_stale: false,
         };
         let mut nations = vec![nation(&player, false)];
@@ -824,6 +839,8 @@ impl Game {
                 self.lanes[i].open = open;
                 Ok(())
             }
+            Command::SetPolicy { policy } => self.set_policy(nation, policy),
+            Command::GuardProvince { city } => self.guard_province(nation, city),
             Command::SetFirmTax { tax } => {
                 let most = self.content.rules.firms.most_tax;
                 self.nations[nation as usize].firm_tax = tax.clamp(0.0, most);
@@ -853,7 +870,16 @@ impl Game {
                 n.this_month.military += back;
                 Ok(())
             }
-            Command::Order { units, order, at } => self.order(nation, &units, order, at),
+            Command::Order { units, order, at } => {
+                self.order(nation, &units, order, at)?;
+                // Whoever gets orders is no guard any more.
+                for u in self.units.iter_mut().filter(|u| units.contains(&u.id)) {
+                    if u.plan.mission == crate::units::Mission::Guard {
+                        u.plan.mission = crate::units::Mission::StandBy;
+                    }
+                }
+                Ok(())
+            }
             Command::Behave { units, plan } => self.behave(nation, &units, plan),
             Command::Drill { units } => self.drill(nation, &units),
             Command::Group { units, on } => self.group(nation, &units, on),
@@ -941,6 +967,7 @@ impl Game {
         self.run_weather();
         self.break_ice();
         self.resupply();
+        self.run_defences();
         if !self.wars.is_empty() {
             self.run_missions();
             self.capture();
@@ -963,6 +990,7 @@ impl Game {
             self.forget_divisions();
             self.think();
             self.run_provinces();
+            self.run_governments();
             self.plan_wars();
             self.run_spies();
             self.plan_spies();

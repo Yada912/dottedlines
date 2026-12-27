@@ -109,6 +109,11 @@ province, or turn off automatic roads.
   airports fly people between cities. People need work, and those who earn more buy
   more. War halves the trade between two nations, and more as it drags on. Point at
   a bar in a city to see what makes it up.
+- **Government:** it runs the nation by four priorities: economy, industry, land and
+  military safety. It shows what comes next and what it costs. Each province can be
+  left to it, follow a plan of its own or wait for you.
+- **Defence:** provinces post guards at cities, bases, mines or borders, and send
+  aircraft, ships or troops when an enemy comes near.
 - **Companies:** people start their own, which build mines, factories, ships, airports and
   laboratories. You tax them, buy or seize what they have, or sell and lease them yours.
   High taxes and seizures stop them from growing.

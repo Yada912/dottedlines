@@ -332,7 +332,7 @@ impl Play {
         let shown = all.iter().all(|u| u.plan.mission == now.mission);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
-            ui.spacing_mut().button_padding.x = 7.0;
+            ui.spacing_mut().button_padding.x = 5.0;
             for (m, text, hint) in [
                 (
                     Mission::StandBy,
@@ -353,6 +353,11 @@ impl Play {
                     Mission::Hunt,
                     "Hunt",
                     "Seek out enemy units, far away too. Groups go for one target together",
+                ),
+                (
+                    Mission::Guard,
+                    "Guard",
+                    "Look after the key places of their home province. Choose them in its Defence tab",
                 ),
             ] {
                 let b = Button::selectable(shown && now.mission == m, text);

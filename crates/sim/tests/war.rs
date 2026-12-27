@@ -3,6 +3,8 @@
 use dl_sim::combat::ShotKind;
 use dl_sim::content::Role;
 use dl_sim::game::{NOBODY, PLAYER};
+use dl_sim::policy::Defence;
+use dl_sim::province::Plan;
 use dl_sim::units::{Behaviour, Host, Mission, Movement, Order, Radar, Throttle, WhenLow};
 use dl_sim::worldgen::MapSpec;
 use dl_sim::{Command, Content, Game, Shape, World};
@@ -843,4 +845,71 @@ fn an_escort_moves_as_one_with_its_charge() {
         assert!(far < w.g.world.cell_km * 0.75, "{far} km apart");
     }
     assert_eq!(w.g.unit(fast).unwrap().order, Order::Escort(slow));
+}
+
+#[test]
+fn guards_take_the_key_places_until_ordered_away() {
+    let mut w = setup(8.0);
+    let (city, home) = (0, w.home);
+    let units: Vec<u32> = (0..3).map(|_| w.put(0, "infantry", home)).collect();
+    let mine = w.g.content.buildings.iter().position(|b| b.id == "mine");
+    let at = (0..w.g.owner.len() as u32)
+        .filter(|&c| w.g.seat_of(c) == Some(city) && !w.g.world.is_water(c))
+        .find(|&c| {
+            w.g.world.grid.dist(c, home) > 1.7
+                && w.g.world.region[c as usize] == w.g.world.region[home as usize]
+        })
+        .unwrap();
+    w.g.add_building(city, mine.unwrap(), at, 1, 1);
+    let plan = Plan {
+        defence: Some(Defence {
+            posts: [true, false, true, false],
+            ..Defence::default()
+        }),
+        ..w.g.cities[0].plan
+    };
+    w.g.apply(PLAYER, Command::SetPlan { city, plan }).unwrap();
+    w.g.apply(PLAYER, Command::GuardProvince { city }).unwrap();
+    w.hours(24 * 6);
+    let near = |w: &War, u: u32, c: u32| w.g.world.grid.dist(w.g.unit(u).unwrap().cell, c) < 1.6;
+    assert!(units.iter().any(|&u| near(&w, u, at)), "one at the mine");
+    assert!(units.iter().any(|&u| near(&w, u, home)), "one at the city");
+    // Orders end the guard duty.
+    w.order(units[0], Order::Move(home));
+    assert_eq!(w.g.unit(units[0]).unwrap().plan.mission, Mission::StandBy);
+    assert_eq!(w.g.unit(units[1]).unwrap().plan.mission, Mission::Guard);
+}
+
+#[test]
+fn a_province_sends_aircraft_when_enemies_come_near() {
+    let mut chased = Vec::new();
+    for air in [false, true] {
+        let mut w = setup(8.0);
+        w.fight();
+        let jet = w.put(0, "strike_fighter", w.home);
+        let mut calm = w.g.unit(jet).unwrap().plan;
+        // Without the province it would stay on the ground.
+        calm.initiative = false;
+        w.plan(0, jet, calm);
+        let near = w.land_near(w.home, 2.0);
+        w.put(1, "tanks", near);
+        w.put(0, "infantry", near);
+        let plan = Plan {
+            defence: Some(Defence {
+                air,
+                reach_km: 300.0,
+                ..Defence::default()
+            }),
+            ..w.g.cities[0].plan
+        };
+        w.g.apply(PLAYER, Command::SetPlan { city: 0, plan })
+            .unwrap();
+        let mut went = false;
+        for _ in 0..12 {
+            w.hours(1);
+            went |= matches!(w.g.unit(jet).map(|u| u.order), Some(Order::Attack(_)));
+        }
+        chased.push(went);
+    }
+    assert_eq!(chased, [false, true]);
 }

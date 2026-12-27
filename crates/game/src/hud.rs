@@ -263,7 +263,7 @@ impl Play {
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
                     // Leaves room for the scroll bar.
-                    ui.set_width(SIDE - 14.0);
+                    ui.set_width(SIDE - 20.0);
                     match self.selected {
                         Some(Select::City(c)) => self.city(ui, c),
                         Some(Select::Province(p)) => self.province(ui, p),
@@ -291,6 +291,7 @@ impl Play {
 
     fn nation(&mut self, ui: &mut Ui) {
         let l = self.game.nations[PLAYER as usize].last_month;
+        self.government_line(ui);
         section(ui, "Last month");
         for (name, v) in [
             ("Taxes", l.taxes),
@@ -307,7 +308,9 @@ impl Play {
             ("New building", l.building),
             ("Expansion", l.expansion),
         ] {
-            row(ui, name, gain(v));
+            if v != 0.0 {
+                row(ui, name, gain(v));
+            }
         }
         ui.separator();
         row(ui, "Total", gain(l.total()));
@@ -751,7 +754,12 @@ impl Play {
             ui.label(RichText::new(text).color(ACCENT))
                 .on_hover_text("What its plan is up to. Change it in the bar below");
         } else {
-            ui.label(RichText::new("Waits for you. Let it run itself below.").color(DIM));
+            let run = self.game.nations[PLAYER as usize].policy.on && !c.plan.by_hand;
+            let text = match run {
+                true => "Run by your government",
+                false => "Waits for you. Let it run itself below.",
+            };
+            ui.label(RichText::new(text).color(DIM));
         }
         let cities = self.game.province_cities(seat);
         let sum = |f: &dyn Fn(&dl_sim::game::City) -> f64| -> f64 {

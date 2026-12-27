@@ -379,6 +379,7 @@ impl Game {
             },
             spent: 0.0,
             doing: String::new(),
+            given: 0.0,
         });
         let id = self.cities.len() as u32 - 1;
         // A new neighbour settles in the province it was founded in.

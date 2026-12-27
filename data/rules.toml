@@ -75,6 +75,19 @@ war_losses = 60                # units lost on both sides, for all of the way
 border_km = 1500               # longest road built by itself to another nation
 border_roads = 2               # for each pair of neighbours
 
+[policy]
+# How a government that runs the nation by itself spends its money.
+fade = 0.75                    # what it spent counts this much less each month
+pace = 1.0                     # share of the free treasury it may use in a month
+patience = 4.0                 # months of income it saves for one thing
+cells = 70                     # land it wants for each city in a province
+claim = 150                    # it saves at least this much for a bit of new land
+army = 0.7                     # most the forces may cost, as a share of income,
+                               # times the share of military safety. Twice in war
+deposit = 60                   # what a deposit adds to land when industry matters
+border = 160                   # and a foreign border when safety does
+guards_km = 400                # how far troops go to meet enemies; ships go twice that
+
 [firms]
 sale = 0.14                    # of the value of what a private mine or factory
 state_sale = 0.05              # makes is profit, and of what a state one makes

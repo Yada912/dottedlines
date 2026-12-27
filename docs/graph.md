@@ -13,14 +13,14 @@ Switches between the menu and a running game.
 - functions: new
 - uses: game/menu, game/play
 
-## game/bar (1600 lines)
+## game/bar (1700 lines)
 
 The bar along the bottom: building, what is inside a base, and orders.
 
-- types: Bar, Page
-- functions: bottom_bar, open_base, deposits, base_list
+- types: Bar, Page, Side
+- functions: segments, bottom_bar, open_base, deposits, base_list
 - uses: game/forces, game/hud, game/overlay, game/play, game/style, game/symbols, sim/content, sim/game, sim/province, sim/units
-- used by: game/hud, game/play, game/spies
+- used by: game/government, game/hud, game/play, game/spies
 
 ## game/charts (150 lines)
 
@@ -47,13 +47,21 @@ The panels for units, bases, contacts, war and peace.
 - uses: game/hud, game/play, game/spies, game/style, game/symbols, sim/content, sim/game, sim/units
 - used by: game/bar, game/firms, game/hud, game/play
 
+## game/government (250 lines)
+
+The Government tab of the bottom bar, and the defence of provinces.
+
+- functions: first_policy, government_cards, government_line, province_defence
+- uses: game/bar, game/hud, game/play, game/style, sim/game, sim/policy, sim/province, sim/units
+- used by: game/menu
+
 ## game/hud (1500 lines)
 
 The panels around the map.
 
 - functions: date, hud, figure, right, causes, size_hint, facilities_hint
 - uses: game/bar, game/forces, game/menu, game/play, game/style, sim/content, sim/game, sim/market, sim/units
-- used by: game/bar, game/firms, game/forces, game/lab, game/spies
+- used by: game/bar, game/firms, game/forces, game/government, game/lab, game/spies
 
 ## game/lab (1250 lines)
 
@@ -84,7 +92,7 @@ The first screen: choose a world, see it turn, and start or load a game.
 
 - types: Choice, Menu, Save
 - functions: new, close, show, save_list, list_saves
-- uses: game/map_gl, game/style, game/view, sim/content, sim/names, sim/worldgen
+- uses: game/government, game/map_gl, game/style, game/view, sim/content, sim/game, sim/names, sim/worldgen
 - used by: game/app, game/hud, game/play
 
 ## game/overlay (800 lines)
@@ -102,7 +110,7 @@ A running game: time, tools and what a click does.
 - types: Tool, Select, Exit, MovingVia, Play
 - functions: new, close, go_to, show, pick_units, give, switch_radar, toggle_group, charge_at, aim, defender, set_speed, build_at, land, send, say, budget, refresh_plan, toggle_weather, open_menu, save, load, build, upgrade, mode_name
 - uses: game/bar, game/charts, game/forces, game/lab, game/map_gl, game/menu, game/spies, game/style, game/symbols, game/view, sim/content, sim/economy, sim/game, sim/land, sim/merge, sim/units
-- used by: game/app, game/bar, game/charts, game/firms, game/forces, game/hud, game/lab, game/overlay, game/spies, game/symbols
+- used by: game/app, game/bar, game/charts, game/firms, game/forces, game/government, game/hud, game/lab, game/overlay, game/spies, game/symbols
 
 ## game/spies (450 lines)
 
@@ -118,7 +126,7 @@ The screen for spies: networks in other nations, operations and the agency.
 Colours, fonts and small widgets shared by every screen.
 
 - functions: apply, bold, panel, frame, title, section, row, line, label, meter, primary, health, money, gain, people, rgb
-- used by: game/bar, game/charts, game/firms, game/forces, game/hud, game/lab, game/menu, game/overlay, game/play, game/spies, game/symbols
+- used by: game/bar, game/charts, game/firms, game/forces, game/government, game/hud, game/lab, game/menu, game/overlay, game/play, game/spies, game/symbols
 
 ## game/symbols (850 lines)
 
@@ -169,8 +177,8 @@ Everything a mod can change, loaded from TOML files.
 
 - types: Good, Need, Deposit, Terrain, Role, Stands, Icon, BuildingKind, Mode, VehicleRole, VehicleKind, Rules, TechRules, DivisionRules, ProvinceRules, Outposts, WorldRules, LandRules, CityRules, Rank, TradeRules, RoadRules, RoadLevel, AiRules, Level, WarRules, Trim, Industry, Tier, Domain, Class, Guidance, Weapon, UnitKind, Names, Content, ModInfo
 - functions: and, id, name, has_radar, emits, de_color, installed_mods, switch_mod, load, building
-- uses: sim/division, sim/firms, sim/ice, sim/maps, sim/market, sim/names, sim/spies, sim/tech, sim/weather
-- used by: game/bar, game/forces, game/hud, game/lab, game/menu, game/overlay, game/play, game/symbols, sim/air, sim/combat, sim/division, sim/economy, sim/firms, sim/game, sim/ice, sim/land, sim/market, sim/merge, sim/names, sim/province, sim/scenario, sim/sense, sim/spies, sim/tech, sim/trade, sim/units, sim/war, sim/weather, sim/worldgen
+- uses: sim/division, sim/firms, sim/ice, sim/maps, sim/market, sim/names, sim/policy, sim/spies, sim/tech, sim/weather
+- used by: game/bar, game/forces, game/hud, game/lab, game/menu, game/overlay, game/play, game/symbols, sim/air, sim/combat, sim/division, sim/economy, sim/firms, sim/game, sim/ice, sim/land, sim/market, sim/merge, sim/names, sim/policy, sim/province, sim/scenario, sim/sense, sim/spies, sim/tech, sim/trade, sim/units, sim/war, sim/weather, sim/worldgen
 
 ## sim/division (300 lines)
 
@@ -185,9 +193,9 @@ Divisions: presets of units that are raised, shown and sent as one.
 
 What cities make, use, build and pay.
 
-- functions: price_at, price, run_cities, output, upgrade_cost, building_site, site_for, keeper, find_building, building_by_id, add_building, remove, hand_over, city_rank, build, lay_foundation, quay, berth, best_harbour, upgrade, advance_building, a
+- functions: price_at, price, run_cities, output, upgrade_cost, building_site, site_for, keeper, find_building, building_by_id, add_building, remove, hand_over, city_rank, build, lay_foundation, quay, berth, best_harbour, upgrade, advance_building, a, capital
 - uses: sim/content, sim/game, sim/market, sim/noise, sim/tech, sim/units
-- used by: game/play, sim/firms, sim/units
+- used by: game/play, sim/firms, sim/units, sim/war
 
 ## sim/firms (800 lines)
 
@@ -198,14 +206,14 @@ Private companies: what they own, how they earn and grow, and how a government t
 - uses: sim/content, sim/economy, sim/game, sim/market, sim/province
 - used by: game/firms, sim/content, sim/game
 
-## sim/game (1050 lines)
+## sim/game (1100 lines)
 
 The state of a game, the commands that change it, and the clock.
 
 - types: Game, Nation, Ledger, City, Building, Work, Upgrade, Lane, Track, Vehicle, Place, Cargo, Settlers, Front, Event, Tone, Payment, Command
 - functions: running, total, work_speed, building, port, docks, housing, storage, usable, other, new, with, level, day, apply, step, step_part, own_city, lane, own_lane, valid, pay, tell, new_id, settler_kind
-- uses: sim/air, sim/combat, sim/content, sim/division, sim/firms, sim/grid, sim/names, sim/noise, sim/province, sim/sense, sim/spies, sim/tech, sim/units, sim/war, sim/weather, sim/worldgen
-- used by: game/bar, game/firms, game/forces, game/hud, game/lab, game/overlay, game/play, game/spies, game/symbols, sim/ai, sim/air, sim/combat, sim/division, sim/economy, sim/firms, sim/ice, sim/land, sim/market, sim/merge, sim/names, sim/province, sim/save, sim/scenario, sim/sense, sim/spies, sim/tech, sim/trade, sim/units, sim/war, sim/weather
+- uses: sim/air, sim/combat, sim/content, sim/division, sim/firms, sim/grid, sim/names, sim/noise, sim/policy, sim/province, sim/sense, sim/spies, sim/tech, sim/units, sim/war, sim/weather, sim/worldgen
+- used by: game/bar, game/firms, game/forces, game/government, game/hud, game/lab, game/menu, game/overlay, game/play, game/spies, game/symbols, sim/ai, sim/air, sim/combat, sim/division, sim/economy, sim/firms, sim/ice, sim/land, sim/market, sim/merge, sim/names, sim/policy, sim/province, sim/save, sim/scenario, sim/sense, sim/spies, sim/tech, sim/trade, sim/units, sim/war, sim/weather
 
 ## sim/grid (300 lines)
 
@@ -213,7 +221,7 @@ The cell grid under every map.
 
 - types: Shape, Grid
 - functions: new, len, is_empty, is_globe, near, dist, nearest, uv, at_uv, within, lon_lat, from_lon_lat
-- used by: game/map_gl, game/overlay, game/view, sim/ai, sim/combat, sim/game, sim/land, sim/maps, sim/market, sim/merge, sim/path, sim/plates, sim/province, sim/trade, sim/worldgen
+- used by: game/map_gl, game/overlay, game/view, sim/ai, sim/combat, sim/game, sim/land, sim/maps, sim/market, sim/merge, sim/path, sim/plates, sim/policy, sim/province, sim/trade, sim/worldgen
 
 ## sim/ice (150 lines)
 
@@ -297,14 +305,23 @@ The shape of a generated world: continents that broke apart, plates that push ag
 - uses: sim/grid, sim/noise, sim/worldgen
 - used by: sim/worldgen
 
+## sim/policy (600 lines)
+
+The government that runs a nation by its priorities, and what provinces do to defend themselves.
+
+- types: PolicyRules, Policy, Agenda, Post, Defence
+- functions: share, reacts, set_policy, run_governments, land_lean, defence_of, posts, run_defences, guard_province, guards_here
+- uses: sim/content, sim/game, sim/grid, sim/province, sim/sense, sim/units
+- used by: game/government, sim/content, sim/game, sim/province, sim/war
+
 ## sim/province (550 lines)
 
 Provinces: which cities share one, and plans that run them.
 
 - types: Growth, Plan
-- functions: active, seat_of, province_cities, province_size, can_share, share_province, split_province, leave_province, set_plan, plan_purse, run_provinces, next_mine_road, pick_deposit, wants_port, wants_industry, new_building, need
-- uses: sim/content, sim/game, sim/grid
-- used by: game/bar, sim/combat, sim/firms, sim/game, sim/land, sim/market
+- functions: active, push, seat_of, province_cities, province_size, can_share, share_province, split_province, leave_province, set_plan, plan_purse, run_provinces, next_harvest, next_mine_road, pick_deposit, wants_port, wants_industry, new_building, next_road, best_upgrade, need, next_claim
+- uses: sim/content, sim/game, sim/grid, sim/policy
+- used by: game/bar, game/government, sim/combat, sim/firms, sim/game, sim/land, sim/market, sim/policy, sim/war
 
 ## sim/save (50 lines)
 
@@ -327,7 +344,7 @@ What each nation can see: sight, radar, sonar, listening and satellites.
 - types: Contact
 - functions: emits, clear_air, list_jammers, sense, sight
 - uses: sim/combat, sim/content, sim/game, sim/units
-- used by: game/symbols, sim/game, sim/units
+- used by: game/symbols, sim/game, sim/policy, sim/units
 
 ## sim/spies (650 lines)
 
@@ -354,22 +371,22 @@ Routes, and the vehicles that carry goods along them.
 - functions: sea_way_from_port, open_sea_lanes, road_cost, road_cells, road_way, plan_road, build_road, road_upgrade, worth_upgrade, upgrade_road, remove_road, vehicle_speed, connect_roads, route_via, supply_vehicles, move_vehicles
 - uses: sim/content, sim/game, sim/grid, sim/tech
 
-## sim/units (1750 lines)
+## sim/units (1800 lines)
 
 Units: raising, training, grouping, orders and movement.
 
 - types: Unit, Host, Order, Behaviour, Fire, Movement, Radar, Mission, Throttle, Height, WhenLow, Job
 - functions: unit, unit_index, kind_of, trim, own_unit, km_between, toward, support, can_raise, raise, run_military, add_unit, is_supplied, outpost_reach, drill_cost, drill, group, behave, disband, order, spot_in, place_at, formation, pace, road_at, refresh_roads, way, can_host, host_pos, leave_host, nearest_host, move_units, follow, stand_down, resupply, use_judgement, fall_back, bury, route_of, military_bases
 - uses: sim/content, sim/economy, sim/game, sim/sense
-- used by: game/bar, game/forces, game/hud, game/overlay, game/play, game/symbols, sim/air, sim/combat, sim/economy, sim/game, sim/ice, sim/merge, sim/scenario, sim/sense, sim/tech, sim/war
+- used by: game/bar, game/forces, game/government, game/hud, game/overlay, game/play, game/symbols, sim/air, sim/combat, sim/economy, sim/game, sim/ice, sim/merge, sim/policy, sim/scenario, sim/sense, sim/tech, sim/war
 
-## sim/war (500 lines)
+## sim/war (550 lines)
 
 War and peace, and how computer nations arm themselves and fight.
 
 - types: War
-- functions: between, other, at_war, enemies, declare_war, offer_peace, seat, fall, strength, plan_wars, run_missions
-- uses: sim/content, sim/game, sim/units
+- functions: between, other, at_war, enemies, declare_war, offer_peace, seat, fall, strength, plan_wars, arm_step, army_share, army_limit, run_missions
+- uses: sim/content, sim/economy, sim/game, sim/policy, sim/province, sim/units
 - used by: sim/game
 
 ## sim/weather (350 lines)
@@ -394,4 +411,4 @@ Building a world, either from moving plates or from a height image.
 
 Every change a player or computer nation can make (`sim/game`):
 
-Start, Expand, FoundCity, Build, Remove, BuildRoad, UpgradeRoad, RemoveRoad, Upgrade, SetTax, SetSecurity, SetAuto, RenameCity, Paint, ResetProvince, SetPlan, ShareProvince, SplitProvince, Merge, RouteVia, OpenRoute, AutoRoads, SetFirmTax, TakeBack, Privatise, Raise, CancelRaise, Order, Behave, Drill, Group, PlaceRefuel, RemoveRefuel, Research, DropResearch, SetScience, SaveDesign, DropDesign, SavePreset, DropPreset, RaiseDivision, FormDivision, FundNetwork, TrainAgency, Operate, CallOff, NameDivision, Refit, Disband, DeclareWar, OfferPeace
+Start, Expand, FoundCity, Build, Remove, BuildRoad, UpgradeRoad, RemoveRoad, Upgrade, SetTax, SetSecurity, SetAuto, RenameCity, Paint, ResetProvince, SetPlan, ShareProvince, SplitProvince, Merge, RouteVia, OpenRoute, AutoRoads, SetPolicy, GuardProvince, SetFirmTax, TakeBack, Privatise, Raise, CancelRaise, Order, Behave, Drill, Group, PlaceRefuel, RemoveRefuel, Research, DropResearch, SetScience, SaveDesign, DropDesign, SavePreset, DropPreset, RaiseDivision, FormDivision, FundNetwork, TrainAgency, Operate, CallOff, NameDivision, Refit, Disband, DeclareWar, OfferPeace

@@ -528,6 +528,7 @@ impl Menu {
         let seed = self.setup.seed ^ random_seed();
         let player = self.player();
         let mut game = Game::with(self.content.clone(), p.world, seed, player, &rivals);
+        game.nations[dl_sim::game::PLAYER as usize].policy = crate::government::first_policy();
         if skirmish && let Err(e) = game.start_skirmish() {
             // Show the world again and say what is wrong.
             self.error = Some(e);

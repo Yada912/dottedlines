@@ -24,6 +24,7 @@ pub mod names;
 mod noise;
 pub mod path;
 mod plates;
+pub mod policy;
 pub mod province;
 mod save;
 mod scenario;

@@ -23,6 +23,8 @@ pub enum Bar {
     Base(usize),
     /// The selected outpost.
     Site(u32),
+    /// The priorities the nation is run by.
+    Government,
     /// The plan of the selected province.
     Province(u32),
     Orders,
@@ -35,6 +37,14 @@ pub enum Page {
     Outposts,
     Defences,
     Roads,
+}
+
+/// The sides of a province.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Side {
+    Building,
+    Defence,
+    Borders,
 }
 
 const CARD: Vec2 = vec2(170.0, 44.0);
@@ -80,7 +90,7 @@ fn bar_line(ui: &Ui, rect: Rect, share: f32, color: Color32) {
 }
 
 /// A choice under a small heading. Returns a new choice.
-fn segments<T: Copy + PartialEq>(
+pub fn segments<T: Copy + PartialEq>(
     ui: &mut Ui,
     name: &str,
     now: Option<T>,
@@ -106,6 +116,19 @@ fn segments<T: Copy + PartialEq>(
     new
 }
 
+/// A page of the bar, underlined while it is open.
+fn page_link(ui: &mut Ui, name: &str, on: bool) -> bool {
+    let text = RichText::new(name).color(if on { ACCENT } else { TEXT });
+    let r = ui.add(Button::new(text).frame(false).min_size(vec2(0.0, 24.0)));
+    if on {
+        let y = r.rect.bottom() - 1.0;
+        ui.painter()
+            .hline(r.rect.x_range(), y, Stroke::new(1.5, ACCENT));
+    }
+    ui.add_space(6.0);
+    r.clicked()
+}
+
 impl Play {
     pub fn bottom_bar(&mut self, ctx: &Context) {
         self.picked
@@ -117,7 +140,7 @@ impl Play {
             Some(Select::City(c)) if self.game.cities[c as usize].owner == PLAYER => Some(c),
             _ => None,
         };
-        let mut tabs = vec![Bar::Build];
+        let mut tabs = vec![Bar::Build, Bar::Government];
         if let Some(c) = city {
             let all = self.game.military_bases(PLAYER);
             tabs.extend(all.iter().filter(|b| b.0 == c).map(|b| Bar::Base(b.1)));
@@ -135,7 +158,9 @@ impl Play {
         if self.bar_for != self.selected {
             self.bar_for = self.selected;
             if !(tabs.contains(&self.bar) && matches!(self.bar, Bar::Base(_))) {
-                self.bar = *tabs.get(1).unwrap_or(&Bar::Build);
+                let own = tabs.get(2).copied();
+                let stay = self.bar == Bar::Government;
+                self.bar = own.unwrap_or(if stay { self.bar } else { Bar::Build });
             }
         }
         if !tabs.contains(&self.bar) {
@@ -162,6 +187,7 @@ impl Play {
                     self.bar == Bar::Orders,
                     self.bar == Bar::Build,
                     self.page as u8,
+                    self.side as u8,
                 ))
                 .auto_shrink([false, false])
                 .max_height(ROOM)
@@ -172,7 +198,14 @@ impl Play {
                         Bar::Build => self.build_cards(ui, city),
                         Bar::Base(b) => self.base_cards(ui, city.unwrap_or(0), b),
                         Bar::Site(id) => self.site_cards(ui, id),
-                        Bar::Province(p) => self.province_cards(ui, p),
+                        Bar::Government => self.government_cards(ui),
+                        Bar::Province(p) => match self.side {
+                            Side::Building => self.province_cards(ui, p),
+                            Side::Defence => self.province_defence(ui, p),
+                            Side::Borders => {
+                                ui.vertical(|ui| self.border_buttons(ui, p));
+                            }
+                        },
                         Bar::Orders => self.order_cards(ui),
                     }
                 });
@@ -193,6 +226,7 @@ impl Play {
                     None => format!("{} units", self.picked.len()),
                 }
             }
+            Bar::Government => "Government".to_owned(),
             Bar::Province(_) => "Province".to_owned(),
             Bar::Site(id) => {
                 let b = self.game.building_by_id(id);
@@ -231,19 +265,22 @@ impl Play {
                 (Page::Roads, "Roads and rails"),
             ] {
                 let on = self.page == page;
-                let text = RichText::new(name).color(if on { ACCENT } else { TEXT });
-                let b = Button::new(text).frame(false).min_size(vec2(0.0, 24.0));
-                let r = ui.add(b);
-                if on {
-                    let y = r.rect.bottom() - 1.0;
-                    ui.painter()
-                        .hline(r.rect.x_range(), y, Stroke::new(1.5, ACCENT));
-                }
-                if r.clicked() && !on {
+                if page_link(ui, name, on) && !on {
                     self.page = page;
                     self.tool = Tool::Select;
                 }
-                ui.add_space(6.0);
+            }
+            ui.add_space(8.0);
+        }
+        if let Bar::Province(_) = self.bar {
+            for (side, name) in [
+                (Side::Building, "Building"),
+                (Side::Defence, "Defence"),
+                (Side::Borders, "Borders"),
+            ] {
+                if page_link(ui, name, self.side == side) {
+                    self.side = side;
+                }
             }
             ui.add_space(8.0);
         }
@@ -1432,7 +1469,60 @@ impl Play {
             (false, "Off", DIM, "Only you decide"),
             (true, "On", GOOD, "Done for you, within the budget"),
         ];
+        let policy = self.game.nations[PLAYER as usize].policy;
+        let given = c.given;
         ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                let who = match (plan.by_hand, plan.active()) {
+                    (_, true) => 1,
+                    (true, _) => 2,
+                    _ => 0,
+                };
+                let all = [
+                    (
+                        0,
+                        "Government",
+                        GOOD,
+                        "Your priorities decide what is built here",
+                    ),
+                    (
+                        1,
+                        "Own plan",
+                        GOOD,
+                        "Follows the rules you set here, within a budget",
+                    ),
+                    (2, "You", DIM, "Nothing happens unless you ask for it"),
+                ];
+                if let Some(v) = segments(ui, "Run by", Some(who), &all) {
+                    plan.by_hand = v == 2;
+                    let on = v == 1;
+                    (plan.harvest, plan.upgrade) = match on {
+                        true => (true, Growth::Need),
+                        false => (false, Growth::Off),
+                    };
+                    plan.expand &= on;
+                }
+                if who == 0 {
+                    ui.horizontal(|ui| {
+                        small(ui, "Importance".into());
+                        ui.spacing_mut().slider_width = 90.0;
+                        let slider = egui::Slider::new(&mut plan.push, -1.0..=1.0);
+                        ui.add(slider.show_value(false)).on_hover_text(
+                            "How much of the money for provinces comes here, and how \
+                             large it may grow",
+                        );
+                    });
+                    let text = match policy.on {
+                        true => format!("{} spent here lately", money(given)),
+                        false => "The government is off".into(),
+                    };
+                    small(ui, text);
+                }
+            });
+            if !plan.active() {
+                return;
+            }
+            gap(ui);
             ui.vertical(|ui| {
                 if let Some(v) = segments(ui, "Harvest deposits", Some(plan.harvest), &SWITCH) {
                     plan.harvest = v;
@@ -1502,8 +1592,6 @@ impl Play {
                     .on_hover_text("What it does not spend is saved up for a few months");
                 small(ui, format!("{} left to spend", money(left.max(0.0))));
             });
-            gap(ui);
-            ui.vertical(|ui| self.border_buttons(ui, seat));
         });
         if plan != old {
             self.send(Command::SetPlan { city: seat, plan });
@@ -1512,7 +1600,6 @@ impl Play {
 
     fn border_buttons(&mut self, ui: &mut Ui, seat: u32) {
         let cities = self.game.province_cities(seat);
-        ui.label(RichText::new("Borders").small().color(DIM));
         let name = |g: &dl_sim::Game, c: u32| g.cities[c as usize].name.clone();
         ui.horizontal(|ui| {
             for &c in &cities {

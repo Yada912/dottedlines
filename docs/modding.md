@@ -224,3 +224,8 @@ port or airport they keep vehicles at, their names and how often they are founde
 What they earn and how tax, trust and wars change their plans is in `[firms]` of
 `rules.toml`. `price` in `vehicles.toml` is what a company pays for a vehicle, and
 `earns` in `buildings.toml` what its customers bring in a day.
+
+## Government
+
+How a government divides its money is up to the player. How fast it spends, how much
+land it wants and what forces may cost is in `[policy]` of `rules.toml`.

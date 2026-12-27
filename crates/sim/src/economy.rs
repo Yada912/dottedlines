@@ -695,7 +695,7 @@ pub fn a(name: &str) -> String {
     format!("{} {name}", if vowel { "an" } else { "a" })
 }
 
-fn capital(text: &str) -> String {
+pub(crate) fn capital(text: &str) -> String {
     let mut c = text.chars();
     c.next()
         .map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
@@ -735,5 +735,6 @@ fn placeholder() -> City {
         plan: Default::default(),
         spent: 0.0,
         doing: String::new(),
+        given: 0.0,
     }
 }

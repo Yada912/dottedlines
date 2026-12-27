@@ -104,6 +104,7 @@ pub struct Play {
     pub picked: Vec<u32>,
     pub tab: Tab,
     pub bar: Bar,
+    pub side: crate::bar::Side,
     /// The selection the bar was opened for.
     pub bar_for: Option<Select>,
     /// Structures drawn on the map: place, reach, city and building.
@@ -197,6 +198,7 @@ impl Play {
             selected: None,
             picked: Vec::new(),
             bar: Bar::Build,
+            side: crate::bar::Side::Building,
             bar_for: None,
             chips: Vec::new(),
             tab: if war_guide { Tab::Forces } else { Tab::Economy },

@@ -2,6 +2,7 @@
 
 use crate::content::{Class, Domain, Guidance, Role, UnitKind};
 use crate::game::*;
+use crate::province::Step;
 use crate::units::*;
 use serde::{Deserialize, Serialize};
 
@@ -208,6 +209,28 @@ impl Game {
         if money < 1500.0 || upkeep > income * if war { 0.4 } else { 0.22 } {
             return;
         }
+        if let Some((step, _, _)) = self.arm_step(me, money, 2.0) {
+            let _ = self.apply(me, step);
+        }
+        let green = self
+            .units
+            .iter()
+            .find(|u| u.owner == me && u.training <= 0.0);
+        if let Some(u) = green
+            && let Some((cost, _)) = self.drill_cost(u)
+            && cost < money * 0.15
+        {
+            let units = vec![u.id];
+            let _ = self.apply(me, Command::Drill { units });
+        }
+    }
+
+    /// What would make a nation safer. `margin` is how many times the price it
+    /// wants to have. A government only pays from what it can spare.
+    pub(crate) fn arm_step(&mut self, me: u8, money: f64, margin: f64) -> Option<Step> {
+        if margin <= 1.0 && self.army_share(me) > self.army_limit(me) {
+            return None;
+        }
         let mut mine: Vec<u32> = (0..self.cities.len() as u32)
             .filter(|&c| self.cities[c as usize].owner == me)
             .collect();
@@ -231,11 +254,13 @@ impl Game {
             let of = |b: usize| self.content.buildings[b].cost;
             of(a).total_cmp(&of(b))
         });
+        // The very first one is worth saving for.
+        let any_base = margin <= 1.0 && self.military_bases(me).is_empty();
         for kind in bases {
             let have = mine
                 .iter()
                 .any(|&c| self.cities[c as usize].building(kind).is_some());
-            if !have && money > self.content.buildings[kind].cost * 1.8 {
+            if !have && (any_base || money > self.content.buildings[kind].cost * margin * 0.9) {
                 // Its biggest city where that makes sense.
                 let fits = |c: &&u32| self.building_site(me, **c, kind, None).is_ok();
                 let Some(&city) = mine.iter().find(fits) else {
@@ -247,13 +272,15 @@ impl Game {
                     cell: None,
                     at: None,
                 };
-                let _ = self.apply(me, build);
-                return;
+                let cost = self.content.buildings[kind].cost;
+                let name = &self.content.buildings[kind].name;
+                let text = format!("{name} in {}", self.cities[city as usize].name);
+                return Some((build, cost, text));
             }
         }
         let bases = self.military_bases(me);
         if bases.is_empty() {
-            return;
+            return None;
         }
         let (city, base) = bases[self.rng.below(bases.len())];
         let (room, used) = self.support(city, base);
@@ -262,52 +289,72 @@ impl Game {
                 .buildings
                 .iter()
                 .position(|b| b.kind == base);
-            let Some(slot) = slot else { return };
+            let slot = slot?;
             let size = self.cities[city as usize].buildings[slot].size;
-            if size < 4 && money > self.upgrade_cost(base, size + 1, Upgrade::Size).0 * 2.0 {
-                let upgrade = Upgrade::Size;
-                let _ = self.apply(
-                    me,
-                    Command::Upgrade {
-                        city,
-                        slot,
-                        upgrade,
-                    },
-                );
+            let most = self.content.buildings[base]
+                .max_level
+                .min(4 + 4 / margin as u8);
+            let (cost, _) = self.upgrade_cost(base, size + 1, Upgrade::Size);
+            if size >= most || (margin > 1.0 && money < cost * margin) {
+                return None;
             }
-            return;
+            let upgrade = Command::Upgrade {
+                city,
+                slot,
+                upgrade: Upgrade::Size,
+            };
+            let name = self.content.buildings[base].name.to_lowercase();
+            let c = &self.cities[city as usize].name;
+            return Some((upgrade, cost, format!("{c}'s {name} to size {}", size + 1)));
         }
         let picks: Vec<usize> = (0..self.content.units.len())
             .filter(|&k| {
                 let u = &self.content.units[k];
-                u.from == base && u.cost < money * 0.6 && self.science(me).has(u.tech)
+                u.from == base && u.cost * margin < money * 1.2 && self.science(me).has(u.tech)
             })
             .flat_map(|k| std::iter::repeat_n(k, self.content.units[k].ai_weight as usize))
             .collect();
         if picks.is_empty() {
-            return;
+            return None;
         }
         let kind = picks[self.rng.below(picks.len())];
-        let _ = self.apply(
-            me,
-            Command::Raise {
-                city,
-                kind,
-                cell: None,
-                at: None,
-            },
+        let (cost, name) = (
+            self.standard(me, kind).cost,
+            &self.content.units[kind].name.to_lowercase(),
         );
-        let green = self
-            .units
-            .iter()
-            .find(|u| u.owner == me && u.training <= 0.0);
-        if let Some(u) = green
-            && let Some((cost, _)) = self.drill_cost(u)
-            && cost < money * 0.15
-        {
-            let units = vec![u.id];
-            let _ = self.apply(me, Command::Drill { units });
-        }
+        let text = format!(
+            "{} in {}",
+            crate::economy::capital(&crate::economy::a(name)),
+            self.cities[city as usize].name
+        );
+        let raise = Command::Raise {
+            city,
+            kind,
+            cell: None,
+            at: None,
+        };
+        Some((raise, cost, text))
+    }
+
+    /// What the forces cost, as a share of income.
+    pub fn army_share(&self, me: u8) -> f64 {
+        let l = &self.nations[me as usize].last_month;
+        let units = self.units.iter().filter(|u| u.owner == me);
+        let upkeep: f64 = units.map(|u| self.kind_of(u).upkeep_per_year / 12.0).sum();
+        upkeep / (l.taxes + l.trade + l.tariffs + l.firms).max(500.0)
+    }
+
+    /// The most a government lets them cost.
+    pub fn army_limit(&self, me: u8) -> f64 {
+        let war = if self.enemies(me).is_empty() {
+            1.0
+        } else {
+            2.0
+        };
+        let share = self.nations[me as usize]
+            .policy
+            .share(crate::policy::SAFETY);
+        self.content.rules.policy.army * share * war
     }
 
     fn consider_war(&mut self, me: u8) {

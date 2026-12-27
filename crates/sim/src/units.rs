@@ -186,6 +186,8 @@ pub enum Mission {
     Defend,
     /// Seek out enemy units, far away too.
     Hunt,
+    /// Look after the key places of the province it is based in.
+    Guard,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Throttle {
@@ -479,6 +481,9 @@ impl Game {
             let u = self.units.last_mut().expect("just added");
             (u.pos, u.was, u.spot) = (job.pos, job.pos, job.pos);
             (u.post_at, u.end) = (job.pos, job.pos);
+        }
+        if self.guards_here(job.city) {
+            self.units.last_mut().expect("just added").plan.mission = Mission::Guard;
         }
         if self.nations[owner as usize].ai {
             let crew = self.level(owner).crew;

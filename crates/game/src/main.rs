@@ -7,6 +7,7 @@ mod bar;
 mod charts;
 mod firms;
 mod forces;
+mod government;
 mod hud;
 mod lab;
 mod map_gl;

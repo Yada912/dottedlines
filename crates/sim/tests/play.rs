@@ -478,6 +478,7 @@ fn a_province_runs_itself_within_its_budget() {
         cells: 90,
         upgrade: Growth::Need,
         budget: 3000.0,
+        ..Plan::default()
     };
     let before = g.nations[0].cells;
     g.apply(PLAYER, Command::SetPlan { city, plan }).unwrap();

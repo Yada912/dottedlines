@@ -40,6 +40,8 @@ Don't read whole source files, `Cargo.lock` or `data/maps`.
 - **Weather:** a kind only in `data/weather.toml`, effects in `weather.rs` (`sky_effect`).
 - **What makes a city rich or happy, flights, border roads, war and trade:** `market.rs`,
   numbers in `[market]`. Sums are lists of causes (`Parts`), which `hud.rs` shows.
+- **Government, priorities, guards and reactions:** `policy.rs`, numbers in `[policy]`. The
+  four areas are steps from `province.rs`, `ai.rs` and `war.rs`; screens in `government.rs`.
 - **Companies:** trades in `data/firms.toml`, numbers in `[firms]` of `data/rules.toml`, the
   work in `firms.rs` of `sim` and the Companies tab in `firms.rs` of `game`. Pay whoever
   runs a building or vehicle with `earn(firm, nation, amount)`.

@@ -196,6 +196,7 @@ pub struct Rules {
     pub trade: TradeRules,
     pub market: crate::market::MarketRules,
     pub firms: crate::firms::FirmRules,
+    pub policy: crate::policy::PolicyRules,
     pub road: RoadRules,
     pub ai: AiRules,
     pub war: WarRules,
