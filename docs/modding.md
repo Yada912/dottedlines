@@ -107,8 +107,8 @@ This is `mods/coastal-war`, which is included and turned off.
 | What factories make and need | `buildings.toml` |
 | Prices, demand and where goods are found | `goods.toml` |
 | Speed on open ground, climate, farm output | `terrain.toml` |
-| Kinds of road and rail, their price and speed | `[[road.levels]]` in `rules.toml` |
-| Village, town, city and metropolis sizes | `[[city.ranks]]` in `rules.toml` |
+| Kinds of road and rail, their price and speed | `levels` under `[road]` in `rules.toml` |
+| Village, town, city and metropolis sizes | `ranks` under `[city]` in `rules.toml` |
 | Mines, rigs, forward bases, airstrips, depots | `buildings.toml`, `role = "outpost"` |
 | How many small islands a world has | `[world]` in `rules.toml` |
 | Growth, crime, taxes, tariffs, game speeds | `rules.toml` |
