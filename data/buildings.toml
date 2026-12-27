@@ -3,6 +3,7 @@
 #   facilities  how well it supports them (loading speed, efficiency)
 # `icon` names a drawing in icons.toml. `water` is for buildings on a coast: the
 # smallest sea or lake that will do, in map cells. They can't be built elsewhere.
+# `tech` is an id in tech.toml it needs.
 # The price of an upgrade is cost * level ^ 1.5.
 #
 # Outposts (role = "outpost") stand on their own, as many as you like:
@@ -87,6 +88,7 @@ max_level = 8
 supports = 4
 
 [space_centre]
+tech = "icbm"
 name = "Space centre"
 icon = "rocket"
 role = "military"
@@ -108,6 +110,7 @@ max_level = 5
 about = "Digs up the deposit it stands on"
 
 [oil_rig]
+tech = "offshore"
 name = "Offshore rig"
 icon = "rig"
 role = "outpost"
@@ -121,6 +124,7 @@ max_level = 5
 about = "Pumps up a deposit under the sea"
 
 [platform]
+tech = "offshore"
 name = "Offshore base"
 icon = "platform"
 role = "outpost"

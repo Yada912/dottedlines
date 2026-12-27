@@ -4,8 +4,10 @@
 //! any of the same files: entries with a known id are changed field by field,
 //! and entries with a new id are added.
 
+use crate::division::Preset;
 use crate::maps::MapFile;
 use crate::names::Culture;
+use crate::tech::{ARM_STATS, Branch, NATION_STATS, Tech, UNIT_STATS};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -91,6 +93,8 @@ pub struct Icon {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BuildingKind {
+    /// The technology it needs.
+    pub tech: Option<usize>,
     pub id: String,
     pub name: String,
     pub icon: Icon,
@@ -155,6 +159,8 @@ pub struct VehicleKind {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Rules {
+    pub tech: TechRules,
+    pub division: DivisionRules,
     pub start_money: f64,
     pub start_radius: u32,
     pub hours_per_second: [f64; 5],
@@ -168,6 +174,26 @@ pub struct Rules {
     pub outposts: Outposts,
     pub province: ProvinceRules,
     pub world: WorldRules,
+}
+/// How research and refitting go. rules.toml explains the numbers.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TechRules {
+    pub start_year: u32,
+    pub skirmish_year: u32,
+    pub skirmish_price: f64,
+    pub teams: usize,
+    pub early: f64,
+    pub reserve: f64,
+    pub refit_cost: f64,
+    pub refit_days: f64,
+    pub refit_share: f64,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DivisionRules {
+    pub discount: f64,
+    pub units: u32,
 }
 /// Sharing provinces, and when their plans act.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -373,12 +399,50 @@ pub enum Class {
     Submarine,
     Fighter,
     Bomber,
+    Helicopter,
     Support,
     Tanker,
     Satellite,
 }
 
+impl Domain {
+    pub fn id(self) -> &'static str {
+        match self {
+            Domain::Land => "land",
+            Domain::Sea => "sea",
+            Domain::Sub => "sub",
+            Domain::Air => "air",
+            Domain::Orbit => "orbit",
+            Domain::Missile => "missile",
+            Domain::Ballistic => "ballistic",
+        }
+    }
+}
+
 impl Class {
+    /// As written in the data files.
+    pub fn id(self) -> &'static str {
+        match self {
+            Class::Infantry => "infantry",
+            Class::Armour => "armour",
+            Class::Artillery => "artillery",
+            Class::AirDefence => "air_defence",
+            Class::Electronic => "electronic",
+            Class::Radar => "radar",
+            Class::MissileSite => "missile_site",
+            Class::Warship => "warship",
+            Class::Carrier => "carrier",
+            Class::Transport => "transport",
+            Class::Submarine => "submarine",
+            Class::Fighter => "fighter",
+            Class::Bomber => "bomber",
+            Class::Helicopter => "helicopter",
+            Class::Support => "support",
+            Class::Tanker => "tanker",
+            Class::Satellite => "satellite",
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Class::Infantry => "Infantry",
@@ -394,6 +458,7 @@ impl Class {
             Class::Submarine => "Submarines",
             Class::Fighter => "Fighters",
             Class::Bomber => "Bombers",
+            Class::Helicopter => "Helicopters",
             Class::Support => "Support aircraft",
             Class::Tanker => "Tankers",
             Class::Satellite => "Satellites",
@@ -410,7 +475,7 @@ pub enum Guidance {
     AntiRadar,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Weapon {
     #[serde(default)]
     pub id: String,
@@ -436,6 +501,9 @@ pub struct Weapon {
     pub blast_km: f32,
     #[serde(default)]
     pub strategic: bool,
+    /// Units carry it once their nation knows this technology.
+    #[serde(default)]
+    pub tech: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -469,8 +537,12 @@ pub struct UnitKind {
     pub hangar: usize,
     /// Km of flight it gives others for each km of its own fuel; 0 is no tanker.
     pub tanker: f64,
+    /// Its hangar only takes helicopters.
+    pub pad: bool,
     pub carrier_capable: bool,
     pub ai_weight: u32,
+    /// The technology it needs.
+    pub tech: Option<usize>,
 }
 
 impl UnitKind {
@@ -528,6 +600,12 @@ pub struct Content {
     pub vehicles: Vec<VehicleKind>,
     pub weapons: Vec<Weapon>,
     pub units: Vec<UnitKind>,
+    pub branches: Vec<Branch>,
+    pub techs: Vec<Tech>,
+    /// The technologies each kind of unit can carry.
+    pub fits: Vec<Vec<usize>>,
+    /// The divisions everybody starts with.
+    pub presets: Vec<Preset>,
     pub rules: Rules,
     pub names: Names,
     /// Only for the new game screen, so saves leave them out.
@@ -619,6 +697,8 @@ struct RawBuilding {
     #[serde(default)]
     about: String,
     #[serde(default)]
+    tech: String,
+    #[serde(default)]
     inputs: BTreeMap<String, f64>,
     #[serde(default)]
     outputs: BTreeMap<String, f64>,
@@ -672,10 +752,53 @@ struct RawUnit {
     #[serde(default)]
     carrier_capable: bool,
     #[serde(default)]
+    pad: bool,
+    #[serde(default)]
+    tech: String,
+    #[serde(default)]
     ai_weight: u32,
 }
 
-const FILES: [&str; 9] = [
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawPreset {
+    name: String,
+    units: BTreeMap<String, u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawTech {
+    name: String,
+    #[serde(default)]
+    about: String,
+    branch: String,
+    year: u32,
+    cost: f64,
+    days: f64,
+    #[serde(default)]
+    needs: Vec<String>,
+    #[serde(default)]
+    slot: String,
+    #[serde(default)]
+    module: bool,
+    #[serde(default)]
+    on: Vec<String>,
+    #[serde(default)]
+    weapons: Vec<String>,
+    #[serde(default)]
+    price: f64,
+    #[serde(default)]
+    unit: BTreeMap<String, f64>,
+    #[serde(default)]
+    arms: BTreeMap<String, f64>,
+    #[serde(default)]
+    nation: BTreeMap<String, f64>,
+}
+
+const FILES: [&str; 11] = [
+    "divisions",
+    "tech",
     "icons",
     "weapons",
     "units",
@@ -769,6 +892,19 @@ impl Content {
 
     fn build(mut merged: BTreeMap<&str, Table>) -> Result<Self, String> {
         let mut take = |file: &str| merged.remove(file).unwrap_or_default();
+        let mut tree = take("tech");
+        let branches = tree.remove("branches").unwrap_or(Value::Array(Vec::new()));
+        let branches: Vec<Branch> = parse("tech", branches)?;
+        let raw_techs: Vec<(String, RawTech)> = entries("tech", variants("tech", tree)?)?;
+        let find_tech = |file: &str, id: &str| {
+            let at = raw_techs.iter().position(|t| t.0 == id);
+            match at {
+                None if !id.is_empty() => Err(format!(
+                    "{file}.toml: there is no technology called \"{id}\""
+                )),
+                at => Ok(at),
+            }
+        };
         let raw_goods: Vec<(String, RawGood)> =
             entries("goods", variants("goods", take("goods"))?)?;
         let mut raw_terrain: Vec<(String, RawTerrain)> =
@@ -860,6 +996,7 @@ impl Content {
                 list.iter().map(find).collect::<Result<Vec<_>, _>>()
             };
             buildings.push(BuildingKind {
+                tech: find_tech("buildings", &b.tech)?,
                 stands: b.stands,
                 harvest: b.harvest,
                 serves: ids(&b.serves)?,
@@ -947,9 +1084,91 @@ impl Content {
                 hangar: u.hangar,
                 tanker: u.tanker,
                 carrier_capable: u.carrier_capable,
+                pad: u.pad,
+                tech: find_tech("units", &u.tech)?,
                 ai_weight: u.ai_weight,
             });
         }
+
+        let mut techs = Vec::new();
+        for (id, t) in &raw_techs {
+            let wrong = |what: &str, name: &str| {
+                format!("tech.toml, [{id}]: there is no {what} called \"{name}\"")
+            };
+            let branch = branches.iter().position(|b| b.id == t.branch);
+            let mut needs = Vec::new();
+            for n in &t.needs {
+                needs.extend(find_tech("tech", n)?);
+            }
+            let mut arms = Vec::new();
+            for w in &t.weapons {
+                let at = weapons.iter().position(|x: &Weapon| x.id == *w);
+                arms.push(at.ok_or_else(|| wrong("weapon", w))?);
+            }
+            for (stats, list) in [
+                (&t.unit, &UNIT_STATS[..]),
+                (&t.arms, &ARM_STATS[..]),
+                (&t.nation, &NATION_STATS[..]),
+            ] {
+                for (name, by) in stats {
+                    if !list.contains(&name.as_str()) || *by <= 0.0 {
+                        return Err(wrong("number above 0", name));
+                    }
+                }
+            }
+            techs.push(Tech {
+                id: id.clone(),
+                name: t.name.clone(),
+                about: t.about.clone(),
+                branch: branch.ok_or_else(|| wrong("branch", &t.branch))?,
+                year: t.year,
+                cost: t.cost,
+                days: t.days.max(1.0),
+                needs,
+                slot: t.slot.clone(),
+                module: t.module,
+                on: t.on.clone(),
+                weapons: arms,
+                price: t.price,
+                unit: t.unit.clone(),
+                arms: t.arms.clone(),
+                nation: t.nation.clone(),
+            });
+        }
+        if let Some(t) = techs.iter().find(|t| in_circle(&techs, t)) {
+            return Err(format!("tech.toml, [{}]: it needs itself", t.id));
+        }
+        let mut presets = Vec::new();
+        for (id, p) in entries::<RawPreset>("divisions", take("divisions"))? {
+            let mut parts = Vec::new();
+            for (unit, count) in &p.units {
+                let at = units.iter().position(|k: &UnitKind| k.id == *unit);
+                let at = at.ok_or_else(|| {
+                    format!("divisions.toml, [{id}]: there is no unit called \"{unit}\"")
+                })?;
+                parts.push((at, *count));
+            }
+            if parts
+                .iter()
+                .any(|u| units[u.0].from != units[parts[0].0].from)
+            {
+                return Err(format!(
+                    "divisions.toml, [{id}]: its units come from different buildings"
+                ));
+            }
+            presets.push(Preset {
+                name: p.name,
+                units: parts,
+            });
+        }
+        for w in &weapons {
+            find_tech("weapons", &w.tech)?;
+        }
+        let fits = units.iter().map(|k| {
+            let all = 0..techs.len();
+            all.filter(|&t| techs[t].fits(k, &weapons)).collect()
+        });
+        let fits: Vec<Vec<usize>> = fits.collect();
 
         for (role, what) in [(Role::Center, "center"), (Role::Port, "port")] {
             if !buildings.iter().any(|b| b.role == role) {
@@ -1003,6 +1222,10 @@ impl Content {
             vehicles,
             weapons,
             units,
+            branches,
+            techs,
+            fits,
+            presets,
             rules,
             names,
             maps: Vec::new(),
@@ -1017,6 +1240,21 @@ impl Content {
             .position(|b| b.role == role)
             .expect("checked while loading")
     }
+}
+
+/// Whether a technology comes back to itself by what it needs.
+fn in_circle(techs: &[Tech], t: &Tech) -> bool {
+    let mut seen = vec![false; techs.len()];
+    let mut open = t.needs.clone();
+    while let Some(n) = open.pop() {
+        if techs[n].id == t.id {
+            return true;
+        }
+        if !std::mem::replace(&mut seen[n], true) {
+            open.extend(&techs[n].needs);
+        }
+    }
+    false
 }
 
 fn entries<T: serde::de::DeserializeOwned>(

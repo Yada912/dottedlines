@@ -521,7 +521,7 @@ impl Play {
                 let k = &self.game.content.units[kind];
                 icon(painter, p, r * 0.6, Some(k.class), Color32::WHITE);
                 // How far it reaches from here.
-                let reach = |&w: &usize| self.game.content.weapons[w].range_km;
+                let reach = |&w: &usize| self.game.arms[w].range_km;
                 let km = k.weapons.iter().map(reach).fold(k.radar_air_km, f32::max);
                 self.ring(painter, at, km, Stroke::new(1.2, ACCENT), true);
             }

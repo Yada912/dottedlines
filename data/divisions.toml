@@ -1,0 +1,27 @@
+# Divisions that can be raised as a whole. Every player can change them in the
+# game and add more. All units of one have to come from the same building.
+# The discount and its limits are in rules.toml, [division].
+
+[infantry_division]
+name = "Infantry Division"
+units = { infantry = 4, tanks = 1, artillery = 1, flak_company = 1 }
+
+[armoured_division]
+name = "Armoured Division"
+units = { tanks = 3, mechanised = 2, artillery = 1, flak_company = 1 }
+
+[marine_brigade]
+name = "Marine Brigade"
+units = { marines = 3, tanks = 1, flak_company = 1 }
+
+[airmobile_brigade]
+name = "Airmobile Brigade"
+units = { airmobile = 3, attack_helicopter = 1, artillery = 1 }
+
+[escort_flotilla]
+name = "Escort Flotilla"
+units = { destroyer = 1, frigate = 2, corvette = 1 }
+
+[landing_flotilla]
+name = "Landing Flotilla"
+units = { landing_ship = 2, frigate = 1, destroyer = 1 }

@@ -4,6 +4,22 @@ start_money = 5000
 start_radius = 3               # cells granted at the landing site
 hours_per_second = [0.5, 4, 12, 36, 120]  # the five speed settings
 
+[tech]
+start_year = 1960
+skirmish_year = 1985           # a skirmish starts then, with everything of its time
+skirmish_price = 0.12          # of research, since its nations are small
+teams = 3                      # projects at once
+early = 0.15                   # added to price and time for each year ahead
+reserve = 2.0                  # research by itself waits until the treasury holds
+                               # this many times the price
+refit_cost = 0.6               # of what the new parts add to a unit's price
+refit_days = 4                 # for each new part
+refit_share = 0.15             # of all units can be refitted at once
+
+[division]
+discount = 0.1                 # raising units as a division is cheaper
+units = 12                     # at most
+
 [land]
 claim_cost = 7.0               # per cell, times the terrain's claim multiplier
 claim_growth = 0.0025          # extra cost per cell already owned
@@ -174,6 +190,7 @@ infantry = 2
 marines = 2
 artillery = 2
 air_defence = 2
+attack_helicopter = 1
 jammer_company = 1
 radar_station = 1
 silo = 1
@@ -186,6 +203,7 @@ fighter = 3
 strike_fighter = 2
 radar_plane = 1
 tanker = 1
+naval_helicopter = 1
 jammer_plane = 1
 recon_satellite = 1
 

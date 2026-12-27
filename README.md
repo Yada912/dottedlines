@@ -32,6 +32,7 @@ On Linux you also need the usual X11 or Wayland libraries and OpenGL.
 | G, H | Group, stop |
 | F | Weapons free, tight or hold |
 | V, T | Patrol, strike a place |
+| L | Technology, unit designs and divisions |
 | R, B | Radar and jammers on or off, show radar reach |
 | F5, F9 | Quick save, quick load |
 | Esc | Cancel |
@@ -76,6 +77,17 @@ province, or turn off automatic roads.
 - **Forces:** companies, ships, submarines, flights, satellites and missile silos,
   with technology up to 1995. Each needs a base, costs upkeep, and moves at a pace
   set by the terrain.
+- **Technology:** 83 technologies in seven branches, from 1960 to 1995. Research
+  costs money and time, and runs by itself or by your queue. New units get the new
+  parts at once. Units in service get them at a base or near supplies, a few at a
+  time, and you choose who goes first.
+- **Unit designs:** make your own variants of any unit by choosing its parts:
+  cheaper, faster, harder to find or harder to kill. Price, upkeep and repairs follow.
+- **Divisions:** raise a whole division at once, such as four infantry companies
+  with tanks, artillery and air defence. It is one marker that moves as one, and it
+  can be split. Change the presets or write your own.
+- **Helicopters:** attack flights for the army, submarine hunters that fly from
+  frigates and destroyers, and airmobile infantry.
 - **Crews:** recruit, trained, veteran and elite. Better crews aim better and act
   further on their own. You set how they fight, move, hide and fall back.
 - **Fog and electronic warfare:** you see only what your units, radars and
@@ -90,13 +102,12 @@ province, or turn off automatic roads.
 - **Rivals:** up to eleven computer nations, each with its own difficulty. Names of
   nations and their cities belong together.
 
-Not in yet: the tech tree, a designer for unit variants inside the game, cargo
-aircraft, trading provinces, landings by computer nations, and
+Not in yet: weather, espionage and sabotage, cargo aircraft, trading provinces, landings by computer nations, and
 multiplayer.
 
 ## Modding
 
-Goods, terrain, buildings, vehicles, units, weapons, rules, names and maps are all
+Goods, terrain, buildings, vehicles, units, weapons, technology, divisions, rules, names and maps are all
 text files. Mods switch on and off on the start screen. See [docs/modding.md](docs/modding.md).
 
 ## Code

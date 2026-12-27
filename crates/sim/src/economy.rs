@@ -2,6 +2,7 @@
 
 use crate::content::{Need, Role, Stands};
 use crate::game::*;
+use crate::tech::Bonus;
 use crate::units::Host;
 use glam::Vec3;
 use std::collections::BTreeSet;
@@ -45,7 +46,8 @@ impl Game {
 
         // The land feeds the city. Small towns can't work all of it.
         let worked = (c.population * rules.cells_per_1000 / c.cells.max(1) as f64).min(1.0);
-        let effort = 0.6 + 0.4 * c.happiness;
+        let science = self.science(c.owner);
+        let effort = (0.6 + 0.4 * c.happiness) * science.bonus(Bonus::Farms);
         for (made, y) in c.made.iter_mut().zip(&c.yields) {
             *made = y * worked * effort;
         }
@@ -70,6 +72,7 @@ impl Game {
             let lines = b.size as f64;
             // Better facilities make more from the same inputs.
             let skill = 1.0 + 0.15 * (b.facilities as f64 - 1.0);
+            let skill = skill * science.bonus(Bonus::Factories);
             let mut run = 1.0f64;
             for &(g, rate) in &kind.inputs {
                 wants[g] += rate * lines;
@@ -169,7 +172,13 @@ impl Game {
             .and_then(|g| g.deposit.as_ref());
         let skill = 1.0 + 0.15 * (b.facilities as f64 - 1.0);
         let road = 1.0 + self.road_at(b.cell).map_or(0.0, |r| r.haul);
-        deposit.map_or(0.0, |d| d.amount * k.harvest * b.size as f64 * skill * road)
+        let owner = self.owner[b.cell as usize] as usize;
+        let better = self
+            .nations
+            .get(owner)
+            .map_or(1.0, |n| n.science.bonus(Bonus::Mines));
+        let each = k.harvest * b.size as f64 * skill * road * better;
+        deposit.map_or(0.0, |d| d.amount * each)
     }
 
     /// Price and days to raise a building to `level`.
@@ -200,6 +209,7 @@ impl Game {
             .filter(|c| c.owner == nation)
             .ok_or("That is not your city")?;
         let k = self.content.buildings.get(kind).ok_or("No such building")?;
+        self.need_tech(nation, k.tech)?;
         let name = k.name.to_lowercase();
         let one = capital(&a(&name));
         if k.role == Role::Outpost {
@@ -496,7 +506,9 @@ impl Game {
             .collect();
         let heals = self.content.rules.war.damage_heals;
         for (c, s) in self.cities.iter_mut().zip(support) {
-            c.support = s;
+            // Factories and technology together.
+            let better = self.nations[c.owner as usize].science.bonus(Bonus::Build);
+            c.support = (1.0 + s) * better - 1.0;
             c.damage = (c.damage - heals).max(0.0);
         }
     }

@@ -19,6 +19,12 @@ const DAY: f64 = 144.0;
 pub struct Unit {
     pub id: u32,
     pub kind: usize,
+    /// Index in its nation's designs.
+    pub design: usize,
+    /// Index in the game's models: the kind with the parts it has now.
+    pub model: usize,
+    /// Days until it has the parts of its design; 0 when nothing is happening.
+    pub refit: f64,
     pub owner: u8,
     pub name: String,
     pub hp: f64,
@@ -206,6 +212,9 @@ pub enum WhenLow {
 pub struct Job {
     pub city: u32,
     pub kind: usize,
+    pub design: usize,
+    /// The division it is raised for.
+    pub division: Option<u32>,
     pub cell: u32,
     pub pos: Vec3,
     pub done: f64,
@@ -222,7 +231,7 @@ impl Game {
     }
 
     pub fn kind_of(&self, u: &Unit) -> &UnitKind {
-        &self.content.units[u.kind]
+        &self.models[u.model].stats
     }
 
     /// What its speed and height settings do to it now.
@@ -301,7 +310,11 @@ impl Game {
 
     /// Units that don't move are placed on a cell; others appear at their base.
     pub fn can_raise(&self, nation: u8, city: u32, kind: usize, cell: Option<u32>) -> Done {
-        let k = self.content.units.get(kind).ok_or("No such unit")?;
+        let designs = &self.science(nation).designs;
+        let design = designs.get(kind).filter(|d| !d.gone);
+        let kind = design.ok_or("No such unit")?.kind;
+        let k = &self.content.units[kind];
+        self.need_tech(nation, k.tech)?;
         let c = self.cities.get(city as usize);
         let c = c
             .filter(|c| c.owner == nation)
@@ -340,7 +353,9 @@ impl Game {
         at: Option<Vec3>,
     ) -> Done {
         self.can_raise(nation, city, kind, cell)?;
-        let k = &self.content.units[kind];
+        let design = kind;
+        let k = self.standard(nation, design);
+        let kind = self.science(nation).designs[design].kind;
         let c = &self.cities[city as usize];
         let base = c.building(k.from).map_or(c.cell, |b| b.cell);
         let placed = cell.filter(|_| k.speed_kmh == 0.0);
@@ -352,6 +367,8 @@ impl Game {
         self.jobs.push(Job {
             city,
             kind,
+            design,
+            division: None,
             cell,
             pos,
             done: 0.0,
@@ -364,8 +381,10 @@ impl Game {
         let mut ready = Vec::new();
         let mut busy: Vec<(u32, usize, u32)> = Vec::new();
         for (i, j) in self.jobs.iter_mut().enumerate() {
-            let k = &self.content.units[j.kind];
             let c = &self.cities[j.city as usize];
+            let science = &self.nations[c.owner as usize].science;
+            let model = science.designs.get(j.design).map_or(0, |d| d.model);
+            let k = &self.models[model].stats;
             let Some(b) = c.building(k.from) else {
                 continue;
             };
@@ -390,7 +409,7 @@ impl Game {
         }
         for i in 0..self.units.len() {
             let u = &self.units[i];
-            let k = &self.content.units[u.kind];
+            let k = &self.models[u.model].stats;
             let mut cost = k.upkeep_per_year / DAYS_PER_YEAR;
             let (_, skill) = self.at_base(u);
             let rules = &self.content.rules.war;
@@ -443,7 +462,8 @@ impl Game {
 
     fn spawn(&mut self, job: Job) {
         let owner = self.cities[job.city as usize].owner;
-        self.add_unit(owner, job.city, job.kind, job.cell);
+        self.add_design(owner, job.city, job.design, job.cell);
+        self.units.last_mut().expect("just added").group = job.division;
         if self.content.units[job.kind].domain == Domain::Land {
             let u = self.units.last_mut().expect("just added");
             (u.pos, u.was, u.spot) = (job.pos, job.pos, job.pos);
@@ -459,19 +479,27 @@ impl Game {
 
     /// Puts a finished unit on the map, for scenarios and tests.
     pub fn add_unit(&mut self, owner: u8, home: u32, kind: usize, cell: u32) -> u32 {
-        let k = &self.content.units[kind];
-        let number = &mut self.nations[owner as usize].raised;
-        number.resize(self.content.units.len(), 0);
-        number[kind] += 1;
-        let name = format!("{} {}", k.name, number[kind]);
+        self.add_design(owner, home, kind, cell)
+    }
+
+    fn add_design(&mut self, owner: u8, home: u32, design: usize, cell: u32) -> u32 {
+        let n = &mut self.nations[owner as usize];
+        n.raised.resize(n.science.designs.len(), 0);
+        n.raised[design] += 1;
+        let d = &n.science.designs[design];
+        let name = format!("{} {}", d.name, n.raised[design]);
+        let (kind, model) = (d.kind, d.model);
         let id = self.new_id();
-        let k = &self.content.units[kind];
+        let k = &self.models[model].stats;
         let pos = self.place_at(cell);
         let flies = k.domain == Domain::Air;
         let years = self.content.rules.war.satellite_years;
         self.units.push(Unit {
             id,
             kind,
+            design,
+            model,
+            refit: 0.0,
             owner,
             name,
             hp: k.hp,
@@ -502,7 +530,7 @@ impl Game {
             ammo: k
                 .weapons
                 .iter()
-                .map(|&w| self.content.weapons[w].magazine as f32)
+                .map(|&w| self.arms[w].magazine as f32)
                 .collect(),
             ready: vec![0; k.weapons.len()],
             dug: 0.0,
@@ -514,7 +542,7 @@ impl Game {
 
     /// How fast a unit is refilled and repaired where it is. 0 is not at all.
     fn at_base(&self, u: &Unit) -> (f64, f64) {
-        let k = &self.content.units[u.kind];
+        let k = &self.models[u.model].stats;
         let level = |b: &Building| 1.0 + 0.3 * (b.facilities as f64 - 1.0);
         let skill = |c: &City| {
             let level = c.building(k.from).map_or(1, |b| b.facilities);
@@ -989,10 +1017,14 @@ impl Game {
                 let c = self.cities.get(c as usize).filter(|c| c.owner == nation);
                 let c = c.ok_or("That is not your city")?;
                 let base = c.building(k.from).filter(|b| b.size > 0);
-                let base = base.ok_or_else(|| format!("{} has no airbase", c.name))?;
+                let kind = &self.content.buildings[k.from].name;
+                let base = base.ok_or_else(|| {
+                    let what = crate::economy::a(&kind.to_lowercase());
+                    format!("{} needs {what} in {}", k.name, c.name)
+                })?;
                 let room = base.size as usize * self.content.buildings[k.from].supports as usize;
                 if count(host) >= room * 2 {
-                    return Err(format!("{}'s airbase is full", c.name));
+                    return Err(format!("{}'s {} is full", c.name, kind.to_lowercase()));
                 }
             }
             Host::Site(id) => {
@@ -1011,6 +1043,9 @@ impl Game {
                 let s = &self.units[self.own_unit(nation, id)?];
                 if !k.carrier_capable {
                     return Err(format!("{} can't use a carrier", k.name));
+                }
+                if self.kind_of(s).pad && k.class != Class::Helicopter {
+                    return Err(format!("Only helicopters can land on {}", s.name));
                 }
                 if count(host) >= self.kind_of(s).hangar {
                     return Err(format!("{} has no room", s.name));
@@ -1214,7 +1249,7 @@ impl Game {
 
     /// Groups keep together by moving at the pace of the slowest.
     fn group_speed(&self, u: &Unit) -> f64 {
-        let speed = |x: &Unit| self.content.units[x.kind].speed_kmh * self.trim(x).speed;
+        let speed = |x: &Unit| self.models[x.model].stats.speed_kmh * self.trim(x).speed;
         let own = speed(u);
         let Some(g) = u.group else { return own };
         if u.on_own {
@@ -1279,7 +1314,7 @@ impl Game {
                     (u.cell, u.post) = (to, to);
                     (u.pos, u.was, u.post_at, u.spot) = (pos, pos, pos, pos);
                     // Ordinary troops need a day to get organised.
-                    let ready = self.content.units[u.kind].amphibious;
+                    let ready = self.models[u.model].stats.amphibious;
                     u.shaken = if ready { 0 } else { DAY as u32 };
                 }
                 self.units[i].order = Order::Hold;
@@ -1382,12 +1417,12 @@ impl Game {
     /// Gets near enough to fire at a place.
     fn close_in(&mut self, i: usize, cell: u32) {
         let u = &self.units[i];
-        let k = &self.content.units[u.kind];
+        let k = &self.models[u.model].stats;
         let reach = k
             .weapons
             .iter()
             .zip(&u.ammo)
-            .map(|(&w, &a)| (&self.content.weapons[w], a))
+            .map(|(&w, &a)| (&self.arms[w], a))
             .filter(|(w, a)| w.targets.contains(&Domain::Land) && (w.magazine == 0 || *a >= 1.0))
             .map(|(w, _)| self.weapon_reach(w))
             .fold(0.0, f32::max);
@@ -1433,8 +1468,8 @@ impl Game {
             if u.ammo.is_empty() && u.based.is_none() {
                 continue;
             }
-            let k = &self.content.units[u.kind];
-            let dry = |(&w, &a): (&usize, &f32)| a < self.content.weapons[w].magazine as f32;
+            let k = &self.models[u.model].stats;
+            let dry = |(&w, &a): (&usize, &f32)| a < self.arms[w].magazine as f32;
             let low = u.fuel < k.range_km && u.based.is_some();
             if !low && !k.weapons.iter().zip(&u.ammo).any(dry) {
                 continue;
@@ -1447,10 +1482,10 @@ impl Game {
             let flies = k.domain == Domain::Air;
             let days = self.content.rules.war.resupply_days;
             let share = skill / (24.0 * if flies { days * 0.1 } else { days });
-            let (kind, full) = (u.kind, k.range_km);
+            let (model, full) = (u.model, k.range_km);
             let u = &mut self.units[i];
-            for (a, &w) in u.ammo.iter_mut().zip(&self.content.units[kind].weapons) {
-                let most = self.content.weapons[w].magazine as f32;
+            for (a, &w) in u.ammo.iter_mut().zip(&self.models[model].stats.weapons) {
+                let most = self.arms[w].magazine as f32;
                 *a = (*a + (most as f64 * share).max(0.02) as f32).min(most);
             }
             if u.based.is_some() {
@@ -1464,7 +1499,7 @@ impl Game {
         self.plan_refuelling();
         for i in 0..self.units.len() {
             let u = &self.units[i];
-            let k = &self.content.units[u.kind];
+            let k = &self.models[u.model].stats;
             if u.aboard.is_some() || k.domain == Domain::Orbit || k.speed_kmh == 0.0 {
                 continue;
             }

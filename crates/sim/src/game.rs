@@ -3,16 +3,19 @@
 use crate::air::RefuelPoint;
 use crate::combat::{Missile, Shot};
 use crate::content::{BuildingKind, Content, Level, Mode, Rgb, Role, VehicleRole};
+use crate::division::{Division, Preset};
 use crate::grid::NONE;
 use crate::names::Identity;
 use crate::noise::Rng;
 use crate::province::Plan;
 use crate::sense::Contact;
+use crate::tech::{First, Model, Science};
 use crate::units::{Behaviour, Job, Order, STEPS_PER_HOUR, Unit};
 use crate::war::War;
 use crate::worldgen::World;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 pub const HOURS_PER_DAY: u64 = 24;
 pub const DAYS_PER_YEAR: f64 = 365.0;
@@ -24,6 +27,14 @@ pub const NOBODY: u8 = 255;
 pub struct Game {
     pub content: Content,
     pub world: World,
+    /// The calendar year of the first day.
+    pub start_year: u32,
+    /// Multiplies the price of research.
+    pub tech_price: f64,
+    /// Every kind of unit with the parts somebody uses.
+    pub models: Vec<Model>,
+    /// The weapons of the models. The first ones are the plain weapons.
+    pub arms: Vec<crate::content::Weapon>,
     /// Hours since the start.
     pub tick: u64,
     /// Steps of ten minutes since the start.
@@ -47,6 +58,7 @@ pub struct Game {
     /// Sorted by id.
     pub units: Vec<Unit>,
     pub jobs: Vec<Job>,
+    pub divisions: Vec<Division>,
     pub missiles: Vec<Missile>,
     /// What each nation knows about foreign units.
     pub contacts: Vec<Vec<Contact>>,
@@ -77,6 +89,8 @@ pub struct Nation {
     pub level: usize,
     pub culture: String,
     pub root: String,
+    pub science: Science,
+    pub presets: Vec<Preset>,
     pub started: bool,
     /// Lost its last city in a war.
     pub fallen: bool,
@@ -103,6 +117,7 @@ pub struct Ledger {
     pub upkeep: f64,
     pub security: f64,
     pub military: f64,
+    pub research: f64,
     pub building: f64,
     pub expansion: f64,
 }
@@ -110,7 +125,13 @@ pub struct Ledger {
 impl Ledger {
     /// The regular result, without one-off spending.
     pub fn running(&self) -> f64 {
-        self.taxes + self.trade + self.tariffs + self.upkeep + self.security + self.military
+        self.taxes
+            + self.trade
+            + self.tariffs
+            + self.upkeep
+            + self.security
+            + self.military
+            + self.research
     }
     pub fn total(&self) -> f64 {
         self.running() + self.building + self.expansion
@@ -435,7 +456,8 @@ pub enum Command {
     AutoRoads {
         on: bool,
     },
-    /// Raises a unit. The cell only matters for units that can't move.
+    /// Raises a unit. `kind` is one of the nation's designs; the first ones are
+    /// the kinds of units. The cell only matters for units that can't move.
     Raise {
         city: u32,
         kind: usize,
@@ -470,6 +492,53 @@ pub enum Command {
     },
     RemoveRefuel {
         id: u32,
+    },
+    /// Puts a technology in the queue, or first in it.
+    Research {
+        tech: usize,
+        now: bool,
+    },
+    DropResearch {
+        tech: usize,
+    },
+    /// What science and new parts do by themselves.
+    SetScience {
+        auto: bool,
+        refit: bool,
+        first: First,
+    },
+    /// Changes one of the nation's own designs, or adds one after the last.
+    SaveDesign {
+        at: usize,
+        name: String,
+        kind: usize,
+        picks: BTreeMap<String, Option<usize>>,
+    },
+    DropDesign {
+        at: usize,
+    },
+    SavePreset {
+        at: usize,
+        preset: Preset,
+    },
+    DropPreset {
+        at: usize,
+    },
+    RaiseDivision {
+        city: u32,
+        preset: usize,
+    },
+    /// Makes one division of units that are already there.
+    FormDivision {
+        units: Vec<u32>,
+    },
+    NameDivision {
+        id: u32,
+        name: String,
+    },
+    /// New parts for these units, before their turn.
+    Refit {
+        units: Vec<u32>,
     },
     Disband {
         units: Vec<u32>,
@@ -510,6 +579,8 @@ impl Game {
             level: who.level,
             culture: who.culture.clone(),
             root: who.root.clone(),
+            science: Science::new(&content),
+            presets: content.presets.clone(),
             started: false,
             fallen: false,
             raised: Vec::new(),
@@ -530,10 +601,15 @@ impl Game {
         };
         let mut nations = vec![nation(&player, false)];
         nations.extend(rivals.iter().take(200).map(|r| nation(r, true)));
-        Self {
+        let mut game = Self {
+            start_year: content.rules.tech.start_year,
+            tech_price: 1.0,
+            models: Vec::new(),
+            arms: content.weapons.clone(),
             contacts: vec![Vec::new(); nations.len()],
             units: Vec::new(),
             jobs: Vec::new(),
+            divisions: Vec::new(),
             missiles: Vec::new(),
             wars: Vec::new(),
             shots: Vec::new(),
@@ -558,7 +634,9 @@ impl Game {
             land_version: 1,
             payments: Vec::new(),
             content,
-        }
+        };
+        (0..game.nations.len()).for_each(|n| game.refresh_designs(n as u8));
+        game
     }
 
     /// The difficulty level a computer nation plays at.
@@ -652,7 +730,7 @@ impl Game {
             Command::CancelRaise { job } => {
                 let city = self.jobs.get(job).ok_or("No such order")?.city;
                 self.own_city(nation, city)?;
-                let k = &self.content.units[self.jobs[job].kind];
+                let k = self.standard(nation, self.jobs[job].design);
                 // What has been spent on it so far is lost.
                 let back = k.cost * (1.0 - self.jobs[job].done / k.build_days).max(0.0);
                 self.jobs.remove(job);
@@ -667,6 +745,26 @@ impl Game {
             Command::Group { units, on } => self.group(nation, &units, on),
             Command::PlaceRefuel { cell, at } => self.place_refuel(nation, cell, at),
             Command::RemoveRefuel { id } => self.remove_refuel(nation, id),
+            Command::Research { tech, now } => self.research(nation, tech, now),
+            Command::DropResearch { tech } => self.drop_research(nation, tech),
+            Command::SetScience { auto, refit, first } => {
+                let s = &mut self.nations[nation as usize].science;
+                (s.auto, s.refit, s.first) = (auto, refit, first);
+                Ok(())
+            }
+            Command::SaveDesign {
+                at,
+                name,
+                kind,
+                picks,
+            } => self.save_design(nation, at, &name, kind, picks),
+            Command::DropDesign { at } => self.drop_design(nation, at),
+            Command::SavePreset { at, preset } => self.save_preset(nation, at, preset),
+            Command::DropPreset { at } => self.drop_preset(nation, at),
+            Command::RaiseDivision { city, preset } => self.raise_division(nation, city, preset),
+            Command::FormDivision { units } => self.form_division(nation, &units),
+            Command::NameDivision { id, name } => self.name_division(nation, id, &name),
+            Command::Refit { units } => self.refit(nation, &units),
             Command::Disband { units } => self.disband(nation, &units),
             Command::DeclareWar { nation: on } => self.declare_war(nation, on),
             Command::OfferPeace { nation: to } => self.offer_peace(nation, to),
@@ -729,6 +827,9 @@ impl Game {
             self.run_cities();
             self.refresh_roads();
             self.run_military();
+            self.run_science();
+            self.run_refits();
+            self.forget_divisions();
             self.think();
             self.run_provinces();
             self.plan_wars();

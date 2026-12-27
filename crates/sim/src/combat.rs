@@ -57,7 +57,7 @@ impl Game {
     pub(crate) fn reach(&self, u: &Unit, domain: Domain) -> f32 {
         let k = self.kind_of(u);
         let arms = k.weapons.iter().zip(&u.ammo);
-        arms.map(|(&w, &a)| (&self.content.weapons[w], a))
+        arms.map(|(&w, &a)| (&self.arms[w], a))
             .filter(|(w, a)| {
                 w.targets.contains(&domain) && !w.strategic && (w.magazine == 0 || *a >= 1.0)
             })
@@ -69,7 +69,7 @@ impl Game {
     pub(crate) fn strike_reach(&self, u: &Unit) -> f64 {
         let k = self.kind_of(u);
         let arms = k.weapons.iter().zip(&u.ammo);
-        arms.map(|(&w, &a)| (&self.content.weapons[w], a))
+        arms.map(|(&w, &a)| (&self.arms[w], a))
             .filter(|(w, a)| {
                 w.targets.contains(&Domain::Land)
                     && w.guidance != Guidance::AntiRadar
@@ -82,8 +82,7 @@ impl Game {
     pub fn can_strike(&self, u: &Unit, cell: u32) -> Done {
         self.valid(cell)?;
         let k = self.kind_of(u);
-        let arms =
-            |f: &dyn Fn(&Weapon) -> bool| k.weapons.iter().any(|&w| f(&self.content.weapons[w]));
+        let arms = |f: &dyn Fn(&Weapon) -> bool| k.weapons.iter().any(|&w| f(&self.arms[w]));
         let ground =
             |w: &Weapon| w.targets.contains(&Domain::Land) && w.guidance != Guidance::AntiRadar;
         if !arms(&ground) {
@@ -102,7 +101,7 @@ impl Game {
             _ => {}
         }
         let far = self.km_between(u.pos, self.world.grid.pos[cell as usize]);
-        let most = k.weapons.iter().map(|&w| &self.content.weapons[w]);
+        let most = k.weapons.iter().map(|&w| &self.arms[w]);
         let most = most
             .filter(|w| ground(w))
             .map(|w| w.range_km)
@@ -114,12 +113,12 @@ impl Game {
     }
 
     fn armed(&self, u: &Unit, slot: usize) -> bool {
-        let w = &self.content.weapons[self.kind_of(u).weapons[slot]];
+        let w = &self.arms[self.kind_of(u).weapons[slot]];
         u.ready[slot] <= self.step && (w.magazine == 0 || u.ammo[slot] >= 1.0)
     }
 
     fn spend(&mut self, i: usize, slot: usize) {
-        let w = &self.content.weapons[self.kind_of(&self.units[i]).weapons[slot]];
+        let w = &self.arms[self.kind_of(&self.units[i]).weapons[slot]];
         let wait = (w.reload_hours * STEPS_PER_HOUR as f64).round().max(1.0) as u64;
         let limited = w.magazine > 0;
         let u = &mut self.units[i];
@@ -157,7 +156,7 @@ impl Game {
                 if !self.armed(&self.units[i], slot) {
                     continue;
                 }
-                let w = self.content.weapons[self.kind_of(&self.units[i]).weapons[slot]].clone();
+                let w = self.arms[self.kind_of(&self.units[i]).weapons[slot]].clone();
                 if let Order::Strike(cell) = self.units[i].order
                     && w.targets.contains(&Domain::Land)
                     && w.guidance != Guidance::AntiRadar
@@ -509,7 +508,7 @@ impl Game {
         let mut all = std::mem::take(&mut self.missiles);
         let mut left = Vec::new();
         for mut m in all.drain(..) {
-            let w = self.content.weapons[m.weapon].clone();
+            let w = self.arms[m.weapon].clone();
             let mut lost = false;
             if let Target::Unit(id) = m.target {
                 match self.unit(id) {
@@ -597,7 +596,7 @@ impl Game {
                 continue;
             }
             for slot in 0..u.ammo.len() {
-                let d = &self.content.weapons[self.kind_of(&self.units[i]).weapons[slot]];
+                let d = &self.arms[self.kind_of(&self.units[i]).weapons[slot]];
                 let u = &self.units[i];
                 if !d.targets.contains(&kind) || !self.armed(u, slot) {
                     continue;

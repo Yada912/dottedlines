@@ -33,8 +33,12 @@ Don't read whole source files, `Cargo.lock` or `data/maps`.
   header of `data/units.toml`.
 - **Command:** variant in `Command` and its arm in `apply` (`game.rs`), the work in
   the module it belongs to, a button in `forces.rs` or `hud.rs`, a test.
+- **Technology or part:** only `data/tech.toml`; its header explains the fields. What
+  units carry is worked out in `tech.rs` (`assemble`). Read a unit's numbers with
+  `kind_of(unit)` or `standard(nation, design)`, not from `content.units`.
+- **Division preset:** only `data/divisions.toml`; the work is in `division.rs`.
 - **Class of unit:** `Class` in `content.rs`, a symbol in `symbols.rs`.
-- **Panel:** `hud.rs` for economy, `forces.rs` for military, widgets in `style.rs`.
+- **Panel:** `hud.rs` for economy, `forces.rs` for military, `lab.rs` for technology, widgets in `style.rs`.
 - **Start situation:** `scenario.rs`; its forces are in `data/rules.toml`.
 
 ## Check

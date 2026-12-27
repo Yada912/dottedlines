@@ -24,11 +24,14 @@
 #   hangar            aircraft it carries
 #   tanker            refuels aircraft in the air: km it gives for each km of its
 #                     own fuel
+#   pad               its hangar only takes helicopters
 #   carrier_capable   can fly from a hangar at sea
+#   tech              id in tech.toml it needs; without it, known from the start
 #   ai_weight         how often computer nations pick it; 0 is never
 #
 # Classes: infantry, armour, artillery, air_defence, electronic, missile_site,
-# warship, carrier, transport, submarine, fighter, bomber, support, tanker, satellite
+# warship, carrier, transport, submarine, fighter, bomber, support, tanker,
+# helicopter, satellite
 
 [infantry]
 name = "Infantry company"
@@ -119,6 +122,7 @@ radar_air_km = 260
 esm_km = 200
 signature = 1.2
 ai_weight = 2
+tech = "area_defence"
 
 [jammer_company]
 name = "Jamming company"
@@ -136,6 +140,7 @@ sight_km = 30
 esm_km = 450
 jam_km = 180
 ai_weight = 1
+tech = "jamming"
 
 [radar_station]
 name = "Radar station"
@@ -169,6 +174,7 @@ radar_air_km = 320
 ai_weight = 1
 
 [flak_site]
+tech = ""
 like = "air_defence"
 name = "Close defence site"
 cost = 700
@@ -198,6 +204,7 @@ sight_km = 40
 radar_sea_km = 180
 signature = 1.1
 ai_weight = 1
+tech = "missile_boats"
 
 [missile_battery]
 name = "Ballistic missile battery"
@@ -213,6 +220,7 @@ speed_kmh = 12
 weapons = ["ballistic_missile"]
 sight_km = 30
 ai_weight = 0
+tech = "icbm"
 
 [silo]
 name = "Missile silo"
@@ -229,9 +237,10 @@ weapons = ["icbm"]
 sight_km = 20
 signature = 0.5
 ai_weight = 0
+tech = "icbm"
 
 [corvette]
-name = "Corvette"
+name = "Missile corvette"
 domain = "sea"
 class = "warship"
 from = "naval_yard"
@@ -248,8 +257,11 @@ radar_sea_km = 90
 esm_km = 220
 signature = 0.8
 ai_weight = 3
+tech = "missile_boats"
 
 [frigate]
+hangar = 1
+pad = true
 name = "Frigate"
 domain = "sea"
 class = "warship"
@@ -269,8 +281,10 @@ esm_km = 350
 ai_weight = 4
 
 [destroyer]
+hangar = 1
+pad = true
 like = "frigate"
-name = "Guided missile destroyer"
+name = "Destroyer"
 cost = 8200
 build_days = 130
 upkeep_per_year = 1100
@@ -291,9 +305,10 @@ weapons = ["ship_sam", "ship_gun", "close_in"]
 esm_km = 600
 jam_km = 200
 ai_weight = 1
+tech = "jamming"
 
 [submarine]
-name = "Attack submarine"
+name = "Submarine"
 domain = "sub"
 class = "submarine"
 from = "naval_yard"
@@ -321,6 +336,7 @@ speed_kmh = 26
 weapons = ["torpedo", "submarine_missile"]
 signature = 0.4
 ai_weight = 0
+tech = "sub_missiles"
 
 [landing_ship]
 name = "Amphibious assault ship"
@@ -383,7 +399,7 @@ ai_weight = 4
 
 [strike_fighter]
 like = "fighter"
-name = "Strike fighter flight"
+name = "Strike aircraft flight"
 class = "bomber"
 cost = 3400
 upkeep_per_year = 560
@@ -392,6 +408,7 @@ weapons = ["bombs", "ship_missile"]
 radar_air_km = 120
 radar_sea_km = 180
 ai_weight = 4
+tech = "swept_strike"
 
 [bomber]
 name = "Heavy bomber flight"
@@ -433,6 +450,7 @@ esm_km = 600
 signature = 1.8
 carrier_capable = true
 ai_weight = 1
+tech = "early_warning"
 
 [tanker]
 name = "Tanker aircraft"
@@ -465,6 +483,7 @@ radar_sea_km = 0
 esm_km = 500
 jam_km = 260
 ai_weight = 1
+tech = "jamming"
 
 [recon_satellite]
 name = "Imaging satellite"
@@ -480,6 +499,7 @@ speed_kmh = 0
 weapons = []
 sight_km = 650
 ai_weight = 0
+tech = "satellites"
 
 [signals_satellite]
 like = "recon_satellite"
@@ -488,3 +508,199 @@ cost = 7000
 sight_km = 0
 esm_km = 1500
 ai_weight = 0
+tech = "signal_satellites"
+
+# More kinds to choose from.
+[recon_company]
+like = "mechanised"
+name = "Scout company"
+cost = 480
+build_days = 14
+upkeep_per_year = 85
+repair_cost = 240
+hp = 70
+speed_kmh = 27
+sight_km = 110
+signature = 0.7
+ai_weight = 1
+
+[anti_tank]
+like = "infantry"
+name = "Anti-tank company"
+cost = 620
+build_days = 16
+upkeep_per_year = 95
+repair_cost = 300
+hp = 75
+speed_kmh = 17
+weapons = ["tank_missile", "rifles"]
+captures = false
+ai_weight = 2
+tech = "anti_tank"
+
+[flak_company]
+like = "infantry"
+name = "Anti-aircraft company"
+class = "air_defence"
+cost = 800
+build_days = 18
+upkeep_per_year = 110
+repair_cost = 380
+speed_kmh = 17
+weapons = ["shoulder_sam", "close_in"]
+radar_air_km = 50
+captures = false
+signature = 1.0
+ai_weight = 2
+
+[rocket_artillery]
+like = "artillery"
+name = "Rocket artillery battery"
+cost = 1600
+build_days = 30
+upkeep_per_year = 210
+repair_cost = 800
+speed_kmh = 15
+weapons = ["rockets"]
+ai_weight = 2
+tech = "rocket_artillery"
+
+[airmobile]
+like = "infantry"
+name = "Airmobile company"
+cost = 1250
+build_days = 24
+upkeep_per_year = 240
+repair_cost = 600
+speed_kmh = 45
+ai_weight = 1
+tech = "helicopters"
+
+[cruiser]
+like = "destroyer"
+name = "Missile cruiser"
+cost = 12500
+build_days = 170
+upkeep_per_year = 1600
+repair_cost = 6000
+hp = 370
+weapons = ["cruise_missile", "ship_missile", "long_sam", "ship_sam", "light_torpedo", "ship_gun", "close_in"]
+radar_air_km = 460
+ai_weight = 1
+tech = "missile_boats"
+
+[helicopter_ship]
+like = "landing_ship"
+name = "Helicopter carrier"
+cost = 7600
+build_days = 120
+upkeep_per_year = 980
+repair_cost = 3400
+hp = 260
+lift = 3
+hangar = 4
+tech = "helicopters"
+
+[nuclear_submarine]
+like = "submarine"
+name = "Nuclear attack submarine"
+cost = 11500
+build_days = 170
+upkeep_per_year = 1350
+repair_cost = 5200
+hp = 150
+speed_kmh = 46
+sonar_km = 130
+signature = 0.75
+ai_weight = 1
+tech = "nuclear_boats"
+
+[interceptor]
+like = "fighter"
+name = "Interceptor flight"
+cost = 3300
+upkeep_per_year = 540
+speed_kmh = 1350
+range_km = 1900
+radar_air_km = 230
+radar_sea_km = 0
+hp = 65
+carrier_capable = false
+ai_weight = 2
+
+[stealth_strike]
+like = "strike_fighter"
+name = "Stealth strike flight"
+cost = 11000
+build_days = 90
+upkeep_per_year = 1500
+repair_cost = 5200
+speed_kmh = 900
+weapons = ["bombs"]
+radar_air_km = 0
+radar_sea_km = 0
+signature = 0.12
+carrier_capable = false
+ai_weight = 1
+tech = "stealth"
+
+[patrol_plane]
+name = "Maritime patrol aircraft"
+domain = "air"
+class = "support"
+from = "airbase"
+cost = 4800
+build_days = 60
+upkeep_per_year = 720
+repair_cost = 2400
+hp = 60
+speed_kmh = 600
+range_km = 7500
+weapons = ["ship_missile", "light_torpedo"]
+sight_km = 60
+radar_sea_km = 260
+sonar_km = 60
+esm_km = 250
+signature = 1.5
+ai_weight = 1
+
+[naval_helicopter]
+name = "Naval helicopter flight"
+domain = "air"
+class = "helicopter"
+from = "naval_yard"
+cost = 1500
+build_days = 30
+upkeep_per_year = 260
+repair_cost = 750
+hp = 40
+speed_kmh = 230
+range_km = 750
+weapons = ["light_torpedo"]
+sight_km = 50
+radar_sea_km = 90
+sonar_km = 55
+signature = 0.8
+carrier_capable = true
+ai_weight = 2
+tech = "helicopters"
+
+[attack_helicopter]
+name = "Attack helicopter flight"
+domain = "air"
+class = "helicopter"
+from = "barracks"
+cost = 2200
+build_days = 36
+upkeep_per_year = 380
+repair_cost = 1100
+hp = 60
+speed_kmh = 260
+range_km = 700
+weapons = ["tank_missile", "autocannon"]
+sight_km = 50
+radar_land_km = 25
+signature = 0.7
+carrier_capable = true
+ai_weight = 2
+tech = "attack_helicopters"

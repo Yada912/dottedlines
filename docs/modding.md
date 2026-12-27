@@ -12,7 +12,7 @@ is over the name.
 
 Next to `mod.toml`, add any of the files that exist in `data`: `goods.toml`,
 `terrain.toml`, `buildings.toml`, `vehicles.toml`, `units.toml`, `weapons.toml`,
-`rules.toml`, `names.toml` and `icons.toml`.
+`tech.toml`, `divisions.toml`, `rules.toml`, `names.toml` and `icons.toml`.
 
 - To **change** something, repeat its id with only the fields you want to change.
 - To **add** something, use a new id and give every field it needs.
@@ -34,6 +34,34 @@ never breaks a running game.
 - **Difficulty levels** are the `[[ai.levels]]` in `rules.toml`. You can add more.
 - **Speed, height and depth** settings, and what factories add to building speed,
   are in `rules.toml` too.
+
+## Technology and divisions
+
+A technology is an entry in `tech.toml`. It appears in the tree by itself, in the
+row of its `branch` and at its `year`. This one makes tank guns hit harder:
+
+```toml
+# tech.toml
+[tungsten_rounds]
+name = "Tungsten rounds"
+branch = "land"
+year = 1978
+cost = 50000
+days = 420
+needs = ["smoothbore"]
+slot = "gun"
+on = ["armour"]
+price = 0.05
+arms = { damage = 1.3 }
+```
+
+- `slot` is the place it takes in a unit. The newest known part in a slot is used,
+  unless a design says otherwise.
+- `nation = { build = 1.1 }` helps the whole nation instead.
+- A unit, building or road with `tech = "tungsten_rounds"` waits for it.
+
+A division is a name and what it has, by unit id, in `divisions.toml`. All of its
+units have to come from the same building.
 
 ## A new unit, step by step
 

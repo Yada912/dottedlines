@@ -401,9 +401,13 @@ fn mines_and_rigs_work_their_deposits() {
     let mut g = game(3, 0);
     g.nations[0].money = 1e6;
     let city = found(&mut g);
+    let rig = kind(&g, "oil_rig");
+    let offshore = g.content.techs.iter().position(|t| t.id == "offshore");
+    let locked = g.building_site(PLAYER, city, rig, None).unwrap_err();
+    assert_eq!(locked, "It needs offshore drilling first");
+    g.learn(PLAYER, offshore.unwrap());
     let w = &g.world;
     let wet = |c: &u32| w.deposit[*c as usize] != 255 && w.is_water(*c);
-    let rig = kind(&g, "oil_rig");
     let all = 0..g.owner.len() as u32;
     let fits = |c: &u32| g.building_site(PLAYER, city, rig, Some(*c)).is_ok();
     let spot = all.clone().filter(wet).find(fits).expect("oil at sea");

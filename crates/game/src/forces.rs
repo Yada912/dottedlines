@@ -201,7 +201,7 @@ impl Play {
         row(ui, "Full repair", money(k.repair_cost));
         self.abilities(ui, k);
         for &w in &k.weapons {
-            let w = &self.game.content.weapons[w];
+            let w = &self.game.arms[w];
             row(ui, &w.name, format!("{:.0} km", w.range_km));
         }
     }
@@ -269,12 +269,13 @@ impl Play {
         if all.len() == 1 {
             self.equipment(ui, first);
         }
+        self.new_parts(ui, &all);
         self.training(ui, &all);
     }
 
     /// How a group stands as a whole.
     fn group_facts(&mut self, ui: &mut Ui, all: &[Unit]) {
-        title(ui, &format!("{} units", all.len()));
+        self.division_of(ui, all);
         let mut classes: Vec<(Class, usize)> = Vec::new();
         let (mut hp, mut most, mut rounds, mut full) = (0.0, 0.0, 0.0, 0.0);
         for u in all {
@@ -287,7 +288,7 @@ impl Play {
             most += k.hp;
             for (&w, &a) in k.weapons.iter().zip(&u.ammo) {
                 // Every weapon counts the same, however many shots it carries.
-                let size = self.game.content.weapons[w].magazine as f64;
+                let size = self.game.arms[w].magazine as f64;
                 if size > 0.0 {
                     rounds += a as f64 / size;
                     full += 1.0;
@@ -485,7 +486,7 @@ impl Play {
             section(ui, "Weapons");
         }
         for (i, &w) in k.weapons.iter().enumerate() {
-            let w = &self.game.content.weapons[w];
+            let w = &self.game.arms[w];
             let hint = format!(
                 "{:.0}% to hit, {:.0} damage, every {:.1} hours",
                 w.hit * 100.0,
@@ -519,6 +520,97 @@ impl Play {
             };
             row(ui, "Emissions", RichText::new(text).color(color));
         }
+    }
+
+    /// The technology units carry, and getting them the newest.
+    fn new_parts(&mut self, ui: &mut Ui, all: &[Unit]) {
+        section(ui, "Parts");
+        if let [u] = all {
+            let parts = &self.game.models[u.model].parts;
+            let names: Vec<&str> = parts
+                .iter()
+                .map(|&p| self.game.content.techs[p].name.as_str())
+                .collect();
+            let text = match names.is_empty() {
+                true => "Nothing beyond the plain unit".into(),
+                false => names.join(", "),
+            };
+            ui.label(RichText::new(text).color(DIM));
+        }
+        let (mut cost, mut days, mut behind, mut busy) = (0.0, 0.0f64, 0, 0.0f64);
+        for u in all {
+            busy = busy.max(u.refit);
+            let i = self.game.units.iter().position(|x| x.id == u.id);
+            if let Some((c, d)) = i.and_then(|i| self.game.refit_cost(i))
+                && u.refit <= 0.0
+            {
+                cost += c;
+                days = days.max(d);
+                behind += 1;
+            }
+        }
+        if busy > 0.0 {
+            let text = RichText::new(format!("{busy:.0} days at a base")).color(WARN);
+            row(ui, "New parts in", text);
+        }
+        if behind == 0 {
+            if busy <= 0.0 {
+                row(ui, "Equipment", RichText::new("up to date").color(GOOD));
+            }
+            return;
+        }
+        let have = self.game.nations[PLAYER as usize].money >= cost;
+        let b = Button::new(format!("Fit new parts {}", money(cost)));
+        let hint = format!("Takes {days:.0} days near a base or supplies");
+        if ui.add_enabled(have, b).on_hover_text(hint).clicked() {
+            self.send(Command::Refit {
+                units: self.picked.clone(),
+            });
+        }
+    }
+
+    /// Its division, or a button to make one.
+    fn division_of(&mut self, ui: &mut Ui, all: &[Unit]) {
+        let group = all[0]
+            .group
+            .filter(|_| all.iter().all(|u| u.group == all[0].group));
+        let division = group.and_then(|g| self.game.division(g).cloned());
+        let Some(d) = division else {
+            title(ui, &format!("{} units", all.len()));
+            let first = self.game.kind_of(&all[0]).domain;
+            if all.iter().all(|u| self.game.kind_of(u).domain == first) {
+                let hint = "One marker on the map that moves as one. Ungroup splits it again";
+                let b = ui.button("Make them a division");
+                if b.on_hover_text(hint).clicked() {
+                    self.send(Command::FormDivision {
+                        units: self.picked.clone(),
+                    });
+                }
+            }
+            return;
+        };
+        if let Some((_, text)) = self.rename.as_mut().filter(|r| r.0 == d.id) {
+            let edit = egui::TextEdit::singleline(text).desired_width(200.0);
+            let r = ui.add(edit.char_limit(28));
+            r.request_focus();
+            if ui.input(|i| i.key_pressed(egui::Key::Enter)) || r.clicked_elsewhere() {
+                let name = std::mem::take(text);
+                self.rename = None;
+                self.send(Command::NameDivision { id: d.id, name });
+            }
+            return;
+        }
+        ui.horizontal(|ui| {
+            title(ui, &d.name);
+            right(ui, |ui| {
+                if ui.small_button("Rename").clicked() {
+                    self.rename = Some((d.id, d.name.clone()));
+                }
+            });
+        });
+        let whole = self.game.units.iter().filter(|u| u.group == Some(d.id));
+        let whole = whole.count();
+        ui.label(RichText::new(format!("{} of its {whole} units", all.len())).color(DIM));
     }
 
     fn training(&mut self, ui: &mut Ui, all: &[Unit]) {
@@ -690,7 +782,7 @@ impl Play {
         let units = self.picked.iter().filter_map(|&id| self.game.unit(id));
         units
             .flat_map(|u| &self.game.kind_of(u).weapons)
-            .map(|&w| &self.game.content.weapons[w])
+            .map(|&w| &self.game.arms[w])
             .any(|w| w.targets.contains(&Domain::Land) && w.guidance != Guidance::AntiRadar)
     }
 
@@ -728,7 +820,7 @@ impl Play {
             section(ui, "What it can do");
             self.abilities(ui, k);
             for &w in &k.weapons {
-                let w = &self.game.content.weapons[w];
+                let w = &self.game.arms[w];
                 row(ui, &w.name, format!("{:.0} km", w.range_km));
             }
         } else {

@@ -16,6 +16,8 @@ impl Game {
             .ok_or("This world has no room for a skirmish")?;
         self.apply(1, Command::Start { cell: b })?;
         self.apply(PLAYER, Command::Start { cell: a })?;
+        self.begin_in(self.content.rules.tech.skirmish_year);
+        self.tech_price = self.content.rules.tech.skirmish_price;
         for (nation, seat) in [(PLAYER, a), (1, b)] {
             self.nations[nation as usize].money = 1e6;
             let region = self.world.region[seat as usize];
@@ -103,7 +105,12 @@ impl Game {
                     water => self.best_harbour(i as u32, water),
                 };
                 let Some(cell) = cell else { continue };
-                let size = if i == city { 4 } else { 1 };
+                // Room to raise a division straight away.
+                let size = match role {
+                    Role::Military => 6,
+                    _ if i == city => 4,
+                    _ => 1,
+                };
                 self.add_building(i as u32, kind, cell, size, 2);
             }
         }

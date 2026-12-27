@@ -167,6 +167,19 @@ pub fn icon(p: &Painter, c: Pos2, r: f32, class: Option<Class>, color: Color32) 
         }
         Some(Class::Fighter) => plane(0.72),
         Some(Class::Bomber) => plane(1.0),
+        Some(Class::Helicopter) => {
+            solid(&[
+                (0.75, 0.1),
+                (0.4, -0.25),
+                (-0.3, -0.2),
+                (-0.3, 0.45),
+                (0.45, 0.45),
+            ]);
+            line(&[(-0.3, 0.05), (-1.1, -0.05)]);
+            line(&[(-1.1, -0.35), (-1.1, 0.25)]);
+            line(&[(-0.8, -0.62), (1.0, -0.62)]);
+            line(&[(0.1, -0.62), (0.1, -0.2)]);
+        }
         Some(Class::Support) => {
             plane(0.9);
             p.circle(c, r * 0.36, color, Stroke::new(1.0, BACK));
@@ -305,10 +318,15 @@ impl Play {
             old: bool,
             loud: bool,
             moving: Option<Vec2>,
+            division: Option<u32>,
         }
+        let middle = self.division_marks();
         let mut piles: Vec<Pile> = Vec::new();
         let mut put = |new: Pile| {
             let near = |q: &&mut Pile| {
+                if q.division.is_some() || new.division.is_some() {
+                    return q.division == new.division;
+                }
                 q.owner == new.owner
                     && q.domain == new.domain
                     && q.old == new.old
@@ -330,7 +348,8 @@ impl Play {
                 continue;
             }
             let here = self.unit_pos(u);
-            let Some(at) = self.in_view(here) else {
+            let middle = self.within(&middle, u);
+            let Some(at) = self.in_view(middle.map_or(here, |m| m.1)) else {
                 continue;
             };
             let k = self.game.kind_of(u);
@@ -349,6 +368,7 @@ impl Play {
                 old: false,
                 loud: self.game.emits(u),
                 moving,
+                division: middle.map(|m| m.0),
             });
         }
         for c in &self.game.contacts[PLAYER as usize] {
@@ -375,6 +395,7 @@ impl Play {
                 old: !live,
                 loud: false,
                 moving: None,
+                division: None,
             });
         }
         // Resting units step aside for the structures next to them.
@@ -423,7 +444,23 @@ impl Play {
                 let ring = Rect::from_center_size(q.at, vec2(r * 3.4, r * 2.8));
                 corners(p, ring, Stroke::new(1.6, Color32::WHITE));
             }
-            symbol(p, q.at, r, q.class, self.side_of(q.owner), color);
+            if q.division.is_some() {
+                // A second frame behind it, and the two crosses of a division.
+                let back = Rect::from_center_size(q.at + vec2(3.0, -3.0), vec2(r * 2.5, r * 1.9));
+                let s = Stroke::new(1.2, color);
+                p.rect(back, 1.5, BACK, s, StrokeKind::Middle);
+                for x in [-3.5f32, 3.5] {
+                    let c = q.at + vec2(x + 3.0, -r * 0.95 - 8.0);
+                    let s = Stroke::new(1.3, TEXT);
+                    p.line_segment([c - vec2(2.4, 2.4), c + vec2(2.4, 2.4)], s);
+                    p.line_segment([c + vec2(-2.4, 2.4), c + vec2(2.4, -2.4)], s);
+                }
+            }
+            let class = match q.division {
+                Some(_) => self.main_class(&q.ids),
+                None => q.class,
+            };
+            symbol(p, q.at, r, class, self.side_of(q.owner), color);
             if q.loud && r > 6.5 {
                 for k in [0.55f32, 0.9] {
                     let c = q.at + vec2(r * 1.3, -r * 0.95);
@@ -446,7 +483,7 @@ impl Play {
                 };
                 p.rect_filled(full, 0.0, color);
             }
-            if own && r > 7.5 {
+            if own && r > 7.5 && q.division.is_none() {
                 for t in 0..q.tier {
                     let c = q.at + vec2(-r * 1.05 + t as f32 * 4.5, -r * 1.2);
                     let v = vec![c + vec2(-2.0, 1.5), c + vec2(0.0, -1.5), c + vec2(2.0, 1.5)];
@@ -520,7 +557,7 @@ impl Play {
             if picked && self.picked.len() == 1 {
                 let mut seen: Vec<f32> = Vec::new();
                 for &w in &k.weapons {
-                    let w = &self.game.content.weapons[w];
+                    let w = &self.game.arms[w];
                     if w.range_km >= self.game.world.cell_km && !seen.contains(&w.range_km) {
                         seen.push(w.range_km);
                         let s = Stroke::new(1.0, BAD.gamma_multiply(0.55));
@@ -577,14 +614,71 @@ impl Play {
         }
     }
 
+    /// What most of these units are, and infantry or armour before others.
+    fn main_class(&self, ids: &[u32]) -> Option<Class> {
+        let all: Vec<Class> = ids
+            .iter()
+            .filter_map(|&id| self.game.unit(id))
+            .map(|u| self.game.kind_of(u).class)
+            .collect();
+        let weight = |c: &Class| {
+            let line = matches!(c, Class::Infantry | Class::Armour) as usize;
+            all.iter().filter(|x| *x == c).count() * 2 + line
+        };
+        all.iter().copied().max_by_key(weight)
+    }
+
+    /// Where each division is as a whole. Units of it that keep together are
+    /// one marker there.
+    fn division_marks(&self) -> Vec<(u32, Vec3, f32)> {
+        let mut middle: Vec<(u32, Vec3, f32)> = Vec::new();
+        for u in self.game.units.iter().filter(|u| u.owner == PLAYER) {
+            let inside = u.based.is_some() || u.aboard.is_some();
+            let Some(id) = u.group.filter(|_| !inside) else {
+                continue;
+            };
+            if self.game.division(id).is_none() {
+                continue;
+            }
+            let at = self.unit_pos(u);
+            match middle.iter_mut().find(|m| m.0 == id) {
+                Some(m) => (m.1, m.2) = (m.1 + at, m.2 + 1.0),
+                None => middle.push((id, at, 1.0)),
+            }
+        }
+        for m in &mut middle {
+            m.1 /= m.2;
+        }
+        middle
+    }
+
+    /// The marker this unit is part of, if its division is around it.
+    fn within<'a>(&self, all: &'a [(u32, Vec3, f32)], u: &Unit) -> Option<&'a (u32, Vec3, f32)> {
+        let near = self.game.world.grid.spacing * 2.5;
+        let m = all.iter().find(|m| Some(m.0) == u.group)?;
+        (m.1.distance(self.unit_pos(u)) < near).then_some(m)
+    }
+
     fn draw_orders(&self, p: &Painter) {
         if self.selected != Some(Select::Units) {
             return;
         }
         let per_km = self.game.world.grid.spacing / self.game.world.cell_km;
         let mut zones: Vec<(Vec3, f32)> = Vec::new();
+        let divisions = self.division_marks();
+        let mut drawn: Vec<u32> = Vec::new();
         for u in self.picked.iter().filter_map(|&id| self.game.unit(id)) {
-            let here = self.unit_pos(u);
+            let mut here = self.unit_pos(u);
+            // One way for the whole division.
+            if u.order != Order::Hold
+                && let Some(d) = self.within(&divisions, u)
+            {
+                if drawn.contains(&d.0) {
+                    continue;
+                }
+                drawn.push(d.0);
+                here = d.1;
+            }
             let (goal, color) = match u.order {
                 Order::Move(_) | Order::Land(_) => (Some(u.spot), ACCENT),
                 Order::Patrol(_) => (Some(u.spot), GOOD),
@@ -655,7 +749,7 @@ impl Play {
             if !own && !m.tracked.contains(&PLAYER) {
                 continue;
             }
-            let w = &self.game.content.weapons[m.weapon];
+            let w = &self.game.arms[m.weapon];
             let here = self.blend(m.was, m.pos);
             let color = if own {
                 Color32::from_rgb(240, 240, 220)

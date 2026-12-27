@@ -6,6 +6,7 @@ mod app;
 mod bar;
 mod forces;
 mod hud;
+mod lab;
 mod map_gl;
 mod menu;
 mod overlay;

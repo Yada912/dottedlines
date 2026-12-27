@@ -12,6 +12,7 @@
 #   blast_km      also hurts everything this close to the impact
 #   strategic     only fired by a direct order
 #   nuclear       devastates a city
+#   tech          id in tech.toml; units carry it once that is known
 
 [rifles]
 name = "Small arms"
@@ -30,7 +31,7 @@ hit = 0.4
 reload_hours = 0.5
 
 [tank_gun]
-name = "120 mm gun"
+name = "Tank guns"
 targets = ["land"]
 range_km = 4
 damage = 14
@@ -130,7 +131,7 @@ magazine = 8
 guidance = "radar"
 
 [bombs]
-name = "Guided bombs"
+name = "Bombs"
 targets = ["land", "sea"]
 range_km = 25
 damage = 34
@@ -150,6 +151,7 @@ flight_kmh = 2200
 guidance = "antiradar"
 
 [cruise_missile]
+tech = "cruise"
 name = "Cruise missiles"
 targets = ["land"]
 range_km = 1600
@@ -201,3 +203,22 @@ ballistic = true
 nuclear = true
 blast_km = 20
 strategic = true
+
+[tank_missile]
+name = "Anti-tank missiles"
+targets = ["land"]
+range_km = 8
+damage = 20
+hit = 0.55
+reload_hours = 0.5
+magazine = 12
+
+[rockets]
+name = "Rocket salvos"
+targets = ["land"]
+range_km = 95
+damage = 34
+hit = 0.45
+reload_hours = 2.5
+magazine = 6
+blast_km = 6

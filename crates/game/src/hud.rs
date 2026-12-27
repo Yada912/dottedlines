@@ -23,7 +23,7 @@ fn tone(t: Tone) -> Color32 {
     }
 }
 
-pub fn date(day: u64) -> String {
+pub fn date(first: u32, day: u64) -> String {
     const MONTHS: [(&str, u64); 12] = [
         ("Jan", 31),
         ("Feb", 28),
@@ -38,10 +38,10 @@ pub fn date(day: u64) -> String {
         ("Nov", 30),
         ("Dec", 31),
     ];
-    let (year, mut left) = (day / 365 + 1, day % 365);
+    let (year, mut left) = (first as u64 + day / 365, day % 365);
     for (name, days) in MONTHS {
         if left < days {
-            return format!("{:02} {name}, year {year}", left + 1);
+            return format!("{:02} {name} {year}", left + 1);
         }
         left -= days;
     }
@@ -53,6 +53,13 @@ impl Play {
         self.top_bar(ctx);
         if self.tool == Tool::Land {
             self.landing(ctx);
+        } else if self.lab.open {
+            self.lab(ctx);
+            self.show_notice(ctx);
+            if self.menu_open {
+                self.game_menu(ctx);
+            }
+            return;
         } else {
             self.side(ctx);
             self.guide(ctx);
@@ -100,7 +107,8 @@ impl Play {
                 figure(ui, "People", RichText::new(people(population)));
                 figure(ui, "Land", RichText::new(format!("{} cells", n.cells)));
                 ui.separator();
-                let day = ui.label(RichText::new(date(self.game.day())).monospace());
+                let day = ui
+                    .label(RichText::new(date(self.game.start_year, self.game.day())).monospace());
                 if self.lagging {
                     day.on_hover_text("This computer can't run the game any faster");
                 }
@@ -113,12 +121,42 @@ impl Play {
                         self.camera.toggle();
                     }
                 }
+                if self.tool != Tool::Land {
+                    self.lab_button(ui);
+                }
                 ui.toggle_value(&mut self.political, "Nations")
                     .on_hover_text("Colour land by nation (N)");
                 ui.toggle_value(&mut self.coverage, "Radar")
                     .on_hover_text("Show the reach of all your radars and jammers (B)");
             });
         });
+    }
+
+    /// Opens the technology screen, with the progress of research under it.
+    fn lab_button(&mut self, ui: &mut Ui) {
+        let mut open = self.lab.open;
+        let r = ui.toggle_value(&mut open, "Technology");
+        let science = self.game.science(PLAYER);
+        let first = science.projects.first().copied();
+        if let Some(p) = first {
+            let low = r.rect.left_bottom() + vec2(4.0, -4.0);
+            let wide = (r.rect.width() - 8.0) * p.done as f32;
+            let full = egui::Rect::from_min_size(low, vec2(wide, 2.0));
+            ui.painter().rect_filled(full, 0.0, WARN);
+        }
+        let text = match first {
+            Some(p) => {
+                let name = &self.game.content.techs[p.tech].name;
+                format!(
+                    "Research, unit designs and divisions (L)\n{name}: {:.0}%",
+                    p.done * 100.0
+                )
+            }
+            None => "Research, unit designs and divisions (L)".into(),
+        };
+        if r.on_hover_text(text).changed() {
+            self.open_lab(open);
+        }
     }
 
     fn speed_buttons(&mut self, ui: &mut Ui) {
@@ -239,6 +277,7 @@ impl Play {
             ("Upkeep", l.upkeep),
             ("Security", l.security),
             ("Military", l.military),
+            ("Research", l.research),
             ("New building", l.building),
             ("Expansion", l.expansion),
         ] {
@@ -896,11 +935,12 @@ impl Play {
 
     /// The same for a skirmish, where the armies are there from the start.
     fn guide_to_war(&mut self, ctx: &Context) {
-        let mine = || self.game.units.iter().filter(|u| u.owner == PLAYER);
-        let orders = mine().any(|u| !u.on_own && u.order != Order::Hold);
+        let mut mine = self.game.units.iter().filter(|u| u.owner == PLAYER);
+        let picked = self.picked.iter().filter_map(|&id| self.game.unit(id));
+        let orders = { picked }.any(|u| !u.on_own && u.order != Order::Hold);
         self.learned[0] |= !self.picked.is_empty();
-        self.learned[1] |= orders && !self.picked.is_empty();
-        self.learned[2] |= mine().any(|u| u.group.is_some());
+        self.learned[1] |= orders;
+        self.learned[2] |= mine.any(|u| u.group.is_some());
         self.learned[3] |= self.game.nations[PLAYER as usize].kills > 0;
         let done = self.learned;
         if done.iter().all(|d| *d) {
@@ -961,7 +1001,7 @@ impl Play {
             ui.set_width(330.0);
             for e in recent.iter().rev() {
                 ui.horizontal(|ui| {
-                    let day = date(e.tick / 24);
+                    let day = date(self.game.start_year, e.tick / 24);
                     ui.label(RichText::new(&day[..6]).monospace().color(DIM));
                     let text = RichText::new(&e.text).color(tone(e.tone));
                     if ui.link(text).clicked() {
@@ -1060,7 +1100,7 @@ impl Play {
             },
             Tool::Defend(kind) => match self.aim().map(|a| self.defender(kind, a.0)) {
                 Some(Ok(c)) => {
-                    let k = &self.game.content.units[kind];
+                    let k = self.game.standard(PLAYER, kind);
                     let from = &self.game.cities[c as usize].name;
                     let text = format!("{} for {}, raised in {from}", k.name, money(k.cost));
                     vec![(text, Color32::WHITE)]
@@ -1282,8 +1322,8 @@ mod tests {
 
     #[test]
     fn dates_cover_the_year() {
-        assert_eq!(date(0), "01 Jan, year 1");
-        assert_eq!(date(364), "31 Dec, year 1");
-        assert_eq!(date(365 + 59), "01 Mar, year 2");
+        assert_eq!(date(1960, 0), "01 Jan 1960");
+        assert_eq!(date(1960, 364), "31 Dec 1960");
+        assert_eq!(date(1960, 365 + 59), "01 Mar 1961");
     }
 }

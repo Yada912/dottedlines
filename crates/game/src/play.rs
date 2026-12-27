@@ -2,6 +2,7 @@
 
 use crate::bar::{Bar, Page};
 use crate::forces::Tab;
+use crate::lab::Lab;
 use crate::map_gl::{MAX_NATIONS, MapGl};
 use crate::menu::{Save, list_saves};
 use crate::overlay;
@@ -9,7 +10,7 @@ use crate::style::*;
 use crate::symbols::{Effect, Marker};
 use crate::view::Camera;
 use dl_sim::Game;
-use dl_sim::content::{Mode, Role};
+use dl_sim::content::{Class, Mode, Role, UnitKind};
 use dl_sim::game::{Command, PLAYER, Tone, Upgrade};
 use dl_sim::land::ExpandPlan;
 use dl_sim::units::{Fire, Host, Order, Radar, STEPS_PER_HOUR};
@@ -154,6 +155,7 @@ pub struct Play {
     /// The land version and number of marked cells last sent to the graphics card.
     uploaded: (u32, u64, u64),
     pub menu_open: bool,
+    pub lab: Lab,
     pub saves: Vec<Save>,
     pub save_name: String,
     pub rename: Option<(u32, String)>,
@@ -219,6 +221,7 @@ impl Play {
             last_fight: 0,
             suggested: None,
             uploaded: (0, 0, 0),
+            lab: Lab::default(),
             menu_open: false,
             saves: Vec::new(),
             save_name: game.nations[PLAYER as usize].name.clone(),
@@ -486,6 +489,11 @@ impl Play {
             u.is_some_and(|u| self.game.kind_of(u).domain == dl_sim::content::Domain::Air)
         };
         let flying = self.picked.iter().any(air);
+        let rotor = |id: &u32| {
+            let u = self.game.unit(*id);
+            u.is_some_and(|u| self.game.kind_of(u).class == Class::Helicopter)
+        };
+        let rotors = self.picked.iter().all(rotor);
         let hit = self.markers.iter().rev().find(|m| m.at.distance(p) < 13.0);
         if let Some(m) = hit {
             let id = m.ids[0];
@@ -496,7 +504,8 @@ impl Play {
             // A ship that can take these units aboard.
             let ship = m.ids.iter().copied().find(|id| {
                 let k = self.game.unit(*id).map(|u| self.game.kind_of(u));
-                k.is_some_and(|k| if flying { k.hangar > 0 } else { k.lift > 0 })
+                let deck = |k: &UnitKind| k.hangar > 0 && (!k.pad || rotors);
+                k.is_some_and(|k| if flying { deck(k) } else { k.lift > 0 })
             });
             if let Some(ship) = ship.filter(|s| !self.picked.contains(s)) {
                 let order = if flying {
@@ -654,6 +663,8 @@ impl Play {
         if hit(Key::Escape) {
             if self.menu_open {
                 self.menu_open = false;
+            } else if self.lab.open {
+                self.lab.open = false;
             } else if !matches!(self.tool, Tool::Select | Tool::Land) {
                 self.tool = Tool::Select;
             } else if self.selected.is_some() {
@@ -674,6 +685,12 @@ impl Play {
             if hit(k) {
                 self.set_speed(i + 1);
             }
+        }
+        if self.tool != Tool::Land && hit(Key::L) {
+            self.open_lab(!self.lab.open);
+        }
+        if self.lab.open {
+            return;
         }
         if self.tool != Tool::Land {
             let port = self.game.content.building(Role::Port);

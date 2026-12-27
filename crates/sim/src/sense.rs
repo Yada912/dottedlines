@@ -42,8 +42,7 @@ impl Game {
                 let hunted = u.tier >= 2
                     && self.missiles.iter().any(|m| {
                         m.target == Target::Unit(u.id)
-                            && self.content.weapons[m.weapon].guidance
-                                == crate::content::Guidance::AntiRadar
+                            && self.arms[m.weapon].guidance == crate::content::Guidance::AntiRadar
                     });
                 u.plan.movement != Movement::Covered && !hunted
             }

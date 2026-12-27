@@ -1,6 +1,6 @@
 //! War and peace, and how computer nations arm themselves and fight.
 
-use crate::content::{Class, Domain, Guidance, Mode, Role};
+use crate::content::{Class, Domain, Guidance, Mode, Role, UnitKind};
 use crate::game::*;
 use crate::grid::NONE;
 use crate::units::*;
@@ -213,10 +213,14 @@ impl Game {
         });
         // One new base at a time, starting with the kind that costs least.
         let mut bases: Vec<usize> = (0..self.content.buildings.len())
-            .filter(|&b| self.content.buildings[b].role == Role::Military)
+            .filter(|&b| {
+                let k = &self.content.buildings[b];
+                k.role == Role::Military && self.science(me).has(k.tech)
+            })
             .filter(|&b| {
                 let units = &self.content.units;
-                units.iter().any(|u| u.from == b && u.ai_weight > 0)
+                let can = |u: &UnitKind| u.ai_weight > 0 && self.science(me).has(u.tech);
+                units.iter().any(|u| u.from == b && can(u))
             })
             .collect();
         bases.sort_by(|&a, &b| {
@@ -272,7 +276,7 @@ impl Game {
         let picks: Vec<usize> = (0..self.content.units.len())
             .filter(|&k| {
                 let u = &self.content.units[k];
-                u.from == base && u.cost < money * 0.6
+                u.from == base && u.cost < money * 0.6 && self.science(me).has(u.tech)
             })
             .flat_map(|k| std::iter::repeat_n(k, self.content.units[k].ai_weight as usize))
             .collect();
@@ -373,7 +377,7 @@ impl Game {
                 .min_by(|&a, &b| grid.dist(a, u.cell).total_cmp(&grid.dist(b, u.cell)))
         };
         let hits_ground = k.weapons.iter().any(|&w| {
-            let w = &self.content.weapons[w];
+            let w = &self.arms[w];
             w.targets.contains(&Domain::Land) && w.guidance != Guidance::AntiRadar
         });
         Some(match k.domain {

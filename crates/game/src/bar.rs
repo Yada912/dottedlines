@@ -183,7 +183,16 @@ impl Play {
         let text = match tab {
             Bar::Build => "Build".to_owned(),
             Bar::Orders if self.picked.len() == 1 => "Unit".to_owned(),
-            Bar::Orders => format!("{} units", self.picked.len()),
+            Bar::Orders => {
+                let first = self.picked.first().and_then(|&id| self.game.unit(id));
+                let group = first.and_then(|u| u.group);
+                let whole = |id: &u32| self.game.unit(*id).is_some_and(|u| u.group == group);
+                let division = group.filter(|_| self.picked.iter().all(whole));
+                match division.and_then(|g| self.game.division(g)) {
+                    Some(d) => d.name.clone(),
+                    None => format!("{} units", self.picked.len()),
+                }
+            }
             Bar::Province(_) => "Province".to_owned(),
             Bar::Site(id) => {
                 let b = self.game.building_by_id(id);
@@ -340,7 +349,11 @@ impl Play {
         ui.label(RichText::new(text).color(color))
             .on_hover_ui(|ui| {
                 ui.set_width(250.0);
-                row(ui, "Factories", format!("+{:.0}%", c.support * 100.0));
+                row(
+                    ui,
+                    "Factories and technology",
+                    format!("+{:.0}%", c.support * 100.0),
+                );
                 row(ui, "Attack damage", format!("-{:.0}%", c.damage * 100.0));
                 let text = "Factories help in their own city, in cities linked by road or sea, and \
                         a little in others nearby. Damage heals day by day.";
@@ -507,6 +520,33 @@ impl Play {
         if k.role == Role::Center || !self.game.cities.iter().any(|c| c.owner == PLAYER) {
             return;
         }
+        if let Some(t) = k.tech.filter(|_| !self.game.science(PLAYER).has(k.tech)) {
+            let (rect, r) = card(ui, vec2(104.0, ROOM - 10.0), false, true);
+            let c = rect.center_top() + vec2(0.0, 26.0);
+            structure(ui.painter(), c, 13.0, &k.icon, EDGE);
+            line(
+                ui,
+                rect.left_top() + vec2(8.0, 47.0),
+                92.0,
+                &k.name,
+                12.0,
+                DIM,
+            );
+            let needs = self.game.content.techs[t].name.clone();
+            line(
+                ui,
+                rect.left_top() + vec2(8.0, 65.0),
+                92.0,
+                &needs,
+                10.5,
+                WARN,
+            );
+            let hint = format!("Needs {}. Click to see it", needs.to_lowercase());
+            if r.on_hover_text(hint).clicked() {
+                self.show_tech(t);
+            }
+            return;
+        }
         let on = self.tool == Tool::Build(kind);
         let (cost, days) = self.game.upgrade_cost(kind, 1, Upgrade::Size);
         let ok = on || cost <= have;
@@ -641,7 +681,10 @@ impl Play {
     fn defence_cards(&mut self, ui: &mut Ui, have: f64) {
         for kind in 0..self.game.content.units.len() {
             let k = self.game.content.units[kind].clone();
-            if k.speed_kmh > 0.0 || k.domain != Domain::Land {
+            if k.speed_kmh > 0.0
+                || k.domain != Domain::Land
+                || !self.game.science(PLAYER).has(k.tech)
+            {
                 continue;
             }
             let on = self.tool == Tool::Defend(kind);
@@ -913,7 +956,7 @@ impl Play {
             }
             let mut cancel = None;
             for (i, j) in self.game.jobs.iter().enumerate() {
-                let k = &self.game.content.units[j.kind];
+                let k = self.game.standard(PLAYER, j.design);
                 if j.city != city || k.from != base {
                     continue;
                 }
@@ -924,7 +967,14 @@ impl Play {
                 let c = rect.left_center() + vec2(18.0, 0.0);
                 icon(ui.painter(), c, 9.0, Some(k.class), DIM);
                 let at = rect.left_top() + vec2(35.0, 4.0);
-                line(ui, at, 110.0, &k.name, 12.0, DIM);
+                line(
+                    ui,
+                    at,
+                    110.0,
+                    self.game.design_name(PLAYER, j.design),
+                    12.0,
+                    DIM,
+                );
                 let left = (k.build_days - j.done).max(0.0) / self.raise_speed(city, base);
                 let text = if j.done == 0.0 {
                     "waiting".into()
@@ -959,11 +1009,19 @@ impl Play {
             ui.set_height(CARD.y);
             ui.spacing_mut().item_spacing.x = 5.0;
             self.row_head(ui, "Raise", 0, |_| {});
-            for kind in 0..self.game.content.units.len() {
-                let k = self.game.content.units[kind].clone();
-                if k.from != base {
+            self.division_cards(ui, city, base, have, quick);
+            let mut locked = 0;
+            for kind in 0..self.game.science(PLAYER).designs.len() {
+                let k = self.game.standard(PLAYER, kind).clone();
+                let science = self.game.science(PLAYER);
+                if k.from != base || science.designs[kind].gone {
                     continue;
                 }
+                if !science.has(k.tech) {
+                    locked += 1;
+                    continue;
+                }
+                let name = science.designs[kind].name.clone();
                 let ok = have >= k.cost && used < room;
                 let on = matches!(self.tool, Tool::Place { kind: x, .. } if x == kind);
                 let (rect, r) = card(ui, CARD, on, ok);
@@ -971,7 +1029,7 @@ impl Play {
                 let c = rect.left_center() + vec2(18.0, 0.0);
                 icon(ui.painter(), c, 9.0, Some(k.class), color);
                 let at = rect.left_top() + vec2(35.0, 7.0);
-                line(ui, at, 130.0, &k.name, 12.0, color);
+                line(ui, at, 130.0, &name, 12.0, color);
                 let color = if have < k.cost { BAD } else { DIM };
                 let text = format!("{}, {:.0} days", money(k.cost), k.build_days / quick);
                 line(ui, at + vec2(0.0, 16.0), 130.0, &text, 10.5, color);
@@ -995,7 +1053,67 @@ impl Play {
                     }
                 }
             }
+            if locked > 0 {
+                let text = RichText::new(format!("{locked} more with\ntechnology")).size(11.0);
+                let b = Button::new(text.color(DIM)).min_size(vec2(84.0, CARD.y));
+                if ui
+                    .add(b)
+                    .on_hover_text("Open the technology tree")
+                    .clicked()
+                {
+                    self.open_lab(true);
+                }
+            }
         });
+    }
+
+    /// Divisions this base can raise as a whole.
+    fn division_cards(&mut self, ui: &mut Ui, city: u32, base: usize, have: f64, quick: f64) {
+        let size = self.game.cities[city as usize].building(base);
+        let size = size.map_or(1, |b| b.size);
+        let presets = self.game.nations[PLAYER as usize].presets.clone();
+        for (i, p) in presets.iter().enumerate() {
+            let (cost, days, from) = self.game.preset_cost(PLAYER, p, size);
+            let science = self.game.science(PLAYER);
+            let known = |u: &(usize, u32)| science.has(self.game.standard(PLAYER, u.0).tech);
+            if from != Some(base) || !p.units.iter().all(known) {
+                continue;
+            }
+            let why = self.game.can_raise_division(PLAYER, city, i).err();
+            let ok = have >= cost && why.is_none();
+            let (rect, r) = card(ui, CARD, false, ok);
+            let color = if ok { TEXT } else { DIM };
+            // Two frames behind each other: more than one unit.
+            let c = rect.left_center() + vec2(18.0, 0.0);
+            for d in [vec2(3.0, -3.0), vec2(-1.0, 1.0)] {
+                let b = Rect::from_center_size(c + d, vec2(19.0, 13.0));
+                let s = Stroke::new(1.2, color);
+                ui.painter().rect(b, 1.0, RAISED, s, StrokeKind::Inside);
+            }
+            let class = p.face().map(|d| self.game.standard(PLAYER, d).class);
+            icon(ui.painter(), c + vec2(-1.0, 1.0), 5.0, class, color);
+            let at = rect.left_top() + vec2(35.0, 7.0);
+            line(ui, at, 130.0, &p.name, 12.0, color);
+            let color = if have < cost { BAD } else { DIM };
+            let text = format!("{}, {:.0} days", money(cost), days / quick);
+            line(ui, at + vec2(0.0, 16.0), 130.0, &text, 10.5, color);
+            let r = r.on_hover_ui(|ui| {
+                ui.set_max_width(260.0);
+                title(ui, &p.name);
+                for &(design, count) in &p.units {
+                    let name = self.game.design_name(PLAYER, design);
+                    ui.label(format!("{count} x {name}"));
+                }
+                if let Some(why) = why {
+                    ui.label(RichText::new(why).color(WARN));
+                }
+                let text = "Change it under Technology, Divisions";
+                ui.label(RichText::new(text).color(DIM));
+            });
+            if r.clicked() {
+                self.send(Command::RaiseDivision { city, preset: i });
+            }
+        }
     }
 
     fn row_head(&mut self, ui: &mut Ui, name: &str, all: usize, pick: impl FnOnce(&mut Self)) {

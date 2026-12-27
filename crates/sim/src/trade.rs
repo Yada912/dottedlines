@@ -373,7 +373,8 @@ impl Game {
             }
             _ => 1.0,
         };
-        k.speed_kmh * better
+        let science = self.science(v.owner);
+        k.speed_kmh * better * science.bonus(crate::tech::Bonus::Transport)
     }
 
     fn join(&self, stops: &[u32], step: impl Fn(u32) -> Option<u32>) -> Option<Vec<u32>> {

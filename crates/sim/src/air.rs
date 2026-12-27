@@ -292,7 +292,7 @@ impl Game {
             && k.weapons
                 .iter()
                 .zip(&u.ammo)
-                .all(|(&w, &a)| self.content.weapons[w].magazine > 0 && a < 1.0);
+                .all(|(&w, &a)| self.arms[w].magazine > 0 && a < 1.0);
         let fighting = matches!(u.order, Order::Attack(_) | Order::Strike(_));
         let hurt = u.hp <= k.hp * u.plan.low && u.plan.when_low != WhenLow::FightOn;
         let rebase = matches!(u.order, Order::Base(_));
@@ -418,7 +418,7 @@ impl Game {
     fn may_take_off(&mut self, i: usize, at: Host) -> bool {
         let u = &self.units[i];
         let k = self.kind_of(u);
-        let ready = |(&w, &a): (&usize, &f32)| a >= self.content.weapons[w].magazine as f32 * 0.9;
+        let ready = |(&w, &a): (&usize, &f32)| a >= self.arms[w].magazine as f32 * 0.9;
         let full = k.weapons.iter().zip(&u.ammo).all(ready);
         let goal = self.goal_of(u).filter(|_| u.order != Order::Base(at));
         let Some(goal) = goal else {
