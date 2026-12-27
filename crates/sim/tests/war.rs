@@ -3,7 +3,7 @@
 use dl_sim::combat::ShotKind;
 use dl_sim::content::Role;
 use dl_sim::game::{Building, NOBODY, PLAYER};
-use dl_sim::units::{Behaviour, Host, Movement, Order, Radar, WhenLow};
+use dl_sim::units::{Behaviour, Host, Mission, Movement, Order, Radar, Throttle, WhenLow};
 use dl_sim::worldgen::MapSpec;
 use dl_sim::{Command, Content, Game, Shape, World};
 use std::path::Path;
@@ -495,4 +495,79 @@ fn a_skirmish_starts_with_armies_at_war() {
         }
         assert!(g.nations[0].losses + g.nations[1].losses > 0);
     }
+}
+
+#[test]
+fn ships_need_a_yard_on_open_water() {
+    let w = setup(9.0);
+    let g = &w.g;
+    let kinds = &g.content.buildings;
+    let yard = kinds.iter().position(|b| b.id == "naval_yard").unwrap();
+    assert!(g.content.units.iter().any(|u| u.from == yard));
+    // Its own coast will do, but not a place that asks for a bigger sea.
+    assert!(g.best_harbour(0, kinds[yard].water).is_some());
+    assert!(g.best_harbour(0, u32::MAX).is_none());
+}
+
+#[test]
+fn factories_speed_up_work_and_attacks_slow_it() {
+    let mut w = setup(9.0);
+    w.hours(24);
+    let plain = w.g.cities[0].work_speed();
+    assert_eq!(plain, 1.0);
+    let mut kinds = w.g.content.buildings.iter();
+    let kind = kinds.position(|b| b.role == Role::Industry).unwrap();
+    let cell = w.home;
+    w.g.cities[0].buildings.push(Building {
+        kind,
+        cell,
+        size: 3,
+        facilities: 1,
+        work: None,
+    });
+    w.hours(24);
+    let fast = w.g.cities[0].work_speed();
+    assert!(fast > 1.3, "{fast}");
+    w.g.cities[0].damage = 0.5;
+    assert!(w.g.cities[0].work_speed() < fast * 0.6);
+    w.hours(24 * 20);
+    assert_eq!(w.g.cities[0].damage, 0.0, "it heals");
+}
+
+#[test]
+fn units_on_the_attack_go_for_the_chosen_nation() {
+    let mut w = setup(9.0);
+    let tanks = w.put(0, "tanks", w.home);
+    let plan = Behaviour {
+        mission: Mission::Attack,
+        against: Some(1),
+        ..Behaviour::default()
+    };
+    w.plan(0, tanks, plan);
+    w.hours(8);
+    assert_eq!(
+        w.g.unit(tanks).unwrap().order,
+        Order::Hold,
+        "not at war yet"
+    );
+    w.fight();
+    w.hours(8);
+    assert_eq!(w.g.unit(tanks).unwrap().order, Order::Move(w.enemy));
+}
+
+#[test]
+fn slow_units_are_harder_to_see() {
+    let mut w = setup(9.0);
+    let tanks = w.put(0, "tanks", w.home);
+    w.fight();
+    let goal = w.enemy;
+    w.order(tanks, Order::Move(goal));
+    let slow = Behaviour {
+        throttle: Throttle::Slow,
+        ..Behaviour::default()
+    };
+    let cruise = w.g.trim(w.g.unit(tanks).unwrap());
+    w.plan(0, tanks, slow);
+    let trim = w.g.trim(w.g.unit(tanks).unwrap());
+    assert!(trim.speed < cruise.speed && trim.seen < cruise.seen);
 }

@@ -5,6 +5,7 @@
 //! and entries with a new id are added.
 
 use crate::maps::MapFile;
+use crate::names::Culture;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -64,10 +65,21 @@ pub enum Role {
     Military,
 }
 
+/// A drawing made of lines and convex shapes, from -1 to 1.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Icon {
+    pub fills: Vec<Vec<[f32; 2]>>,
+    pub lines: Vec<Vec<[f32; 2]>>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BuildingKind {
     pub id: String,
     pub name: String,
+    pub icon: Icon,
+    /// The smallest body of water it needs, in cells. 0 for buildings inland.
+    pub water: u32,
     pub role: Role,
     pub cost: f64,
     pub upkeep_per_year: f64,
@@ -127,6 +139,7 @@ pub struct Rules {
     pub road: RoadRules,
     pub ai: AiRules,
     pub war: WarRules,
+    pub industry: Industry,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LandRules {
@@ -161,7 +174,20 @@ pub struct RoadRules {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AiRules {
-    pub think_days: u32,
+    pub levels: Vec<Level>,
+}
+
+/// How hard a computer nation is to beat.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Level {
+    pub name: String,
+    pub about: String,
+    pub think_days: u64,
+    pub income: f64,
+    pub start_money: f64,
+    pub war: f32,
+    pub war_edge: f64,
+    pub crew: u8,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -176,9 +202,54 @@ pub struct WarRules {
     pub orbit_hours: f64,
     pub ai_first_war_year: u64,
     pub ai_war_chance: f32,
+    pub damage_per_hit: f64,
+    pub damage_heals: f64,
+    pub slow: Trim,
+    pub full: Trim,
+    pub low_flight: Trim,
+    pub high_flight: Trim,
+    pub deep: Trim,
     pub tiers: Vec<Tier>,
     /// What each side of a skirmish starts with: unit id and how many.
     pub skirmish: BTreeMap<String, usize>,
+}
+/// What a speed or height setting multiplies.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Trim {
+    pub speed: f64,
+    pub seen: f32,
+    pub sense: f32,
+    pub fuel: f64,
+}
+impl Default for Trim {
+    fn default() -> Self {
+        Self {
+            speed: 1.0,
+            seen: 1.0,
+            sense: 1.0,
+            fuel: 1.0,
+        }
+    }
+}
+impl Trim {
+    pub fn and(&self, o: &Self) -> Self {
+        Self {
+            speed: self.speed * o.speed,
+            seen: self.seen * o.seen,
+            sense: self.sense * o.sense,
+            fuel: self.fuel * o.fuel,
+        }
+    }
+}
+/// How factories speed up building and raising units.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Industry {
+    pub most: f64,
+    pub half: f64,
+    pub linked: f64,
+    pub near: f64,
+    pub near_km: f32,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Tier {
@@ -328,16 +399,21 @@ impl UnitKind {
 pub struct Names {
     #[serde(deserialize_with = "de_color")]
     pub player_color: Rgb,
-    pub nations: Vec<NationName>,
-    pub city_start: Vec<String>,
-    pub city_mid: Vec<String>,
-    pub city_end: Vec<String>,
+    #[serde(deserialize_with = "de_colors")]
+    pub colors: Vec<Rgb>,
+    pub cultures: BTreeMap<String, Culture>,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct NationName {
-    pub name: String,
-    #[serde(deserialize_with = "de_color")]
-    pub color: Rgb,
+
+#[derive(Deserialize)]
+struct Color(#[serde(deserialize_with = "de_color")] Rgb);
+
+fn de_colors<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Rgb>, D::Error> {
+    if d.is_human_readable() {
+        let all = Vec::<Color>::deserialize(d)?;
+        Ok(all.into_iter().map(|c| c.0).collect())
+    } else {
+        Vec::<Rgb>::deserialize(d)
+    }
 }
 
 /// Colours are `"#RRGGBB"` in the data files and three bytes in a save.
@@ -422,6 +498,9 @@ fn any() -> [f32; 2] {
 #[serde(deny_unknown_fields)]
 struct RawBuilding {
     name: String,
+    icon: String,
+    #[serde(default)]
+    water: u32,
     role: Role,
     cost: f64,
     upkeep_per_year: f64,
@@ -493,7 +572,8 @@ struct RawUnit {
     ai_weight: u32,
 }
 
-const FILES: [&str; 8] = [
+const FILES: [&str; 9] = [
+    "icons",
     "weapons",
     "units",
     "goods",
@@ -657,6 +737,7 @@ impl Content {
             });
         }
 
+        let icons: BTreeMap<String, Icon> = parse("icons", Value::Table(take("icons")))?;
         let mut buildings = Vec::new();
         for (id, b) in &raw_buildings {
             let vehicle = match &b.vehicle {
@@ -668,6 +749,11 @@ impl Content {
             buildings.push(BuildingKind {
                 id: id.clone(),
                 name: b.name.clone(),
+                icon: icons.get(&b.icon).cloned().ok_or_else(|| {
+                    format!("buildings.toml: there is no icon called \"{}\"", b.icon)
+                })?,
+                // A port without water makes no sense, whatever a mod says.
+                water: b.water.max((b.role == Role::Port) as u32),
                 role: b.role,
                 cost: b.cost,
                 upkeep_per_year: b.upkeep_per_year,
@@ -756,10 +842,30 @@ impl Content {
             return Err("There must be 1 to 250 goods and 1 to 250 terrain types".into());
         }
         let names: Names = parse("names", Value::Table(take("names")))?;
-        if names.nations.is_empty() || names.city_start.is_empty() || names.city_end.is_empty() {
+        let full = |c: &Culture| {
+            let lists = [
+                &c.roots,
+                &c.land,
+                &c.city,
+                &c.coast,
+                &c.titles,
+                &c.daughters,
+            ];
+            lists.iter().all(|l| !l.is_empty())
+        };
+        if names.colors.is_empty()
+            || names.cultures.is_empty()
+            || !names.cultures.values().all(full)
+        {
             return Err("names.toml: every list of names needs at least one entry".into());
         }
         let rules: Rules = parse("rules", Value::Table(take("rules")))?;
+        let tiers = rules.war.tiers.len();
+        if rules.ai.levels.len() < 2 || rules.ai.levels.iter().any(|l| l.crew as usize >= tiers) {
+            return Err(
+                "rules.toml: ai needs two levels or more, with a crew from war.tiers".into(),
+            );
+        }
         if rules.war.tiers.is_empty() {
             return Err("rules.toml: war needs at least one tier".into());
         }

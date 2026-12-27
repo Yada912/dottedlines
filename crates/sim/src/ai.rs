@@ -71,9 +71,9 @@ impl Game {
     }
 
     pub(crate) fn think(&mut self) {
-        let every = self.content.rules.ai.think_days.max(1) as u64;
         for i in 0..self.nations.len() {
             let n = &self.nations[i];
+            let every = self.level(i as u8).think_days.max(1);
             if n.ai && n.started && !n.fallen && (self.day() + i as u64).is_multiple_of(every) {
                 // Rich nations get more done.
                 for _ in 0..4 {
@@ -105,7 +105,7 @@ impl Game {
             if self.cities[c as usize].building(port).is_none()
                 && spare > self.upgrade_cost(port, 1, Upgrade::Size).0
                 && self
-                    .best_harbour(c)
+                    .best_harbour(c, self.content.buildings[port].water)
                     .is_some_and(|h| self.world.grid.dist(h, self.cities[c as usize].cell) < 9.0)
             {
                 let build = Command::Build {

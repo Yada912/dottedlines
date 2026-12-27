@@ -14,6 +14,7 @@ pub mod game;
 pub mod grid;
 pub mod land;
 pub mod maps;
+pub mod names;
 mod noise;
 pub mod path;
 mod save;

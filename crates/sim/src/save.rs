@@ -1,10 +1,11 @@
 //! Saving and loading.
 
 use crate::game::Game;
+use std::io::Read;
 use std::path::Path;
 
 /// The number goes up whenever the format changes.
-const HEADER: &[u8] = b"DOTTEDLINES 2\n";
+const HEADER: &[u8] = b"DOTTEDLINES 3\n";
 
 impl Game {
     pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
@@ -25,6 +26,13 @@ impl Game {
         game.land_version = 1;
         game.refresh_roads();
         Ok(game)
+    }
+
+    /// Whether a save was made by this version, without reading all of it.
+    pub fn can_load(path: &Path) -> bool {
+        let mut start = [0; HEADER.len()];
+        let read = std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut start));
+        read.is_ok() && start == HEADER
     }
 
     /// Writes to a second file first, so a crash can't ruin the old save.

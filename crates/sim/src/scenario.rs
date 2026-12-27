@@ -92,9 +92,9 @@ impl Game {
                 if !(role == Role::Port || (role == Role::Military && i == city)) {
                     continue;
                 }
-                let cell = match role {
-                    Role::Port => self.best_harbour(i as u32),
-                    _ => Some(self.cities[i].cell),
+                let cell = match self.content.buildings[kind].water {
+                    0 => Some(self.cities[i].cell),
+                    water => self.best_harbour(i as u32, water),
                 };
                 let Some(cell) = cell else { continue };
                 self.cities[i].buildings.push(Building {

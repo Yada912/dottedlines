@@ -1,0 +1,1012 @@
+//! The bar along the bottom: building, what is inside a base, and orders.
+
+use crate::forces::Change;
+use crate::hud::{SIDE, facilities_hint, right, size_hint};
+use crate::play::{Play, Select, Tool};
+use crate::style::*;
+use crate::symbols::{icon, structure};
+use dl_sim::content::{Domain, Role, UnitKind};
+use dl_sim::game::{Command, PLAYER, Upgrade};
+use dl_sim::units::{Behaviour, Fire, Height, Host, Order, Radar, Throttle, Unit};
+use egui::{
+    Align, Align2, Button, Color32, Context, FontId, Layout, Rect, Response, RichText, Sense,
+    Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
+};
+
+/// What the bar shows.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Bar {
+    Build,
+    /// Units at one building of the selected city.
+    Base(usize),
+    Orders,
+}
+
+const CARD: Vec2 = vec2(170.0, 44.0);
+const ROOM: f32 = 106.0;
+/// Height of the whole bar and its gaps, for the panels above it.
+pub const BAR: f32 = 188.0;
+const CHOSEN: Color32 = Color32::from_rgb(24, 66, 92);
+
+/// The place units are inside of.
+#[derive(Clone, Copy, PartialEq)]
+enum Inside {
+    City(u32, usize),
+    Ship(u32),
+}
+
+/// A card to click. The chosen ones are filled, outlined and ticked.
+fn card(ui: &mut Ui, size: Vec2, on: bool, ok: bool) -> (Rect, Response) {
+    let sense = if ok { Sense::click() } else { Sense::hover() };
+    let (rect, r) = ui.allocate_exact_size(size, sense);
+    let (fill, edge) = match (on, r.hovered() && ok) {
+        (true, _) => (CHOSEN, Stroke::new(1.5, ACCENT)),
+        (_, true) => (Color32::from_rgb(30, 54, 72), Stroke::new(1.0, ACCENT)),
+        _ if ok => (RAISED, Stroke::new(1.0, EDGE)),
+        _ => (PANEL, Stroke::new(1.0, EDGE)),
+    };
+    ui.painter().rect(rect, 2.0, fill, edge, StrokeKind::Inside);
+    (rect, r)
+}
+
+fn tick(ui: &Ui, rect: Rect) {
+    let c = rect.right_top() + vec2(-9.0, 9.0);
+    ui.painter().circle_filled(c, 5.5, ACCENT);
+    let v = [vec2(-2.6, 0.0), vec2(-0.7, 2.0), vec2(2.8, -2.0)].map(|d| c + d);
+    ui.painter().line(v.to_vec(), Stroke::new(1.6, BACK));
+}
+
+fn bar_line(ui: &Ui, rect: Rect, share: f32, color: Color32) {
+    ui.painter().rect_filled(rect, 0.0, BACK);
+    let mut full = rect;
+    full.set_width(rect.width() * share.clamp(0.0, 1.0));
+    ui.painter().rect_filled(full, 0.0, color);
+}
+
+/// A choice under a small heading. Returns a new choice.
+fn segments<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    name: &str,
+    now: Option<T>,
+    all: &[(T, &str, Color32, &str)],
+) -> Option<T> {
+    let mut new = None;
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing = vec2(2.0, 3.0);
+        ui.label(RichText::new(name).small().color(DIM));
+        ui.horizontal(|ui| {
+            for &(v, text, color, hint) in all {
+                let on = now == Some(v);
+                let text = RichText::new(text).color(if on { BACK } else { TEXT });
+                let b = Button::new(text).fill(if on { color } else { RAISED });
+                let b = b.min_size(vec2(44.0, 24.0));
+                ui.spacing_mut().button_padding.x = 7.0;
+                if ui.add(b).on_hover_text(hint).clicked() {
+                    new = Some(v);
+                }
+            }
+        });
+    });
+    new
+}
+
+impl Play {
+    pub fn bottom_bar(&mut self, ctx: &Context) {
+        self.picked
+            .retain(|&id| self.game.unit(id).is_some_and(|u| u.owner == PLAYER));
+        if self.selected == Some(Select::Units) && self.picked.is_empty() {
+            self.selected = None;
+        }
+        let city = match self.selected {
+            Some(Select::City(c)) if self.game.cities[c as usize].owner == PLAYER => Some(c),
+            _ => None,
+        };
+        let mut tabs = vec![Bar::Build];
+        if let Some(c) = city {
+            let all = self.game.military_bases(PLAYER);
+            tabs.extend(all.iter().filter(|b| b.0 == c).map(|b| Bar::Base(b.1)));
+        }
+        if self.selected == Some(Select::Units) {
+            tabs.push(Bar::Orders);
+        }
+        // A new selection opens what belongs to it.
+        if self.bar_for != self.selected {
+            self.bar_for = self.selected;
+            if !(tabs.contains(&self.bar) && matches!(self.bar, Bar::Base(_))) {
+                self.bar = *tabs.get(1).unwrap_or(&Bar::Build);
+            }
+        }
+        if !tabs.contains(&self.bar) {
+            self.bar = tabs[0];
+        }
+
+        let width = ctx.content_rect().width() - SIDE - 26.0 - 12.0 * 3.0 - 26.0;
+        let at = vec2(12.0, -12.0);
+        panel(ctx, "bar", Align2::LEFT_BOTTOM, at, |ui| {
+            ui.set_width(width.clamp(420.0, 1300.0));
+            ui.horizontal(|ui| {
+                ui.set_height(24.0);
+                ui.spacing_mut().item_spacing.x = 4.0;
+                for &t in &tabs {
+                    self.bar_tab(ui, t, city);
+                }
+                ui.add_space(8.0);
+                self.bar_note(ui, city);
+            });
+            ui.separator();
+            egui::ScrollArea::horizontal()
+                .id_salt(("bar", self.bar == Bar::Orders, self.bar == Bar::Build))
+                .auto_shrink([false, false])
+                .max_height(ROOM)
+                .min_scrolled_height(ROOM)
+                .show(ui, |ui| {
+                    ui.set_height(ROOM);
+                    match self.bar {
+                        Bar::Build => self.build_cards(ui, city),
+                        Bar::Base(b) => self.base_cards(ui, city.unwrap_or(0), b),
+                        Bar::Orders => self.order_cards(ui),
+                    }
+                });
+        });
+    }
+
+    fn bar_tab(&mut self, ui: &mut Ui, tab: Bar, city: Option<u32>) {
+        let text = match tab {
+            Bar::Build => "Build".to_owned(),
+            Bar::Orders if self.picked.len() == 1 => "Unit".to_owned(),
+            Bar::Orders => format!("{} units", self.picked.len()),
+            Bar::Base(b) => {
+                let (room, used) = self.game.support(city.unwrap_or(0), b);
+                format!("{} {used}/{room}", self.game.content.buildings[b].name)
+            }
+        };
+        let b = Button::selectable(self.bar == tab, text).frame_when_inactive(true);
+        let r = ui.add(b.min_size(vec2(64.0, 24.0)));
+        let r = match tab {
+            Bar::Base(_) => r.on_hover_text(
+                "Units it supports now, and at most. Raise its size to support more",
+            ),
+            _ => r,
+        };
+        if r.clicked() {
+            self.bar = tab;
+        }
+    }
+
+    /// Beside the tabs: what a click on the map does now, with its settings.
+    fn bar_note(&mut self, ui: &mut Ui, city: Option<u32>) {
+        let say = |ui: &mut Ui, text: &str| {
+            ui.label(RichText::new(text).color(DIM));
+        };
+        match self.tool {
+            Tool::Expand => {
+                say(ui, "Click free land. Spend up to");
+                let slider = egui::Slider::new(&mut self.budget_share, 0.05..=1.0);
+                ui.add(slider.show_value(false));
+                ui.label(RichText::new(money(self.budget())).monospace());
+            }
+            Tool::Province(c) => {
+                let name = self.game.cities[c as usize].name.clone();
+                say(ui, &format!("Paint your land into {name}'s province"));
+                if ui.button("Automatic borders").clicked() {
+                    self.send(Command::ResetProvince { city: c });
+                }
+                if ui.button("Done").clicked() {
+                    self.tool = Tool::Select;
+                }
+            }
+            Tool::Place { kind, .. } => {
+                let name = self.game.content.units[kind].name.to_lowercase();
+                say(ui, &format!("Click a place on your land for the {name}"));
+            }
+            Tool::Build(kind) => {
+                let k = &self.game.content.buildings[kind];
+                let name = &k.name;
+                let on = if k.water > 0 { "a coast in " } else { "" };
+                say(ui, &format!("{name}: click {on}one of your provinces"));
+            }
+            Tool::City => say(ui, "Click a place on your land for the new city"),
+            Tool::Strike => say(ui, "Click a target on enemy land"),
+            Tool::Patrol => say(ui, "Click where to patrol"),
+            _ => match (self.bar, city) {
+                (Bar::Build, Some(c)) => {
+                    let name = self.game.cities[c as usize].name.clone();
+                    say(ui, &format!("In {name}  "));
+                    self.speed_note(ui, c);
+                }
+                (Bar::Orders, _) => self.order_hint(ui),
+                (Bar::Base(_), Some(c)) => {
+                    self.speed_note(ui, c);
+                    say(ui, "   Click a unit to select it, Shift-click to add more");
+                }
+                _ => {}
+            },
+        }
+    }
+
+    fn speed_in(&self, city: u32) -> f64 {
+        self.game.cities[city as usize].work_speed().max(0.01)
+    }
+
+    /// The same for units, which better facilities speed up too.
+    fn raise_speed(&self, city: u32, base: usize) -> f64 {
+        let b = self.game.cities[city as usize].building(base);
+        let better = b.map_or(0.0, |b| b.facilities as f64 - 1.0);
+        self.speed_in(city) * (1.0 + 0.2 * better)
+    }
+
+    /// How fast work goes here, and why.
+    fn speed_note(&self, ui: &mut Ui, city: u32) {
+        let c = &self.game.cities[city as usize];
+        let speed = c.work_speed();
+        let color = match speed {
+            s if s < 0.995 => BAD,
+            s if s > 1.005 => GOOD,
+            _ => DIM,
+        };
+        let text = format!("Work speed {:.0}%", speed * 100.0);
+        ui.label(RichText::new(text).color(color))
+            .on_hover_ui(|ui| {
+                ui.set_width(250.0);
+                row(ui, "Factories", format!("+{:.0}%", c.support * 100.0));
+                row(ui, "Attack damage", format!("-{:.0}%", c.damage * 100.0));
+                let text = "Factories help in their own city, in cities linked by road or sea, and \
+                        a little in others nearby. Damage heals day by day.";
+                ui.label(RichText::new(text).color(DIM));
+            });
+    }
+
+    fn order_hint(&mut self, ui: &mut Ui) {
+        let units: Vec<&Unit> = self
+            .picked
+            .iter()
+            .filter_map(|&i| self.game.unit(i))
+            .collect();
+        let moves = units.iter().any(|u| self.game.kind_of(u).speed_kmh > 0.0);
+        let ids = |u: &&Unit| self.game.units.iter().any(|x| x.aboard == Some(u.id));
+        let text = if units.iter().any(ids) {
+            "Right-click a coast to land the troops"
+        } else if moves {
+            "Right-click to move, attack or board"
+        } else {
+            "It stays where it is"
+        };
+        ui.label(RichText::new(text).color(DIM));
+    }
+
+    // Building.
+
+    fn build_cards(&mut self, ui: &mut Ui, city: Option<u32>) {
+        let have = self.game.nations[PLAYER as usize].money;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            if city.is_none() {
+                let cost = self.game.city_cost(PLAYER);
+                for (tool, name, key, cost, hint) in [
+                    (
+                        Tool::Expand,
+                        "Expand",
+                        "E",
+                        None,
+                        "Claim free land, also overseas once you have a port",
+                    ),
+                    (
+                        Tool::City,
+                        "New city",
+                        "C",
+                        Some(cost),
+                        "Found a city on your land",
+                    ),
+                ] {
+                    let on = self.tool == tool;
+                    let ok = on || cost.is_none_or(|c| c <= have);
+                    let (rect, r) = card(ui, vec2(104.0, ROOM - 10.0), on, ok);
+                    let color = if ok { TEXT } else { DIM };
+                    if tool == Tool::City {
+                        let center = self.game.content.building(Role::Center);
+                        let art = &self.game.content.buildings[center].icon;
+                        let c = rect.center_top() + vec2(0.0, 26.0);
+                        structure(ui.painter(), c, 13.0, art, color);
+                    } else {
+                        let c = rect.center_top() + vec2(0.0, 26.0);
+                        let s = Stroke::new(1.8, color);
+                        for (x, y) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+                            ui.painter().arrow(c, vec2(x, y) * 14.0, s);
+                        }
+                    }
+                    self.card_text(ui, rect, name, cost, have, key);
+                    if r.on_hover_text(hint).clicked() {
+                        self.tool = if on { Tool::Select } else { tool };
+                    }
+                }
+            }
+            for kind in 0..self.game.content.buildings.len() {
+                match city {
+                    Some(c) => self.city_building(ui, c, kind, have),
+                    None => self.any_building(ui, kind, have),
+                }
+            }
+        });
+    }
+
+    fn card_text(&self, ui: &Ui, rect: Rect, name: &str, cost: Option<f64>, have: f64, key: &str) {
+        let p = ui.painter();
+        let at = rect.center_top() + vec2(0.0, 55.0);
+        let font = FontId::proportional(12.5);
+        p.text(at, Align2::CENTER_CENTER, name, font, TEXT);
+        if let Some(c) = cost {
+            let color = if c > have { BAD } else { DIM };
+            let at = at + vec2(0.0, 18.0);
+            let font = FontId::monospace(11.5);
+            p.text(at, Align2::CENTER_CENTER, money(c), font, color);
+        }
+        if !key.is_empty() {
+            let at = rect.right_top() + vec2(-7.0, 5.0);
+            p.text(at, Align2::RIGHT_TOP, key, FontId::monospace(10.5), DIM);
+        }
+    }
+
+    /// A structure to place anywhere: pick it here, then click a province.
+    fn any_building(&mut self, ui: &mut Ui, kind: usize, have: f64) {
+        let k = self.game.content.buildings[kind].clone();
+        if k.role == Role::Center || !self.game.cities.iter().any(|c| c.owner == PLAYER) {
+            return;
+        }
+        let on = self.tool == Tool::Build(kind);
+        let (cost, days) = self.game.upgrade_cost(kind, 1, Upgrade::Size);
+        let ok = on || cost <= have;
+        let (rect, r) = card(ui, vec2(104.0, ROOM - 10.0), on, ok);
+        let c = rect.center_top() + vec2(0.0, 26.0);
+        structure(ui.painter(), c, 13.0, &k.icon, if ok { TEXT } else { DIM });
+        let key = if k.role == Role::Port { "P" } else { "" };
+        self.card_text(ui, rect, &k.name, Some(cost), have, key);
+        let hint = format!(
+            "{}. Takes {days:.0} days. On a city that has one already, it adds a size level",
+            size_hint(&k)
+        );
+        if r.on_hover_text(hint).clicked() {
+            self.tool = if on { Tool::Select } else { Tool::Build(kind) };
+        }
+    }
+
+    /// The same for one city: what it has, with upgrades, and what it can add.
+    fn city_building(&mut self, ui: &mut Ui, city: u32, kind: usize, have: f64) {
+        let k = self.game.content.buildings[kind].clone();
+        let slots = &self.game.cities[city as usize].buildings;
+        let Some(slot) = slots.iter().position(|b| b.kind == kind) else {
+            // What makes no sense here, like a port without water, isn't offered.
+            if self.game.building_site(PLAYER, city, kind, None).is_err() {
+                return;
+            }
+            let (cost, days) = self.game.upgrade_cost(kind, 1, Upgrade::Size);
+            let (rect, r) = card(ui, vec2(104.0, ROOM - 10.0), false, cost <= have);
+            let c = rect.center_top() + vec2(0.0, 26.0);
+            structure(ui.painter(), c, 13.0, &k.icon, DIM);
+            self.card_text(ui, rect, &k.name, Some(cost), have, "");
+            let plus = rect.right_top() + vec2(-9.0, 9.0);
+            let s = Stroke::new(1.6, if cost <= have { GOOD } else { DIM });
+            ui.painter()
+                .line_segment([plus - vec2(4.0, 0.0), plus + vec2(4.0, 0.0)], s);
+            ui.painter()
+                .line_segment([plus - vec2(0.0, 4.0), plus + vec2(0.0, 4.0)], s);
+            let days = days / self.speed_in(city);
+            let hint = format!("Build it. {}. Takes {days:.0} days", size_hint(&k));
+            if r.on_hover_text(hint).clicked() {
+                self.build(city, kind);
+            }
+            return;
+        };
+        let b = slots[slot].clone();
+        let size = vec2(168.0, ROOM - 10.0);
+        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        let edge = Stroke::new(1.0, EDGE);
+        ui.painter().rect(
+            rect,
+            2.0,
+            CHOSEN.gamma_multiply(0.55),
+            edge,
+            StrokeKind::Inside,
+        );
+        let c = rect.left_top() + vec2(20.0, 21.0);
+        structure(ui.painter(), c, 10.0, &k.icon, TEXT);
+        let at = rect.left_top() + vec2(38.0, 7.0);
+        line(ui, at, size.x - 44.0, &k.name, 13.0, Color32::WHITE);
+        let text = if b.size == 0 {
+            "Not open yet".into()
+        } else {
+            format!("Size {}, facilities {}", b.size, b.facilities)
+        };
+        line(ui, at + vec2(0.0, 17.0), size.x - 44.0, &text, 11.0, DIM);
+        let low = Rect::from_min_max(
+            pos2(rect.left() + 7.0, rect.top() + 46.0),
+            rect.right_bottom() - vec2(7.0, 6.0),
+        );
+        if let Some(w) = &b.work {
+            let left = ((w.days - w.done) / self.speed_in(city)).max(1.0);
+            let what = match (b.size, w.upgrade) {
+                (0, _) => "Building",
+                (_, Upgrade::Size) => "Growing",
+                (_, Upgrade::Facilities) => "Improving",
+            };
+            line(
+                ui,
+                low.min,
+                low.width(),
+                &format!("{what}, {left:.0} days left"),
+                11.5,
+                WARN,
+            );
+            let r = Rect::from_min_size(low.min + vec2(0.0, 20.0), vec2(low.width(), 6.0));
+            bar_line(ui, r, (w.done / w.days) as f32, WARN);
+            return;
+        }
+        let layout = Layout::left_to_right(Align::Min);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(low).layout(layout), |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.spacing_mut().button_padding = vec2(4.0, 3.0);
+            for (up, level, name, hint) in [
+                (Upgrade::Size, b.size, "Size", size_hint(&k)),
+                (
+                    Upgrade::Facilities,
+                    b.facilities,
+                    "Facilities",
+                    facilities_hint(&k),
+                ),
+            ] {
+                let full = level >= k.max_level;
+                let (cost, days) = self.game.upgrade_cost(kind, level + 1, up);
+                let text = if full {
+                    format!("{name}\nfull")
+                } else {
+                    format!("{name} {}\n{}", level + 1, money(cost))
+                };
+                let b = Button::new(RichText::new(text).size(11.5)).min_size(vec2(75.0, 38.0));
+                let r = ui.add_enabled(!full && have >= cost, b);
+                let days = days / self.speed_in(city);
+                let hint = format!("{hint}. Takes {days:.0} days");
+                let r = r.on_hover_text(&hint).on_disabled_hover_text(&hint);
+                if r.clicked() {
+                    self.upgrade(city, slot, up);
+                }
+            }
+        });
+        // The buttons moved the cursor back to this card's own edge.
+        ui.add_space(6.0);
+    }
+
+    // Units inside things.
+
+    /// The units at one of a city's buildings, or in a ship.
+    fn units_in(&self, place: Inside) -> Vec<Unit> {
+        let inside = |u: &&Unit| match place {
+            Inside::Ship(s) => u.aboard == Some(s) || u.based == Some(Host::Unit(s)),
+            Inside::City(c, b) => {
+                let city = &self.game.cities[c as usize];
+                let k = self.game.kind_of(u);
+                let door = city.building(b).map(|b| b.cell);
+                match k.domain {
+                    Domain::Air => u.based == Some(Host::City(c)) && k.from == b,
+                    Domain::Orbit => u.home == c && k.from == b,
+                    _ => {
+                        k.from == b
+                            && u.aboard.is_none()
+                            && u.path.is_empty()
+                            && (Some(u.cell) == door || u.cell == city.cell)
+                    }
+                }
+            }
+        };
+        let mine = self.game.units.iter().filter(|u| u.owner == PLAYER);
+        mine.filter(inside).cloned().collect()
+    }
+
+    fn place_of(&self, u: &Unit) -> Option<Inside> {
+        match (u.aboard, u.based) {
+            (Some(s), _) | (_, Some(Host::Unit(s))) => Some(Inside::Ship(s)),
+            (_, Some(Host::City(c))) => Some(Inside::City(c, self.game.kind_of(u).from)),
+            _ => None,
+        }
+    }
+
+    /// A unit to select. Filled and ticked means it is selected.
+    fn unit_card(&mut self, ui: &mut Ui, u: &Unit) {
+        let k = self.game.kind_of(u).clone();
+        let on = self.selected == Some(Select::Units) && self.picked.contains(&u.id);
+        let (rect, r) = card(ui, CARD, on, true);
+        let c = rect.left_center() + vec2(18.0, 0.0);
+        let color = if on { Color32::WHITE } else { TEXT };
+        icon(ui.painter(), c, 9.0, Some(k.class), color);
+        let at = rect.left_top() + vec2(35.0, 4.0);
+        let width = rect.width() - 41.0 - if on { 12.0 } else { 0.0 };
+        line(ui, at, width, &u.name, 12.0, color);
+        line(ui, at + vec2(0.0, 15.0), 126.0, self.doing(u), 10.5, DIM);
+        let share = (u.hp / k.hp) as f32;
+        let bar = Rect::from_min_size(at + vec2(0.0, 31.0), vec2(126.0, 3.0));
+        bar_line(ui, bar, share, health(share));
+        if on {
+            tick(ui, rect);
+        }
+        let r = r.on_hover_ui(|ui| {
+            ui.set_max_width(240.0);
+            title(ui, &u.name);
+            let tier = &self.game.content.rules.war.tiers[u.tier as usize].name;
+            ui.label(format!("{}, {}", k.name, tier.to_lowercase()));
+            let hint = if on {
+                "Selected. Shift-click to leave it out"
+            } else {
+                "Click to select it, Shift-click to add it"
+            };
+            ui.label(RichText::new(hint).color(DIM));
+        });
+        if r.clicked() {
+            let add = ui.input(|i| i.modifiers.shift);
+            self.pick_units(&[u.id], add);
+            self.bar = Bar::Orders;
+            self.bar_for = self.selected;
+        }
+        if r.double_clicked() {
+            let at = self.unit_pos(u);
+            self.camera.look_at(at);
+        }
+    }
+
+    /// Everything inside a place, in a frame with its name.
+    fn tray(&mut self, ui: &mut Ui, place: Inside) {
+        let inside = self.units_in(place);
+        let (name, room) = match place {
+            Inside::City(c, b) => {
+                let name = &self.game.cities[c as usize].name;
+                let base = &self.game.content.buildings[b].name;
+                (format!("{base}, {name}"), None)
+            }
+            Inside::Ship(s) => {
+                let Some(ship) = self.game.unit(s).cloned() else {
+                    return;
+                };
+                self.unit_card(ui, &ship);
+                let k = self.game.kind_of(&ship);
+                ("Aboard".into(), Some(k.lift + k.hangar))
+            }
+        };
+        let edge = Stroke::new(1.0, EDGE);
+        let frame = egui::Frame::new().stroke(edge).fill(BACK).corner_radius(2);
+        frame.inner_margin(3).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = vec2(4.0, 2.0);
+            ui.allocate_ui_with_layout(
+                vec2(92.0, CARD.y),
+                Layout::top_down(Align::Min),
+                |ui| {
+                    let count = room.map_or(format!(", {}", inside.len()), |r| {
+                        format!(" {} of {r}", inside.len())
+                    });
+                    let head = RichText::new(format!("{name}{count}")).size(11.0).color(DIM);
+                    if let Inside::City(c, b) = place {
+                        let link = ui.link(head).on_hover_text("Open this base");
+                        if link.clicked() {
+                            self.open_base(c, b);
+                        }
+                    } else {
+                        ui.label(head);
+                    }
+                    if inside.len() > 1 {
+                        let b = Button::new(RichText::new("Select all").size(10.5));
+                        if ui.add(b.min_size(vec2(0.0, 17.0)).small()).clicked() {
+                            let ids: Vec<u32> = inside.iter().map(|u| u.id).collect();
+                            self.pick_units(&ids, false);
+                        }
+                    }
+                },
+            );
+            for u in &inside {
+                self.unit_card(ui, u);
+            }
+            if inside.is_empty() {
+                let hint = RichText::new("Nothing aboard. Right-click the ship with\nother units selected to send them in.");
+                ui.label(hint.size(11.0).color(DIM));
+            }
+        });
+    }
+
+    pub fn open_base(&mut self, city: u32, building: usize) {
+        self.selected = Some(Select::City(city));
+        self.bar_for = self.selected;
+        self.bar = Bar::Base(building);
+        self.tool = Tool::Select;
+    }
+
+    fn base_cards(&mut self, ui: &mut Ui, city: u32, base: usize) {
+        let inside = self.units_in(Inside::City(city, base));
+        let away: Vec<u32> = self
+            .game
+            .units
+            .iter()
+            .filter(|u| u.home == city && self.game.kind_of(u).from == base)
+            .map(|u| u.id)
+            .filter(|id| !inside.iter().any(|u| u.id == *id))
+            .collect();
+        ui.spacing_mut().item_spacing.y = 5.0;
+        ui.horizontal(|ui| {
+            ui.set_height(CARD.y);
+            ui.spacing_mut().item_spacing.x = 5.0;
+            self.row_head(ui, "Here", inside.len(), |me| {
+                let ids: Vec<u32> = inside.iter().map(|u| u.id).collect();
+                me.pick_units(&ids, false);
+            });
+            for u in &inside {
+                self.unit_card(ui, u);
+            }
+            let mut cancel = None;
+            for (i, j) in self.game.jobs.iter().enumerate() {
+                let k = &self.game.content.units[j.kind];
+                if j.city != city || k.from != base {
+                    continue;
+                }
+                let (rect, _) = ui.allocate_exact_size(CARD, Sense::hover());
+                let edge = Stroke::new(1.0, EDGE);
+                ui.painter()
+                    .rect(rect, 2.0, PANEL, edge, StrokeKind::Inside);
+                let c = rect.left_center() + vec2(18.0, 0.0);
+                icon(ui.painter(), c, 9.0, Some(k.class), DIM);
+                let at = rect.left_top() + vec2(35.0, 4.0);
+                line(ui, at, 110.0, &k.name, 12.0, DIM);
+                let left = (k.build_days - j.done).max(0.0) / self.raise_speed(city, base);
+                let text = if j.done == 0.0 {
+                    "waiting".into()
+                } else {
+                    format!("ready in {left:.0} days")
+                };
+                line(ui, at + vec2(0.0, 15.0), 126.0, &text, 10.5, WARN);
+                let bar = Rect::from_min_size(at + vec2(0.0, 31.0), vec2(126.0, 3.0));
+                bar_line(ui, bar, (j.done / k.build_days) as f32, WARN);
+                let x = Rect::from_min_size(rect.right_top() + vec2(-19.0, 2.0), vec2(17.0, 17.0));
+                let b = Button::new(RichText::new("x").size(10.0)).frame(false);
+                if ui.put(x, b).on_hover_text("Cancel").clicked() {
+                    cancel = Some(i);
+                }
+            }
+            if let Some(job) = cancel {
+                self.send(Command::CancelRaise { job });
+            }
+            if !away.is_empty() {
+                let text = RichText::new(format!("{} away", away.len())).size(12.0);
+                let b = Button::new(text).min_size(vec2(66.0, CARD.y));
+                let hint = "Select the units from this base that are somewhere else";
+                if ui.add(b).on_hover_text(hint).clicked() {
+                    self.pick_units(&away, false);
+                }
+            }
+        });
+        let have = self.game.nations[PLAYER as usize].money;
+        let (room, used) = self.game.support(city, base);
+        let quick = self.raise_speed(city, base);
+        ui.horizontal(|ui| {
+            ui.set_height(CARD.y);
+            ui.spacing_mut().item_spacing.x = 5.0;
+            self.row_head(ui, "Raise", 0, |_| {});
+            for kind in 0..self.game.content.units.len() {
+                let k = self.game.content.units[kind].clone();
+                if k.from != base {
+                    continue;
+                }
+                let ok = have >= k.cost && used < room;
+                let on = matches!(self.tool, Tool::Place { kind: x, .. } if x == kind);
+                let (rect, r) = card(ui, CARD, on, ok);
+                let color = if ok { TEXT } else { DIM };
+                let c = rect.left_center() + vec2(18.0, 0.0);
+                icon(ui.painter(), c, 9.0, Some(k.class), color);
+                let at = rect.left_top() + vec2(35.0, 7.0);
+                line(ui, at, 130.0, &k.name, 12.0, color);
+                let color = if have < k.cost { BAD } else { DIM };
+                let text = format!("{}, {:.0} days", money(k.cost), k.build_days / quick);
+                line(ui, at + vec2(0.0, 16.0), 130.0, &text, 10.5, color);
+                let r = r.on_hover_ui(|ui| {
+                    if used >= room {
+                        let text = "This base is full. Raise its size in the Build tab";
+                        ui.label(RichText::new(text).color(WARN));
+                    }
+                    self.kind_facts(ui, &k);
+                });
+                if r.clicked() {
+                    if k.speed_kmh == 0.0 && k.domain == Domain::Land {
+                        self.tool = Tool::Place { city, kind };
+                    } else {
+                        self.send(Command::Raise {
+                            city,
+                            kind,
+                            cell: None,
+                        });
+                    }
+                }
+            }
+        });
+    }
+
+    fn row_head(&mut self, ui: &mut Ui, name: &str, all: usize, pick: impl FnOnce(&mut Self)) {
+        ui.allocate_ui_with_layout(vec2(58.0, CARD.y), Layout::top_down(Align::Min), |ui| {
+            ui.set_width(58.0);
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.label(RichText::new(name).size(12.0).color(ACCENT));
+            if all > 1 {
+                let b = Button::new(RichText::new("Select all").size(10.5));
+                ui.spacing_mut().button_padding = vec2(3.0, 1.0);
+                if ui.add(b.min_size(vec2(56.0, 18.0))).clicked() {
+                    pick(self);
+                }
+            } else if all == 0 && name == "Here" {
+                ui.label(RichText::new("No units").size(10.5).color(DIM));
+            }
+        });
+    }
+
+    // Orders.
+
+    fn order_cards(&mut self, ui: &mut Ui) {
+        let units: Vec<Unit> = self
+            .picked
+            .iter()
+            .filter_map(|&id| self.game.unit(id).cloned())
+            .collect();
+        ui.spacing_mut().item_spacing.y = 5.0;
+        ui.horizontal(|ui| {
+            ui.set_height(CARD.y + 8.0);
+            ui.spacing_mut().item_spacing.x = 5.0;
+            // Whatever is inside something is shown there, beside the others.
+            let mut shown: Vec<Inside> = Vec::new();
+            for u in &units {
+                let k = self.game.kind_of(u);
+                let place = if k.lift + k.hangar > 0 {
+                    Some(Inside::Ship(u.id))
+                } else {
+                    self.place_of(u)
+                };
+                match place {
+                    Some(p) if shown.contains(&p) => {}
+                    Some(p) => {
+                        shown.push(p);
+                        self.tray(ui, p);
+                    }
+                    None => self.unit_card(ui, u),
+                }
+            }
+        });
+        if self.confirm_disband {
+            return self.disband_row(ui, &units);
+        }
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 14.0;
+            self.stance(ui, &units);
+            self.order_buttons(ui, &units);
+        });
+    }
+
+    /// Weapons, emissions, speed and height.
+    fn stance(&mut self, ui: &mut Ui, all: &[Unit]) {
+        let kinds: Vec<UnitKind> = all.iter().map(|u| self.game.kind_of(u).clone()).collect();
+        if kinds.is_empty() || kinds.iter().all(|k| k.domain == Domain::Orbit) {
+            return;
+        }
+        // A choice shows only when every selected unit has it.
+        fn same<T: Copy + PartialEq>(all: &[Unit], f: fn(&Behaviour) -> T) -> Option<T> {
+            let first = f(&all.first()?.plan);
+            all.iter().all(|u| f(&u.plan) == first).then_some(first)
+        }
+        let mut change: Vec<Change> = Vec::new();
+        if kinds.iter().any(|k| !k.weapons.is_empty())
+            && let Some(v) = segments(
+                ui,
+                "Weapons (F)",
+                same(all, |p| p.fire),
+                &[
+                    (Fire::Free, "Free", GOOD, "Fire at every enemy in range"),
+                    (
+                        Fire::Defend,
+                        "Tight",
+                        WARN,
+                        "Fire only at enemies that can hurt it",
+                    ),
+                    (Fire::Hold, "Hold", BAD, "Never fire, not even at missiles"),
+                ],
+            )
+        {
+            change.push(Box::new(move |p| p.fire = v));
+        }
+        if kinds.iter().any(UnitKind::emits)
+            && let Some(v) = segments(
+                ui,
+                "EMCON (R)",
+                same(all, |p| p.radar),
+                &[
+                    (
+                        Radar::Off,
+                        "Silent",
+                        GOOD,
+                        "Radar and jammers off. Others can't hear it",
+                    ),
+                    (
+                        Radar::Auto,
+                        "Auto",
+                        ACCENT,
+                        "On, except in cover. Veterans also switch off when a radar-seeking \
+                         missile comes",
+                    ),
+                    (
+                        Radar::On,
+                        "Active",
+                        WARN,
+                        "Radar and jammers on. Enemies can hear them far away",
+                    ),
+                ],
+            )
+        {
+            change.push(Box::new(move |p| p.radar = v));
+        }
+        if kinds.iter().any(|k| k.speed_kmh > 0.0)
+            && let Some(v) = segments(
+                ui,
+                "Speed",
+                same(all, |p| p.throttle),
+                &[
+                    (
+                        Throttle::Slow,
+                        "Slow",
+                        ACCENT,
+                        "Harder to notice, and aircraft use less fuel",
+                    ),
+                    (Throttle::Cruise, "Cruise", ACCENT, "The normal speed"),
+                    (
+                        Throttle::Full,
+                        "Full",
+                        ACCENT,
+                        "Faster, but easier to notice, and radar and sonar reach less far. \
+                         Aircraft burn much more fuel",
+                    ),
+                ],
+            )
+        {
+            change.push(Box::new(move |p| p.throttle = v));
+        }
+        let height: &[(Height, &str, Color32, &str)] =
+            if kinds.iter().any(|k| k.domain == Domain::Air) {
+                &[
+                    (
+                        Height::Low,
+                        "Low",
+                        ACCENT,
+                        "Under the radar, but it sees less and burns more fuel",
+                    ),
+                    (Height::Normal, "Medium", ACCENT, "The normal height"),
+                    (
+                        Height::High,
+                        "High",
+                        ACCENT,
+                        "Its radar reaches further and it saves fuel, but it is seen from afar",
+                    ),
+                ]
+            } else if kinds.iter().any(|k| k.domain == Domain::Sub) {
+                &[
+                    (Height::Normal, "Shallow", ACCENT, "Faster, and hears more"),
+                    (
+                        Height::Low,
+                        "Deep",
+                        ACCENT,
+                        "Much harder to find, but slower and with poorer sonar",
+                    ),
+                ]
+            } else {
+                &[]
+            };
+        if !height.is_empty() {
+            let name = if height.len() == 3 { "Height" } else { "Depth" };
+            if let Some(v) = segments(ui, name, same(all, |p| p.height), height) {
+                change.push(Box::new(move |p| p.height = v));
+            }
+        }
+        self.change_plans(all, &change);
+    }
+
+    fn order_buttons(&mut self, ui: &mut Ui, units: &[Unit]) {
+        let kinds: Vec<UnitKind> = units.iter().map(|u| self.game.kind_of(u).clone()).collect();
+        let moves = kinds.iter().any(|k| k.speed_kmh > 0.0);
+        let grouped = units[0].group.is_some() && units.iter().all(|u| u.group == units[0].group);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing = vec2(3.0, 3.0);
+            ui.spacing_mut().button_padding.x = 7.0;
+            ui.label(RichText::new("Orders").small().color(DIM));
+            ui.horizontal(|ui| {
+                let tool = self.tool;
+                let button = |ui: &mut Ui, on: bool, text: &str, hint: &str| {
+                    let b = Button::selectable(on, text).frame_when_inactive(true);
+                    let r = ui.add(b.min_size(vec2(48.0, 24.0)));
+                    r.on_hover_text(hint).clicked()
+                };
+                // Only orders that these units can carry out.
+                if moves {
+                    let hint = "Keep watch around a place (V)";
+                    if button(ui, tool == Tool::Patrol, "Patrol", hint) {
+                        self.tool = Tool::Patrol;
+                    }
+                }
+                if self.can_strike() {
+                    let hint = "Fire at a place, with strategic weapons too (T)";
+                    if button(ui, tool == Tool::Strike, "Strike", hint) {
+                        self.tool = Tool::Strike;
+                    }
+                }
+                if moves {
+                    if button(
+                        ui,
+                        false,
+                        "Stop",
+                        "Stop there. Aircraft go back to base (H)",
+                    ) {
+                        self.give(Order::Hold);
+                    }
+                    let hint = "Go to the nearest base for repairs and ammunition";
+                    if button(ui, false, "Return", hint) {
+                        self.give(Order::Return);
+                    }
+                }
+                if grouped || units.len() > 1 {
+                    let text = if grouped { "Ungroup" } else { "Group" };
+                    if button(ui, false, text, "Move and select them together (G)") {
+                        self.toggle_group();
+                    }
+                }
+                if button(ui, false, "Disband", "Dismiss these units for good") {
+                    self.confirm_disband = true;
+                }
+            });
+        });
+    }
+
+    fn disband_row(&mut self, ui: &mut Ui, units: &[Unit]) {
+        ui.horizontal(|ui| {
+            let what = match units {
+                [one] => one.name.clone(),
+                many => format!("{} units", many.len()),
+            };
+            ui.label(format!("Disband {what} for good?"));
+            if ui.button(RichText::new("Disband").color(BAD)).clicked() {
+                self.confirm_disband = false;
+                self.send(Command::Disband {
+                    units: self.picked.clone(),
+                });
+            }
+            if ui.button("Keep").clicked() {
+                self.confirm_disband = false;
+            }
+        });
+    }
+
+    /// The bases in the side panel, which open here.
+    pub fn base_list(&mut self, ui: &mut Ui) {
+        section(ui, "Bases");
+        let bases = self.game.military_bases(PLAYER);
+        if bases.is_empty() {
+            let text = "Build an army base, airbase or naval yard in one of your cities.";
+            ui.label(RichText::new(text).color(DIM));
+        }
+        for (city, b) in bases {
+            let (room, used) = self.game.support(city, b);
+            let k = &self.game.content.buildings[b];
+            let name = &self.game.cities[city as usize].name;
+            let text = RichText::new(format!("{}, {name}", k.name)).color(TEXT);
+            let mut open = false;
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(20.0, 18.0), Sense::hover());
+                structure(ui.painter(), r.center(), 7.0, &k.icon, TEXT);
+                let hint = "See its units and raise new ones in the bar below";
+                open = ui.link(text).on_hover_text(hint).clicked();
+                right(ui, |ui| {
+                    let color = if used >= room { WARN } else { DIM };
+                    let text = format!("{used}/{room}");
+                    ui.label(RichText::new(text).monospace().color(color));
+                });
+            });
+            if open {
+                self.open_base(city, b);
+                self.go_to(self.game.cities[city as usize].cell, 14.0);
+            }
+        }
+    }
+}

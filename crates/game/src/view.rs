@@ -91,7 +91,8 @@ impl Camera {
         [east, up.cross(east), up]
     }
 
-    fn limits(&self) -> (f32, f32) {
+    /// The zoom that shows the whole world, and the closest one.
+    pub fn zoom_limits(&self) -> (f32, f32) {
         let far = match self.projection {
             Projection::Globe => self.focal() / 3.4,
             // Fills the window, so there is never anything beyond the poles.
@@ -107,7 +108,7 @@ impl Camera {
         // The window may have changed since the anchor was set.
         self.anchor += rect.center() - self.rect.center();
         self.rect = rect;
-        let (far, near) = self.limits();
+        let (far, near) = self.zoom_limits();
         self.zoom_goal = self.zoom_goal.clamp(far, near);
         let keep = self.unproject(self.anchor);
         let step = 1.0 - (-dt * 14.0).exp();

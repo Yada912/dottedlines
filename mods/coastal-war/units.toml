@@ -3,7 +3,7 @@
 name = "Coastal missile battery"
 domain = "land"
 class = "missile_site"
-from = "navy_yard"
+from = "coast_guard"
 cost = 1700
 build_days = 28
 upkeep_per_year = 210

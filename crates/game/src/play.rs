@@ -1,5 +1,6 @@
 //! A running game: time, tools and what a click does.
 
+use crate::bar::Bar;
 use crate::forces::Tab;
 use crate::map_gl::{MAX_NATIONS, MapGl};
 use crate::menu::{Save, list_saves};
@@ -11,7 +12,7 @@ use dl_sim::Game;
 use dl_sim::content::Mode;
 use dl_sim::game::{Command, PLAYER, Tone, Upgrade};
 use dl_sim::land::ExpandPlan;
-use dl_sim::units::{Host, Order, Radar, STEPS_PER_HOUR};
+use dl_sim::units::{Fire, Host, Order, Radar, STEPS_PER_HOUR};
 use eframe::glow;
 use egui::{Key, PointerButton, Pos2, Response, Sense, Ui, vec2};
 use std::path::{Path, PathBuf};
@@ -25,7 +26,8 @@ pub enum Tool {
     Select,
     Expand,
     City,
-    Port,
+    /// Choosing a province, or a coast in it, for a building.
+    Build(usize),
     /// Painting cells into this city's province.
     Province(u32),
     /// Choosing where a unit that can't move goes.
@@ -74,6 +76,11 @@ pub struct Play {
     pub selected: Option<Select>,
     pub picked: Vec<u32>,
     pub tab: Tab,
+    pub bar: Bar,
+    /// The selection the bar was opened for.
+    pub bar_for: Option<Select>,
+    /// Structures drawn on the map: place, reach, city and building.
+    pub chips: Vec<(Pos2, f32, u32, usize)>,
     /// 0 is paused, then the five speeds from the rules.
     pub speed: usize,
     last_speed: usize,
@@ -143,6 +150,9 @@ impl Play {
             tool: if started { Tool::Select } else { Tool::Land },
             selected: None,
             picked: Vec::new(),
+            bar: Bar::Build,
+            bar_for: None,
+            chips: Vec::new(),
             tab: if war_guide { Tab::Forces } else { Tab::Economy },
             speed: 0,
             last_speed: 1,
@@ -349,6 +359,21 @@ impl Play {
         }
     }
 
+    /// Weapons free, tight, hold and free again.
+    fn switch_fire(&mut self) {
+        let units: Vec<_> = self
+            .picked
+            .iter()
+            .filter_map(|&i| self.game.unit(i).cloned())
+            .collect();
+        let next = match units.first().map(|u| u.plan.fire) {
+            Some(Fire::Free) => Fire::Defend,
+            Some(Fire::Defend) => Fire::Hold,
+            _ => Fire::Free,
+        };
+        self.change_plans(&units, &[Box::new(move |p| p.fire = next)]);
+    }
+
     pub fn toggle_group(&mut self) {
         let group = |id: &u32| self.game.unit(*id).and_then(|u| u.group);
         let first = self.picked.first().and_then(group);
@@ -451,10 +476,11 @@ impl Play {
             }
         }
         if self.tool != Tool::Land {
+            let port = self.game.content.building(dl_sim::content::Role::Port);
             for (k, tool) in [
                 (Key::E, Tool::Expand),
                 (Key::C, Tool::City),
-                (Key::P, Tool::Port),
+                (Key::P, Tool::Build(port)),
             ] {
                 if hit(k) {
                     self.tool = if self.tool == tool {
@@ -474,6 +500,9 @@ impl Play {
             }
             if hit(Key::R) {
                 self.switch_radar();
+            }
+            if hit(Key::F) {
+                self.switch_fire();
             }
             if hit(Key::T) && self.can_strike() {
                 self.tool = Tool::Strike;
@@ -628,27 +657,21 @@ impl Play {
                     self.selected = Some(Select::City(self.game.cities.len() as u32 - 1));
                 }
             }
-            (Tool::Port, Some(cell)) => {
-                let port = self.game.content.building(dl_sim::content::Role::Port);
-                let city = self.game.province[cell as usize];
-                if (city as usize) >= self.game.cities.len()
-                    || self.game.cities[city as usize].owner != PLAYER
-                {
-                    self.say("Click a coast inside one of your provinces", Tone::Bad);
-                    return;
+            (Tool::Build(kind), Some(cell)) => match self.build_at(cell, kind) {
+                Ok((command, _)) => {
+                    let city = self.game.province[cell as usize];
+                    if self.send(command) {
+                        // With Shift you go on placing the same thing.
+                        if !add {
+                            self.tool = Tool::Select;
+                        }
+                        self.selected = Some(Select::City(city));
+                        self.bar_for = self.selected;
+                        self.bar = Bar::Build;
+                    }
                 }
-                // Clicking the city itself lets the game choose the spot.
-                let own_cell = self.game.cities[city as usize].cell == cell;
-                let cell = (!own_cell).then_some(cell);
-                if self.send(Command::Build {
-                    city,
-                    kind: port,
-                    cell,
-                }) {
-                    self.tool = Tool::Select;
-                    self.selected = Some(Select::City(city));
-                }
-            }
+                Err(e) => self.say(&e, Tone::Bad),
+            },
             (Tool::Strike, Some(cell)) => {
                 if self.give(Order::Strike(cell)) {
                     self.tool = Tool::Select;
@@ -667,6 +690,48 @@ impl Play {
             }
             _ => self.pick(p, add),
         }
+    }
+
+    /// What building here would do: a new building for the province's city, or
+    /// one more size level if it has one.
+    pub fn build_at(&self, cell: u32, kind: usize) -> Result<(Command, String), String> {
+        let city = self.game.province[cell as usize];
+        let c = self.game.cities.get(city as usize);
+        let c = c.filter(|c| c.owner == PLAYER);
+        let c = c.ok_or("Choose a place in one of your provinces")?;
+        let k = &self.game.content.buildings[kind];
+        let name = k.name.to_lowercase();
+        if let Some(slot) = c.buildings.iter().position(|b| b.kind == kind) {
+            let b = &c.buildings[slot];
+            if b.work.is_some() {
+                return Err(format!("{}'s {name} is being worked on", c.name));
+            }
+            if b.size >= k.max_level {
+                return Err(format!("{}'s {name} is as big as it gets", c.name));
+            }
+            let (cost, _) = self.game.upgrade_cost(kind, b.size + 1, Upgrade::Size);
+            let text = format!(
+                "Enlarge {}'s {name} to size {} for {}",
+                c.name,
+                b.size + 1,
+                money(cost)
+            );
+            let upgrade = Upgrade::Size;
+            return Ok((
+                Command::Upgrade {
+                    city,
+                    slot,
+                    upgrade,
+                },
+                text,
+            ));
+        }
+        // Clicking the city itself lets the game choose the spot.
+        let cell = (c.cell != cell && k.water > 0).then_some(cell);
+        self.game.building_site(PLAYER, city, kind, cell)?;
+        let (cost, _) = self.game.upgrade_cost(kind, 1, Upgrade::Size);
+        let text = format!("Build {}'s {name} for {}", c.name, money(cost));
+        Ok((Command::Build { city, kind, cell }, text))
     }
 
     pub fn land(&mut self, cell: u32) {
@@ -700,6 +765,11 @@ impl Play {
                 all.extend(same.map(|u| u.id).filter(|id| !ids.contains(id)));
             }
             self.pick_units(&all, add);
+            return;
+        }
+        let chip = self.chips.iter().find(|c| c.0.distance(p) <= c.1);
+        if let Some(&(_, _, city, kind)) = chip {
+            self.open_base(city, kind);
             return;
         }
         let near = |t: &&(Pos2, f32, Select)| t.0.distance(p) <= t.1;

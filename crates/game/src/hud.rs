@@ -13,7 +13,7 @@ use egui::{
     vec2,
 };
 
-const SIDE: f32 = 300.0;
+pub const SIDE: f32 = 300.0;
 
 fn tone(t: Tone) -> Color32 {
     match t {
@@ -54,12 +54,10 @@ impl Play {
         if self.tool == Tool::Land {
             self.landing(ctx);
         } else {
-            self.toolbar(ctx);
             self.side(ctx);
             self.guide(ctx);
             self.news(ctx);
-            self.tool_options(ctx);
-            self.command_bar(ctx);
+            self.bottom_bar(ctx);
         }
         self.readout(ctx);
         self.pointer_hint(map);
@@ -194,102 +192,6 @@ impl Play {
                 self.suggested = Some(cell);
             }
         });
-    }
-
-    fn toolbar(&mut self, ctx: &Context) {
-        let at = Align2::LEFT_TOP;
-        panel(ctx, "tools", at, vec2(12.0, 70.0), |ui| {
-            ui.set_width(150.0);
-            let port = self.game.content.building(Role::Port);
-            let port_cost = self.game.upgrade_cost(port, 1, Upgrade::Size).0;
-            let city_cost = self.game.city_cost(PLAYER);
-            for (tool, name, key, cost) in [
-                (Tool::Select, "Select", "Esc", None),
-                (Tool::Expand, "Expand", "E", None),
-                (Tool::City, "City", "C", Some(city_cost)),
-                (Tool::Port, "Port", "P", Some(port_cost)),
-            ] {
-                let on = self.tool == tool;
-                let have = self.game.nations[PLAYER as usize].money;
-                let size = vec2(ui.available_width(), 28.0);
-                let (rect, r) = ui.allocate_exact_size(size, Sense::click());
-                let style = ui.style().interact_selectable(&r, on);
-                ui.painter().rect(
-                    rect,
-                    2.0,
-                    style.bg_fill,
-                    style.bg_stroke,
-                    egui::StrokeKind::Inside,
-                );
-                ui.painter().text(
-                    rect.left_center() + vec2(10.0, 0.0),
-                    Align2::LEFT_CENTER,
-                    name,
-                    FontId::proportional(13.0),
-                    style.fg_stroke.color,
-                );
-                let (side, color) = match cost {
-                    Some(c) if c > have => (money(c), BAD),
-                    Some(c) => (money(c), DIM),
-                    None => (key.to_owned(), DIM),
-                };
-                ui.painter().text(
-                    rect.right_center() - vec2(10.0, 0.0),
-                    Align2::RIGHT_CENTER,
-                    side,
-                    FontId::monospace(11.5),
-                    color,
-                );
-                let r = r.on_hover_text(match tool {
-                    Tool::Select => "Click cities, ships and routes (Esc)",
-                    Tool::Expand => "Claim free land, also overseas once you have a port (E)",
-                    Tool::City => "Found a city on your land (C)",
-                    _ => "Build a port on a coast in one of your provinces (P)",
-                });
-                if r.clicked() {
-                    self.tool = tool;
-                }
-            }
-        });
-    }
-
-    fn tool_options(&mut self, ctx: &Context) {
-        let at = Align2::CENTER_BOTTOM;
-        match self.tool {
-            Tool::Expand => {
-                panel(ctx, "budget", at, vec2(0.0, -24.0), |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Spend up to");
-                        ui.add(
-                            egui::Slider::new(&mut self.budget_share, 0.05..=1.0).show_value(false),
-                        );
-                        ui.label(RichText::new(money(self.budget())).monospace());
-                        ui.label(RichText::new("on this expansion").color(DIM));
-                    });
-                });
-            }
-            Tool::Province(city) => {
-                let name = self.game.cities[city as usize].name.clone();
-                panel(ctx, "paint", at, vec2(0.0, -24.0), |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(format!("Paint your land into {name}'s province"));
-                        if ui.button("Automatic borders").clicked() {
-                            self.send(Command::ResetProvince { city });
-                        }
-                        if ui.button("Done").clicked() {
-                            self.tool = Tool::Select;
-                        }
-                    });
-                });
-            }
-            Tool::Place { kind, .. } => {
-                let name = self.game.content.units[kind].name.to_lowercase();
-                panel(ctx, "place", at, vec2(0.0, -24.0), |ui| {
-                    ui.label(format!("Click a place on your land for the {name}"));
-                });
-            }
-            _ => {}
-        }
     }
 
     fn side(&mut self, ctx: &Context) {
@@ -478,7 +380,7 @@ impl Play {
                 self.send(Command::SetAuto { city: id, auto });
             }
         }
-        self.buildings(ui, id, &c, mine);
+        self.buildings(ui, &c, mine);
 
         section(ui, "Goods");
         egui::Grid::new("goods")
@@ -523,10 +425,9 @@ impl Play {
         }
     }
 
-    fn buildings(&mut self, ui: &mut Ui, id: u32, c: &dl_sim::game::City, mine: bool) {
+    fn buildings(&mut self, ui: &mut Ui, c: &dl_sim::game::City, mine: bool) {
         section(ui, "Buildings");
-        let have = self.game.nations[PLAYER as usize].money;
-        for (slot, b) in c.buildings.iter().enumerate() {
+        for b in &c.buildings {
             let kind = self.game.content.buildings[b.kind].clone();
             ui.horizontal(|ui| {
                 ui.label(RichText::new(&kind.name).color(Color32::WHITE));
@@ -555,63 +456,12 @@ impl Play {
                                 .color(TEXT),
                         ),
                 );
-            } else if mine {
-                ui.horizontal(|ui| {
-                    for (up, level, name, hint) in [
-                        (Upgrade::Size, b.size, "Size", size_hint(&kind)),
-                        (
-                            Upgrade::Facilities,
-                            b.facilities,
-                            "Facilities",
-                            facilities_hint(&kind),
-                        ),
-                    ] {
-                        if level >= kind.max_level {
-                            continue;
-                        }
-                        let (cost, days) = self.game.upgrade_cost(b.kind, level + 1, up);
-                        let label = format!("{name} {}", money(cost));
-                        let r = ui.add_enabled(have >= cost, egui::Button::new(label).small());
-                        if r.on_hover_text(format!("{hint}. Takes {days:.0} days"))
-                            .clicked()
-                        {
-                            self.upgrade(id, slot, up);
-                        }
-                    }
-                });
             }
             ui.add_space(2.0);
         }
-        if !mine {
-            return;
-        }
-        for k in 0..self.game.content.buildings.len() {
-            let kind = &self.game.content.buildings[k];
-            if c.building(k).is_some() || kind.role == Role::Center {
-                continue;
-            }
-            let no_coast = kind.role == Role::Port && self.game.best_harbour(id).is_none();
-            let (cost, days) = self.game.upgrade_cost(k, 1, Upgrade::Size);
-            let name = kind.name.to_lowercase();
-            let a = if name.starts_with(['a', 'e', 'i', 'o', 'u']) {
-                "an"
-            } else {
-                "a"
-            };
-            let label = format!("Build {a} {name} {}", money(cost));
-            let hint = if no_coast {
-                "This province has no coast".to_owned()
-            } else {
-                format!("{}. Takes {days:.0} days", size_hint(kind))
-            };
-            let ok = have >= cost && !no_coast;
-            let r = ui.add_enabled(ok, egui::Button::new(label));
-            if r.on_hover_text(&hint)
-                .on_disabled_hover_text(&hint)
-                .clicked()
-            {
-                self.build(id, k);
-            }
+        if mine {
+            let text = "Upgrade them and add more in the bar below.";
+            ui.label(RichText::new(text).small().color(DIM));
         }
     }
 
@@ -796,7 +646,7 @@ impl Play {
 
     fn steps(&mut self, ctx: &Context, name: &str, steps: &[(bool, &str)]) {
         let at = Align2::LEFT_TOP;
-        panel(ctx, "guide", at, vec2(12.0, 232.0), |ui| {
+        panel(ctx, "guide", at, vec2(12.0, 70.0), |ui| {
             ui.set_width(220.0);
             ui.horizontal(|ui| {
                 section(ui, name);
@@ -835,7 +685,7 @@ impl Play {
             return;
         }
         let at = Align2::LEFT_BOTTOM;
-        panel(ctx, "news", at, vec2(12.0, -12.0), |ui| {
+        panel(ctx, "news", at, vec2(12.0, -crate::bar::BAR), |ui| {
             ui.set_width(330.0);
             for e in recent.iter().rev() {
                 ui.horizontal(|ui| {
@@ -932,16 +782,10 @@ impl Play {
                 Some(Err(e)) => vec![(e.clone(), WARN)],
                 None => return,
             },
-            Tool::Port => {
-                let city = self.game.province[cell as usize];
-                let own = self.game.owner[cell as usize] == PLAYER && city != NONE;
-                if own && self.game.world.is_coast(cell) {
-                    let name = &self.game.cities[city as usize].name;
-                    vec![(format!("Build {name}'s port here"), Color32::WHITE)]
-                } else {
-                    vec![("Choose a coast in your provinces".into(), WARN)]
-                }
-            }
+            Tool::Build(kind) => match self.build_at(cell, kind) {
+                Ok((_, text)) => vec![(text, Color32::WHITE)],
+                Err(e) => vec![(e, WARN)],
+            },
             _ => return,
         };
         map.clone().on_hover_ui_at_pointer(|ui| {
@@ -1099,19 +943,16 @@ fn level_color(v: f64) -> Color32 {
     }
 }
 
-fn size_hint(k: &dl_sim::content::BuildingKind) -> String {
+pub fn size_hint(k: &dl_sim::content::BuildingKind) -> String {
     match k.role {
         Role::Center => format!("Houses {} more people", people(k.housing)),
-        Role::Port => format!(
-            "Adds {} trading ships and supports {} warships",
-            k.vehicles_per_size, k.supports
-        ),
+        Role::Port => format!("Adds {} trading ships", k.vehicles_per_size),
         Role::Industry => "Adds a production line".into(),
         Role::Military => format!("Supports {} more units", k.supports),
     }
 }
 
-fn facilities_hint(k: &dl_sim::content::BuildingKind) -> String {
+pub fn facilities_hint(k: &dl_sim::content::BuildingKind) -> String {
     match k.role {
         Role::Center => "Makes people happier and speeds up trucks".into(),
         Role::Port => "Loads and unloads ships faster".into(),

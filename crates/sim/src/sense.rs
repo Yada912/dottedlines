@@ -80,12 +80,10 @@ impl Game {
 
     /// How hard a unit is to make out where it is, 1 for in the open.
     fn cover(&self, u: &Unit) -> f32 {
+        let seen = self.trim(u).seen;
         if self.kind_of(u).domain != Domain::Land {
-            return if u.plan.movement == Movement::Covered {
-                0.8
-            } else {
-                1.0
-            };
+            let hide = u.plan.movement == Movement::Covered;
+            return if hide { 0.8 * seen } else { seen };
         }
         let t = self.world.terrain[u.cell as usize] as usize;
         let rough = self.content.terrain.get(t).map_or(1.0, |t| t.road);
@@ -93,7 +91,7 @@ impl Game {
         if u.plan.movement == Movement::Covered {
             c *= 0.7;
         }
-        c * (1.0 - 0.3 * u.dug as f32)
+        c * seen * (1.0 - 0.3 * u.dug as f32)
     }
 
     /// Updates every nation's contacts.
@@ -101,6 +99,7 @@ impl Game {
         let emits: Vec<bool> = self.units.iter().map(|u| self.emits(u)).collect();
         let hidden = |u: &Unit| u.based.is_some() || u.aboard.is_some();
         let near = self.world.cell_km * 1.6;
+        let keen = |u: &Unit| self.trim(u).sense;
         // The square of each sensor's best possible reach, in map units, rules
         // out most pairs cheaply. A chord is never longer than its arc.
         let unit = self.world.grid.spacing / self.world.cell_km;
@@ -110,10 +109,15 @@ impl Game {
             .map(|u| {
                 let k = self.kind_of(u);
                 let radar = k.radar_air_km.max(k.radar_sea_km).max(k.radar_land_km);
-                let most = k.sight_km.max(radar).max(k.sonar_km) * 2.0;
+                let most = k.sight_km.max(radar).max(k.sonar_km) * 2.0 * keen(u);
                 let r = most.max(k.esm_km).max(near) * if hidden(u) { 0.0 } else { unit };
                 r * r
             })
+            .collect();
+        // Only what the inner loop needs for nearly every pair, close together.
+        let eyes: Vec<(Vec3, f32, usize, usize)> = (self.units.iter().zip(&limit).enumerate())
+            .filter(|(_, (_, l))| **l > 0.0)
+            .map(|(s, (u, l))| (u.pos, *l, u.owner as usize, s))
             .collect();
         // Enemies watch each other all the time. Everyone else, except the
         // person playing, gets a new look every hour.
@@ -136,17 +140,17 @@ impl Game {
             // Best look at it so far, for each nation.
             let mut best = vec![f32::MAX; self.nations.len()];
             let mut heard = vec![false; self.nations.len()];
-            for (s, sensor) in self.units.iter().enumerate() {
-                let me = sensor.owner as usize;
+            for &(from, limit, me, s) in &eyes {
                 if !watch[me * n + target.owner as usize]
-                    || sensor.pos.distance_squared(target.pos) > limit[s]
-                    || hidden(sensor)
+                    || from.distance_squared(target.pos) > limit
                     || best[me] < SURE * 0.5
                 {
                     continue;
                 }
+                let sensor = &self.units[s];
                 let sk = self.kind_of(sensor);
                 let far = self.km_between(sensor.pos, target.pos);
+                let sharp = keen(sensor);
                 let mut look = |reach: f32| {
                     if reach > 0.0 {
                         best[me] = best[me].min(far / reach);
@@ -157,16 +161,22 @@ impl Game {
                         look(sk.sight_km * self.cover(target));
                     }
                 } else if tk.domain == Domain::Sub {
-                    look(sk.sonar_km * shape * if target.path.is_empty() { 0.7 } else { 1.0 });
+                    look(
+                        sk.sonar_km
+                            * sharp
+                            * shape
+                            * if target.path.is_empty() { 0.7 } else { 1.0 },
+                    );
                 } else {
                     // Neighbours always notice each other.
                     look((sk.sight_km * shape).max(near));
                     if emits[s] {
-                        let reach = match tk.domain {
-                            Domain::Air => sk.radar_air_km,
-                            Domain::Sea => sk.radar_sea_km,
-                            _ => sk.radar_land_km,
-                        };
+                        let reach = sharp
+                            * match tk.domain {
+                                Domain::Air => sk.radar_air_km,
+                                Domain::Sea => sk.radar_sea_km,
+                                _ => sk.radar_land_km,
+                            };
                         if far < reach * shape.max(1.0) {
                             let clear = self
                                 .clear_air(sensor.owner, target.pos)

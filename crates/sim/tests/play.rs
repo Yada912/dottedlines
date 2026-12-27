@@ -322,7 +322,7 @@ fn the_war_mod_adds_units_that_work() {
     assert!(unit("quiet_submarine").signature < unit("submarine").signature);
     assert_eq!(unit("quiet_submarine").weapons, unit("submarine").weapons);
     let battery = unit("coastal_battery");
-    assert_eq!(content.buildings[battery.from].id, "navy_yard");
+    assert_eq!(content.buildings[battery.from].id, "coast_guard");
     let world = World::generate(&spec(Shape::Globe { size: 64 }, 7), &content);
     let mut g = Game::new(content, world, 7, 1);
     g.start_skirmish().unwrap();

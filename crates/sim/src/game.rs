@@ -1,8 +1,9 @@
 //! The state of a game, the commands that change it, and the clock.
 
 use crate::combat::{Missile, Shot};
-use crate::content::{BuildingKind, Content, Mode, Rgb, Role, VehicleRole};
+use crate::content::{BuildingKind, Content, Level, Mode, Rgb, Role, VehicleRole};
 use crate::grid::NONE;
+use crate::names::Identity;
 use crate::noise::Rng;
 use crate::sense::Contact;
 use crate::units::{Behaviour, Job, Order, STEPS_PER_HOUR, Unit};
@@ -67,6 +68,10 @@ pub struct Nation {
     pub name: String,
     pub color: Rgb,
     pub ai: bool,
+    /// Index in the difficulty levels.
+    pub level: usize,
+    pub culture: String,
+    pub root: String,
     pub started: bool,
     /// Lost its last city in a war.
     pub fallen: bool,
@@ -119,6 +124,10 @@ pub struct City {
     pub security: f64,
     pub happiness: f64,
     pub crime: f64,
+    /// Share of its work that attacks have stopped. Heals day by day.
+    pub damage: f64,
+    /// What factories here and nearby add to its building speed.
+    pub support: f64,
     pub food_met: f64,
     pub comfort_met: f64,
     /// Tax and security look after themselves.
@@ -139,12 +148,21 @@ pub struct City {
 }
 
 impl City {
+    /// Days of work done in a day, on buildings and units.
+    pub fn work_speed(&self) -> f64 {
+        (1.0 + self.support) * (1.0 - self.damage)
+    }
     pub fn building(&self, kind: usize) -> Option<&Building> {
         self.buildings.iter().find(|b| b.kind == kind)
     }
     /// The finished port, if there is one.
     pub fn port<'a>(&'a self, c: &Content) -> Option<&'a Building> {
         self.building(c.building(Role::Port)).filter(|b| b.size > 0)
+    }
+    /// Where its ships can tie up: every finished building on the water.
+    pub fn docks<'a>(&'a self, c: &'a Content) -> impl Iterator<Item = u32> + 'a {
+        let wet = |b: &&Building| b.size > 0 && c.buildings[b.kind].water > 0;
+        self.buildings.iter().filter(wet).map(|b| b.cell)
     }
     fn sum(&self, c: &Content, f: impl Fn(&BuildingKind) -> f64) -> f64 {
         let of = |b: &Building| f(&c.buildings[b.kind]) * b.size as f64;
@@ -389,28 +407,48 @@ pub type Done = Result<(), String>;
 impl Game {
     /// A new game in which nobody has land yet. Nation 0 is the player.
     pub fn new(content: Content, world: World, seed: u64, rivals: usize) -> Self {
+        let mut who = content.names.rivals(seed, rivals + 1);
+        let mut player = who.remove(0);
+        player.color = content.names.player_color;
+        Self::with(content, world, seed, player, &who)
+    }
+
+    /// A new game with chosen nations.
+    pub fn with(
+        content: Content,
+        world: World,
+        seed: u64,
+        player: Identity,
+        rivals: &[Identity],
+    ) -> Self {
         let n = world.grid.len();
-        let nation = |name: &str, color, ai| Nation {
-            name: name.to_owned(),
-            color,
+        let nation = |who: &Identity, ai: bool| Nation {
+            name: who.name.clone(),
+            color: who.color,
             ai,
+            level: who.level,
+            culture: who.culture.clone(),
+            root: who.root.clone(),
             started: false,
             fallen: false,
             raised: Vec::new(),
             kills: 0,
             losses: 0,
             intercepted: 0,
-            money: content.rules.start_money,
+            money: content.rules.start_money
+                * if ai {
+                    content.rules.ai.levels[who.level].start_money
+                } else {
+                    1.0
+                },
             cells: 0,
             this_month: Ledger::default(),
             last_month: Ledger::default(),
             auto_roads: true,
             borders_stale: false,
         };
-        let mut nations = vec![nation("Your nation", content.names.player_color, false)];
-        for r in content.names.nations.iter().take(rivals.min(200)) {
-            nations.push(nation(&r.name, r.color, true));
-        }
+        let mut nations = vec![nation(&player, false)];
+        nations.extend(rivals.iter().take(200).map(|r| nation(r, true)));
         Self {
             contacts: vec![Vec::new(); nations.len()],
             units: Vec::new(),
@@ -438,6 +476,11 @@ impl Game {
             payments: Vec::new(),
             content,
         }
+    }
+
+    /// The difficulty level a computer nation plays at.
+    pub(crate) fn level(&self, nation: u8) -> &Level {
+        &self.content.rules.ai.levels[self.nations[nation as usize].level]
     }
 
     pub fn day(&self) -> u64 {
@@ -567,6 +610,7 @@ impl Game {
         self.tick += 1;
         self.resupply();
         if !self.wars.is_empty() {
+            self.run_missions();
             self.capture();
             self.bury();
         }

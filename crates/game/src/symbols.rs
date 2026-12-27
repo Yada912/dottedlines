@@ -3,13 +3,11 @@
 use crate::play::{Play, Select, Tool};
 use crate::style::*;
 use dl_sim::combat::ShotKind;
-use dl_sim::content::{Class, Domain};
-use dl_sim::game::{NOBODY, PLAYER};
+use dl_sim::content::{Class, Domain, Icon};
+use dl_sim::game::PLAYER;
 use dl_sim::sense::Contact;
 use dl_sim::units::{Order, Unit};
-use egui::{
-    Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, pos2, vec2,
-};
+use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, vec2};
 use glam::Vec3;
 
 pub const JAM: Color32 = Color32::from_rgb(188, 128, 232);
@@ -372,6 +370,17 @@ impl Play {
                 moving: None,
             });
         }
+        // Resting units step aside for the structures next to them.
+        for q in piles.iter_mut().filter(|q| q.moving.is_none()) {
+            let hides = |c: &&(Pos2, f32, u32, usize)| {
+                let d = q.at - c.0;
+                q.domain != Domain::Air && d.x.abs() < r * 1.4 + c.1 && d.y.abs() < r + c.1
+            };
+            if let Some(c) = self.chips.iter().find(hides) {
+                let side = if q.at.y < c.0.y { -1.0 } else { 1.0 };
+                q.at.y = c.0.y + side * (r + c.1 + 2.0);
+            }
+        }
         // Different units on one cell stand side by side.
         for i in 1..piles.len() {
             for _ in 0..6 {
@@ -662,23 +671,18 @@ impl Play {
             }
         }
     }
+}
 
-    /// Aircraft waiting at a base and units aboard, shown next to it.
-    pub fn draw_garrison(&self, p: &Painter, city: u32, at: Pos2) {
-        use dl_sim::units::Host;
-        let n = self
-            .game
-            .units
-            .iter()
-            .filter(|u| u.owner == PLAYER && u.based == Some(Host::City(city)))
-            .count();
-        if n == 0 || self.game.cities[city as usize].owner == NOBODY {
-            return;
-        }
-        let c = pos2(at.x - 1.0, at.y + 13.0);
-        icon(p, c - vec2(5.0, 0.0), 5.0, Some(Class::Fighter), TEXT);
-        let font = FontId::new(10.0, bold());
-        p.text(c + vec2(3.0, 0.0), Align2::LEFT_CENTER, n, font, TEXT);
+/// A structure's icon from `icons.toml`.
+pub fn structure(p: &Painter, c: Pos2, r: f32, art: &Icon, color: Color32) {
+    let at = |q: &[f32; 2]| c + vec2(q[0], q[1]) * r;
+    for f in &art.fills {
+        let points = f.iter().map(at).collect();
+        p.add(Shape::convex_polygon(points, color, Stroke::NONE));
+    }
+    let s = Stroke::new((r * 0.2).clamp(1.0, 2.2), color);
+    for l in &art.lines {
+        p.line(l.iter().map(at).collect(), s);
     }
 }
 

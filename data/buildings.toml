@@ -1,10 +1,13 @@
 # Buildings stack inside a city. Each has two levels:
 #   size        how much it supports (ships, housing, factory lines)
 #   facilities  how well it supports them (loading speed, efficiency)
+# `icon` names a drawing in icons.toml. `water` is for buildings on a coast: the
+# smallest sea or lake that will do, in map cells. They can't be built elsewhere.
 # The price of an upgrade is cost * level ^ 1.5.
 
 [center]
 name = "City centre"
+icon = "town"
 role = "center"              # every city starts with one
 cost = 700
 upkeep_per_year = 240
@@ -18,19 +21,21 @@ facilities_comfort = 0.03    # happiness per facilities level
 
 [port]
 name = "Port"
+icon = "anchor"
+water = 12
 role = "port"                # needs a coastal cell in the city's province
-cost = 900
-upkeep_per_year = 480
+cost = 800
+upkeep_per_year = 400
 build_days = 30
 max_level = 8
 storage = 160
 vehicle = "freighter"
 vehicles_per_size = 2
-supports = 3                 # warships per size level
 facilities_comfort = 0.0
 
 [factory]
 name = "Factory"
+icon = "factory"
 role = "industry"
 cost = 1300
 upkeep_per_year = 700
@@ -44,6 +49,7 @@ outputs = { wares = 4.0 }
 # facilities make training and repairs faster.
 [barracks]
 name = "Army base"
+icon = "tent"
 role = "military"
 cost = 1000
 upkeep_per_year = 260
@@ -51,8 +57,20 @@ build_days = 25
 max_level = 8
 supports = 5
 
+[naval_yard]
+name = "Naval yard"
+icon = "shipyard"
+water = 60
+role = "military"
+cost = 1500
+upkeep_per_year = 420
+build_days = 35
+max_level = 8
+supports = 4                 # warships and submarines
+
 [airbase]
 name = "Airbase"
+icon = "runway"
 role = "military"
 cost = 2200
 upkeep_per_year = 520
@@ -62,6 +80,7 @@ supports = 4
 
 [space_centre]
 name = "Space centre"
+icon = "rocket"
 role = "military"
 cost = 9000
 upkeep_per_year = 1600

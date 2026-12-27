@@ -4,7 +4,7 @@
 //! (`sense.rs`), fight (`combat.rs`). Units only act on what their nation can
 //! see, which is its list of contacts.
 
-use crate::content::{Class, Domain, Mode, Role, UnitKind};
+use crate::content::{Class, Domain, Mode, Role, Trim, UnitKind};
 use crate::game::*;
 use crate::path;
 use glam::Vec3;
@@ -36,7 +36,7 @@ pub struct Unit {
     pub post: u32,
     /// Acting on its own judgement instead of an order.
     pub on_own: bool,
-    pub(crate) path: Vec<u32>,
+    pub path: Vec<u32>,
     /// Share of the way to the next cell.
     pub(crate) along: f64,
     /// Aircraft on the ground, or on a carrier.
@@ -90,6 +90,11 @@ pub struct Behaviour {
     pub fire: Fire,
     pub movement: Movement,
     pub radar: Radar,
+    pub throttle: Throttle,
+    pub height: Height,
+    pub mission: Mission,
+    /// The nation to fight first.
+    pub against: Option<u8>,
     /// What it shoots first when there is a choice.
     pub priority: Option<Class>,
     /// At or below this share of its hp it does `when_low`.
@@ -105,6 +110,10 @@ impl Default for Behaviour {
             fire: Fire::Free,
             movement: Movement::Direct,
             radar: Radar::Auto,
+            throttle: Throttle::Cruise,
+            height: Height::Normal,
+            mission: Mission::StandBy,
+            against: None,
             priority: None,
             low: 0.35,
             when_low: WhenLow::FallBack,
@@ -136,6 +145,31 @@ pub enum Radar {
     On,
     Off,
 }
+/// What idle units look for by themselves in a war.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Mission {
+    /// Wait for orders, and meet enemies that come close.
+    StandBy,
+    /// Go for enemy cities.
+    Attack,
+    /// Throw enemies off its own nation's land and out of its waters.
+    Defend,
+    /// Seek out enemy units, far away too.
+    Hunt,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Throttle {
+    Slow,
+    Cruise,
+    Full,
+}
+/// Aircraft fly low, normal or high. Submarines run deep (low) or shallow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Height {
+    Low,
+    Normal,
+    High,
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WhenLow {
     FightOn,
@@ -164,6 +198,27 @@ impl Game {
 
     pub fn kind_of(&self, u: &Unit) -> &UnitKind {
         &self.content.units[u.kind]
+    }
+
+    /// What its speed and height settings do to it now.
+    pub fn trim(&self, u: &Unit) -> Trim {
+        let rules = &self.content.rules.war;
+        let mut all = Trim::default();
+        let domain = self.kind_of(u).domain;
+        // Standing still, the engine setting makes no difference.
+        if domain == Domain::Air || !u.path.is_empty() {
+            match u.plan.throttle {
+                Throttle::Slow => all = all.and(&rules.slow),
+                Throttle::Cruise => {}
+                Throttle::Full => all = all.and(&rules.full),
+            }
+        }
+        match (domain, u.plan.height) {
+            (Domain::Air, Height::Low) => all.and(&rules.low_flight),
+            (Domain::Air, Height::High) => all.and(&rules.high_flight),
+            (Domain::Sub, Height::Low) => all.and(&rules.deep),
+            _ => all,
+        }
     }
 
     pub(crate) fn own_unit(&self, nation: u8, id: u32) -> Result<usize, String> {
@@ -267,7 +322,8 @@ impl Game {
         let mut busy: Vec<(u32, usize, u32)> = Vec::new();
         for (i, j) in self.jobs.iter_mut().enumerate() {
             let k = &self.content.units[j.kind];
-            let Some(b) = self.cities[j.city as usize].building(k.from) else {
+            let c = &self.cities[j.city as usize];
+            let Some(b) = c.building(k.from) else {
                 continue;
             };
             // Each size level raises one unit at a time.
@@ -280,7 +336,7 @@ impl Game {
                 continue;
             }
             busy[line].2 += 1;
-            j.done += 1.0 + 0.2 * (b.facilities as f64 - 1.0);
+            j.done += c.work_speed() * (1.0 + 0.2 * (b.facilities as f64 - 1.0));
             if j.done >= k.build_days {
                 ready.push(i);
             }
@@ -345,6 +401,10 @@ impl Game {
     fn spawn(&mut self, job: Job) {
         let owner = self.cities[job.city as usize].owner;
         self.add_unit(owner, job.city, job.kind, job.cell);
+        if self.nations[owner as usize].ai {
+            let crew = self.level(owner).crew;
+            self.units.last_mut().expect("just added").tier = crew;
+        }
         let text = format!("{} is ready", self.units[self.units.len() - 1].name);
         self.tell(owner, Tone::Good, job.cell, text);
     }
@@ -418,15 +478,17 @@ impl Game {
                 self.cities
                     .iter()
                     .filter(|c| c.owner == u.owner)
-                    .filter_map(|c| {
-                        let at = if k.domain == Domain::Land {
-                            c.cell
-                        } else {
-                            c.port(&self.content)?.cell
+                    .filter(|c| {
+                        let near = |at: u32| {
+                            self.km_between(self.world.grid.pos[at as usize], u.pos) < reach
                         };
-                        let near = self.km_between(self.world.grid.pos[at as usize], u.pos);
-                        (near < reach).then(|| skill(c))
+                        if k.domain == Domain::Land {
+                            near(c.cell)
+                        } else {
+                            c.docks(&self.content).any(near)
+                        }
                     })
+                    .map(skill)
                     .max_by(f64::total_cmp)
                     .map_or((false, 0.0), |s| (true, s))
             }
@@ -682,7 +744,7 @@ impl Game {
             Domain::Sea | Domain::Sub => {
                 let port = |city: &City| {
                     let friend = !self.at_war(city.owner, u.owner);
-                    friend && city.port(&self.content).is_some_and(|b| b.cell == c)
+                    friend && city.docks(&self.content).any(|d| d == c)
                 };
                 (water || self.cities.iter().any(port)).then_some(1.0)
             }
@@ -934,7 +996,8 @@ impl Game {
 
     /// Groups keep together by moving at the pace of the slowest.
     fn group_speed(&self, u: &Unit) -> f64 {
-        let own = self.content.units[u.kind].speed_kmh;
+        let speed = |x: &Unit| self.content.units[x.kind].speed_kmh * self.trim(x).speed;
+        let own = speed(u);
         let Some(g) = u.group else { return own };
         if u.on_own {
             return own;
@@ -942,7 +1005,7 @@ impl Game {
         self.units
             .iter()
             .filter(|x| x.group == Some(g) && x.order == u.order && !x.path.is_empty())
-            .map(|x| self.content.units[x.kind].speed_kmh)
+            .map(speed)
             .filter(|&s| s > 0.0)
             .fold(own, f64::min)
     }
@@ -1135,7 +1198,7 @@ impl Game {
             let moving = matches!(u.order, Order::Base(_));
             let far = self.km_between(u.pos, goal) as f64;
             let out = if moving { far } else { far * 2.1 };
-            if out > k.range_km + self.strike_reach(u) * 2.0 {
+            if out * self.trim(u).fuel > k.range_km + self.strike_reach(u) * 2.0 {
                 let owner = u.owner;
                 let text = format!("{} can't fly that far", u.name);
                 let cell = u.cell;
@@ -1150,7 +1213,9 @@ impl Game {
             self.units[i].based = None;
         }
         let u = &self.units[i];
-        let step = (k.speed_kmh / STEPS_PER_HOUR as f64) as f32;
+        let trim = self.trim(u);
+        let step = (k.speed_kmh * trim.speed / STEPS_PER_HOUR as f64) as f32;
+        let burn = step as f64 * trim.fuel;
         let home = self.nearest_host(u);
         let home_km = home
             .and_then(|h| self.host_pos(h))
@@ -1161,14 +1226,14 @@ impl Game {
                 .zip(&u.ammo)
                 .all(|(&w, &a)| self.content.weapons[w].magazine > 0 && a < 1.0);
         let fighting = matches!(u.order, Order::Attack(_) | Order::Strike(_));
-        let bingo = u.fuel < home_km as f64 * 1.15 + step as f64;
+        let bingo = u.fuel < home_km as f64 * 1.15 * trim.fuel + burn;
         let hurt = u.hp <= k.hp * u.plan.low && u.plan.when_low != WhenLow::FightOn;
         let rebase = matches!(u.order, Order::Base(_));
         let back = !rebase
             && (goal.is_none() || bingo || hurt || (empty && fighting) || u.order == Order::Hold);
         if back {
             let Some(h) = home else {
-                self.units[i].fuel -= step as f64;
+                self.units[i].fuel -= burn;
                 if self.units[i].fuel <= 0.0 {
                     let (o, c) = (self.units[i].owner, self.units[i].cell);
                     let text = format!("{} had nowhere to land", self.units[i].name);
@@ -1240,7 +1305,7 @@ impl Game {
         };
         let u = &mut self.units[i];
         u.pos = pos;
-        u.fuel -= step as f64;
+        u.fuel -= burn;
         u.cell = self.world.grid.nearest(pos, u.cell);
     }
 
@@ -1349,6 +1414,10 @@ impl Game {
             if k.domain == Domain::Air {
                 reach = (reach * 3.0).min(k.range_km as f32 * 0.4);
             }
+            if u.plan.mission == Mission::Hunt {
+                let far = k.range_km as f32 * 0.45;
+                reach = if far > 0.0 { far } else { reach * 6.0 };
+            }
             let mut best: Option<(f32, u32)> = None;
             for c in &self.contacts[u.owner as usize] {
                 if !self.at_war(u.owner, c.owner)
@@ -1370,6 +1439,12 @@ impl Game {
                 if k.domain == Domain::Land && self.owner[c.cell as usize] == u.owner {
                     far *= 0.35;
                 }
+                if u.plan.mission == Mission::Defend {
+                    if !self.is_home(u.owner, c.cell) {
+                        continue;
+                    }
+                    far *= 0.5;
+                }
                 if far > reach {
                     continue;
                 }
@@ -1378,8 +1453,20 @@ impl Game {
                 // One hunter per target is enough for aircraft, three on land.
                 let enough = if k.domain == Domain::Air { 1 } else { 3 };
                 let hunts = |x: &&Unit| x.owner == u.owner && x.order == Order::Attack(c.unit);
-                let chased = self.units.iter().filter(hunts).take(enough).count() == enough;
-                let score = far * if wanted { 0.3 } else { 1.0 } * if chased { 3.0 } else { 1.0 };
+                let mut chased = self.units.iter().filter(hunts).take(enough).count() == enough;
+                // A group goes for one target together.
+                let mate = |x: &Unit| u.group.is_some() && x.group == u.group;
+                let joint = self.units.iter().filter(hunts).any(mate);
+                chased &= !joint;
+                let mut score = far;
+                for (yes, by) in [
+                    (wanted, 0.3),
+                    (u.plan.against == Some(c.owner), 0.3),
+                    (joint, 0.3),
+                    (chased, 3.0),
+                ] {
+                    score *= if yes { by } else { 1.0 };
+                }
                 if best.is_none_or(|b| score < b.0) {
                     best = Some((score, c.unit));
                 }
@@ -1397,6 +1484,12 @@ impl Game {
                 u.post = post;
             }
         }
+    }
+
+    /// On a nation's own land, or within two cells of it.
+    fn is_home(&self, nation: u8, cell: u32) -> bool {
+        let near = self.world.grid.within(cell, 2);
+        near.iter().any(|&c| self.owner[c as usize] == nation)
     }
 
     /// Whether enemies that shoot down aircraft are known to be near a place.
@@ -1425,7 +1518,7 @@ impl Game {
                 if land {
                     Some(c.cell)
                 } else {
-                    c.port(&self.content).map(|b| b.cell)
+                    c.docks(&self.content).next()
                 }
             })
             .min_by(|&a, &b| {

@@ -215,6 +215,9 @@ impl Game {
             if u.order == Order::Attack(c.unit) {
                 score -= 10.0;
             }
+            if u.plan.against == Some(c.owner) {
+                score -= 2.5;
+            }
             if class.is_some() && class == u.plan.priority {
                 score -= 5.0;
             }
@@ -380,11 +383,13 @@ impl Game {
         };
         let roll = self.rng.f32() as f64;
         let slot = self.rng.below(self.cities[i].buildings.len());
+        let war = &self.content.rules.war;
         let c = &mut self.cities[i];
         let owner = c.owner;
         let text = if w.nuclear {
             c.population *= 0.45;
             c.happiness *= 0.3;
+            c.damage = 0.95;
             for b in &mut c.buildings {
                 b.size = b.size.div_ceil(2);
                 b.facilities = b.facilities.div_ceil(2);
@@ -396,6 +401,7 @@ impl Game {
         } else {
             c.population *= 1.0 - w.damage * 0.0004;
             c.happiness = (c.happiness - w.damage * 0.0012).max(0.0);
+            c.damage = (c.damage + w.damage * war.damage_per_hit).min(0.9);
             let b = &mut c.buildings[slot];
             // Bombing wears down facilities first and then size.
             if roll < w.damage * 0.004 {

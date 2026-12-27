@@ -2,6 +2,7 @@
 
 use crate::content::{Need, Role};
 use crate::game::*;
+use std::collections::BTreeSet;
 
 impl Game {
     /// What a unit of a good is worth in a city that holds `stock` of it. Empty
@@ -137,6 +138,11 @@ impl Game {
             })
             .sum();
         let n = &mut self.nations[c.owner as usize];
+        let taxes = if n.ai {
+            taxes * content.rules.ai.levels[n.level].income
+        } else {
+            taxes
+        };
         n.money += taxes - guards - upkeep;
         n.this_month.taxes += taxes;
         n.this_month.security -= guards;
@@ -157,36 +163,44 @@ impl Game {
         )
     }
 
-    pub(crate) fn build(&mut self, nation: u8, city: u32, kind: usize, cell: Option<u32>) -> Done {
-        self.own_city(nation, city)?;
-        let Some(k) = self.content.buildings.get(kind) else {
-            return Err("No such building".into());
-        };
-        let c = &self.cities[city as usize];
+    /// Whether a city may have this building, and on which cell it goes.
+    /// Without a choice of `cell` the game picks the spot.
+    pub fn building_site(
+        &self,
+        nation: u8,
+        city: u32,
+        kind: usize,
+        cell: Option<u32>,
+    ) -> Result<u32, String> {
+        let c = self.cities.get(city as usize);
+        let c = c
+            .filter(|c| c.owner == nation)
+            .ok_or("That is not your city")?;
+        let k = self.content.buildings.get(kind).ok_or("No such building")?;
+        let name = k.name.to_lowercase();
         if c.building(kind).is_some() {
-            return Err(format!(
-                "{} already has a {}",
-                c.name,
-                k.name.to_lowercase()
-            ));
+            return Err(format!("{} already has a {name}", c.name));
         }
-        let cell = match (k.role, cell) {
-            (Role::Port, None) => self
-                .best_harbour(city)
-                .ok_or_else(|| format!("{}'s province has no coast", c.name))?,
-            (Role::Port, Some(cell)) => {
-                self.valid(cell)?;
-                if self.province[cell as usize] != city || !self.world.is_coast(cell) {
-                    return Err("A port needs a coast in this city's province".into());
-                }
-                let holds = |x: &City| x.buildings.iter().any(|b| b.cell == cell);
-                if cell != c.cell && self.cities.iter().any(holds) {
-                    return Err("Another port is already here".into());
-                }
-                cell
-            }
-            _ => c.cell,
+        if k.water == 0 {
+            return Ok(c.cell);
+        }
+        let Some(cell) = cell else {
+            return self
+                .best_harbour(city, k.water)
+                .ok_or_else(|| format!("{} has no open water for a {name}", c.name));
         };
+        self.valid(cell)?;
+        if self.province[cell as usize] != city || !self.world.is_coast(cell) {
+            return Err(format!("A {name} needs a coast in this city's province"));
+        }
+        if !self.is_harbour(city, cell, k.water) {
+            return Err(format!("There is no room for a {name} here"));
+        }
+        Ok(cell)
+    }
+
+    pub(crate) fn build(&mut self, nation: u8, city: u32, kind: usize, cell: Option<u32>) -> Done {
+        let cell = self.building_site(nation, city, kind, cell)?;
         let (cost, days) = self.upgrade_cost(kind, 1, Upgrade::Size);
         self.pay(nation, cost)?;
         self.nations[nation as usize].this_month.building -= cost;
@@ -204,23 +218,33 @@ impl Game {
         Ok(())
     }
 
+    /// A coast on enough water that no other city uses.
+    fn is_harbour(&self, city: u32, cell: u32, water: u32) -> bool {
+        // The cheap checks come first, since this runs over the whole map.
+        if self.province[cell as usize] != city || self.world.is_water(cell) {
+            return false;
+        }
+        let Some(sea) = self.world.sea_at(cell) else {
+            return false;
+        };
+        self.world.region_size[sea as usize] >= water
+            && !self
+                .cities
+                .iter()
+                .enumerate()
+                .any(|(i, c)| i as u32 != city && c.buildings.iter().any(|b| b.cell == cell))
+    }
+
     /// The coast cell nearest to the city, on the biggest sea it can reach.
-    pub fn best_harbour(&self, city: u32) -> Option<u32> {
+    pub fn best_harbour(&self, city: u32, water: u32) -> Option<u32> {
         let c = &self.cities[city as usize];
         let score = |cell: u32| {
             let sea = self.world.region_size[self.world.sea_at(cell)? as usize];
             let far = self.world.grid.dist(c.cell, cell);
             Some((cell, far + if sea < 150 { 25.0 } else { 0.0 }))
         };
-        let used = |x: u32| {
-            self.cities
-                .iter()
-                .flat_map(|c| &c.buildings)
-                .any(|b| b.cell == x)
-        };
         (0..self.province.len() as u32)
-            .filter(|&x| self.province[x as usize] == city && self.world.is_coast(x))
-            .filter(|&x| x == c.cell || !used(x))
+            .filter(|&x| self.is_harbour(city, x, water))
             .filter_map(score)
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|s| s.0)
@@ -256,12 +280,61 @@ impl Game {
         Ok(())
     }
 
+    /// Factories speed up work in their own city, in cities that a road or sea
+    /// route connects, and a little in others close by.
+    fn support_industry(&mut self) {
+        let rules = &self.content.rules.industry;
+        let output: Vec<f64> = self
+            .cities
+            .iter()
+            .map(|c| {
+                let of = |b: &Building| {
+                    let made = self.content.buildings[b.kind].role == Role::Industry;
+                    made as u8 as f64 * b.size as f64 * (1.0 + 0.2 * (b.facilities as f64 - 1.0))
+                };
+                c.buildings.iter().map(of).sum::<f64>() * (1.0 - c.damage)
+            })
+            .collect();
+        let usable = self.lanes.iter().filter(|l| l.usable());
+        let linked: BTreeSet<(u32, u32)> = usable.flat_map(|l| [(l.a, l.b), (l.b, l.a)]).collect();
+        let pos = |c: &City| self.world.grid.pos[c.cell as usize];
+        let support: Vec<f64> = (0..self.cities.len())
+            .map(|i| {
+                let c = &self.cities[i];
+                let mut sum = 0.0;
+                for (j, x) in self.cities.iter().enumerate() {
+                    if output[j] <= 0.0 || x.owner != c.owner {
+                        continue;
+                    }
+                    sum += output[j]
+                        * if i == j {
+                            1.0
+                        } else if linked.contains(&(i as u32, j as u32)) {
+                            rules.linked
+                        } else if self.km_between(pos(c), pos(x)) < rules.near_km {
+                            rules.near
+                        } else {
+                            0.0
+                        };
+                }
+                rules.most * sum / (sum + rules.half)
+            })
+            .collect();
+        let heals = self.content.rules.war.damage_heals;
+        for (c, s) in self.cities.iter_mut().zip(support) {
+            c.support = s;
+            c.damage = (c.damage - heals).max(0.0);
+        }
+    }
+
     pub(crate) fn advance_building(&mut self) {
+        self.support_industry();
         let mut finished = Vec::new();
         for (i, c) in self.cities.iter_mut().enumerate() {
+            let speed = c.work_speed();
             for b in &mut c.buildings {
                 let Some(w) = &mut b.work else { continue };
-                w.done += 1.0;
+                w.done += speed;
                 if w.done < w.days {
                     continue;
                 }
@@ -305,6 +378,8 @@ fn placeholder() -> City {
         security: 0.0,
         happiness: 0.0,
         crime: 0.0,
+        damage: 0.0,
+        support: 0.0,
         food_met: 0.0,
         comfort_met: 0.0,
         auto: false,

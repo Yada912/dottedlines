@@ -1,15 +1,14 @@
 //! The panels for units, bases, contacts, war and peace.
 
 use crate::hud::{figure, right};
-use crate::play::{Play, Select, Tool};
+use crate::play::{Play, Select};
 use crate::style::*;
 use crate::symbols::{JAM, icon};
 use dl_sim::NONE;
 use dl_sim::content::{Class, Domain, Guidance, UnitKind};
 use dl_sim::game::{Command, PLAYER, Tone};
-use dl_sim::units::{Behaviour, Fire, Host, Movement, Order, Radar, Unit, WhenLow};
-use egui::collapsing_header::CollapsingState as State;
-use egui::{Align2, Button, Color32, Context, RichText, Sense, Ui, Vec2, vec2};
+use dl_sim::units::{Behaviour, Fire, Host, Mission, Movement, Order, Unit, WhenLow};
+use egui::{Button, Color32, RichText, Sense, Ui, Vec2, vec2};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -18,7 +17,7 @@ pub enum Tab {
     World,
 }
 
-type Change = Box<dyn Fn(&mut Behaviour)>;
+pub type Change = Box<dyn Fn(&mut Behaviour)>;
 
 fn picture(ui: &mut Ui, class: Option<Class>, color: Color32) {
     let (r, _) = ui.allocate_exact_size(vec2(24.0, 18.0), Sense::hover());
@@ -34,7 +33,7 @@ fn choose<T: Copy + PartialEq>(
 ) -> Option<T> {
     let mut new = None;
     ui.horizontal(|ui| {
-        label(ui, 72.0, name);
+        label(ui, 80.0, name);
         ui.spacing_mut().item_spacing.x = 3.0;
         ui.spacing_mut().button_padding.x = 7.0;
         for &(v, text, hint) in all {
@@ -93,7 +92,7 @@ impl Play {
             figure(ui, "Shot down", RichText::new(n.intercepted.to_string()))
                 .on_hover_text("Enemy missiles intercepted");
         });
-        self.bases(ui);
+        self.base_list(ui);
 
         section(ui, "Units");
         if count == 0 {
@@ -152,14 +151,7 @@ impl Play {
                 ui.painter().rect_filled(r, 0.0, BACK);
                 let mut full = r;
                 full.set_width(r.width() * share);
-                let color = if share < 0.35 {
-                    BAD
-                } else if share < 0.7 {
-                    WARN
-                } else {
-                    GOOD
-                };
-                ui.painter().rect_filled(full, 0.0, color);
+                ui.painter().rect_filled(full, 0.0, health(share));
                 ui.label(RichText::new(self.doing(u)).small().color(DIM));
             });
         });
@@ -179,6 +171,7 @@ impl Play {
                 let full = u.fuel >= self.game.kind_of(u).range_km * 0.98;
                 if full { "ready" } else { "refuelling" }
             }
+            _ if u.based.is_some() => "getting ready",
             Order::Hold if u.dug >= 0.9 => "dug in",
             Order::Hold => "holding",
             Order::Move(_) => "moving",
@@ -191,117 +184,7 @@ impl Play {
         }
     }
 
-    fn bases(&mut self, ui: &mut Ui) {
-        section(ui, "Bases");
-        let bases = self.game.military_bases(PLAYER);
-        let army = bases
-            .iter()
-            .any(|b| self.game.content.buildings[b.1].role == dl_sim::content::Role::Military);
-        if !army {
-            ui.label(
-                RichText::new("Build an army base, airbase or space centre in one of your cities.")
-                    .color(DIM),
-            );
-        }
-        let money_now = self.game.nations[PLAYER as usize].money;
-        for (city, building) in bases {
-            let name = self.game.cities[city as usize].name.clone();
-            let base = self.game.content.buildings[building].name.clone();
-            let (room, used) = self.game.support(city, building);
-            let head = format!("{base}, {name}");
-            let id = ui.make_persistent_id(("base", city, building));
-            let state = State::load_with_default_open(ui.ctx(), id, false);
-            let mut flip = false;
-            state
-                .show_header(ui, |ui| {
-                    // The name opens it as well as the arrow.
-                    let text = RichText::new(head).color(Color32::WHITE);
-                    let name = ui.add(egui::Label::new(text).sense(Sense::click()));
-                    flip = name.clicked();
-                    right(ui, |ui| {
-                        let color = if used >= room { WARN } else { DIM };
-                        ui.label(
-                            RichText::new(format!("{used}/{room}"))
-                                .monospace()
-                                .color(color),
-                        )
-                        .on_hover_text(
-                            "Units it supports. Raise its size in the city to support more",
-                        );
-                    });
-                })
-                .body(|ui| {
-                    for kind in 0..self.game.content.units.len() {
-                        let k = self.game.content.units[kind].clone();
-                        if k.from != building {
-                            continue;
-                        }
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 5.0;
-                            picture(ui, Some(k.class), TEXT);
-                            ui.label(&k.name).on_hover_ui(|ui| self.kind_facts(ui, &k));
-                            right(ui, |ui| {
-                                let ok = money_now >= k.cost && used < room;
-                                let text = RichText::new(money(k.cost)).monospace();
-                                let b = Button::new(text).min_size(vec2(62.0, 20.0));
-                                let hint = if used >= room {
-                                    "This base is full"
-                                } else {
-                                    "Not enough money"
-                                };
-                                let r = ui.add_enabled(ok, b).on_disabled_hover_text(hint);
-                                if r.on_hover_ui(|ui| self.kind_facts(ui, &k)).clicked() {
-                                    if k.speed_kmh == 0.0 && k.domain == Domain::Land {
-                                        self.tool = Tool::Place { city, kind };
-                                    } else {
-                                        self.send(Command::Raise {
-                                            city,
-                                            kind,
-                                            cell: None,
-                                        });
-                                    }
-                                }
-                            });
-                        });
-                    }
-                });
-            if flip {
-                let mut s = State::load_with_default_open(ui.ctx(), id, false);
-                s.toggle(ui);
-                s.store(ui.ctx());
-            }
-            let mut cancel = None;
-            for (i, j) in self.game.jobs.iter().enumerate() {
-                let k = &self.game.content.units[j.kind];
-                if j.city != city || k.from != building {
-                    continue;
-                }
-                ui.horizontal(|ui| {
-                    let left = (k.build_days - j.done).max(0.0);
-                    let text = if j.done == 0.0 {
-                        format!("{}, waiting", k.name)
-                    } else {
-                        format!("{}, {left:.0} days", k.name)
-                    };
-                    let bar = egui::ProgressBar::new((j.done / k.build_days) as f32)
-                        .desired_height(16.0)
-                        .desired_width(ui.available_width() - 30.0)
-                        .corner_radius(1.0)
-                        .fill(Color32::from_rgb(33, 84, 114))
-                        .text(RichText::new(text).small().color(TEXT));
-                    ui.add(bar);
-                    if ui.small_button("X").on_hover_text("Cancel").clicked() {
-                        cancel = Some(i);
-                    }
-                });
-            }
-            if let Some(job) = cancel {
-                self.send(Command::CancelRaise { job });
-            }
-        }
-    }
-
-    fn kind_facts(&self, ui: &mut Ui, k: &UnitKind) {
+    pub fn kind_facts(&self, ui: &mut Ui, k: &UnitKind) {
         ui.set_width(250.0);
         ui.label(RichText::new(&k.name).color(Color32::WHITE));
         row(ui, "Price", money(k.cost));
@@ -364,23 +247,158 @@ impl Play {
         if all.len() == 1 {
             self.one_unit(ui, first);
         } else {
-            title(ui, &format!("{} units", all.len()));
-            // Keeps the behaviour settings below in view.
-            egui::ScrollArea::vertical()
-                .id_salt("picked")
-                .auto_shrink([false, true])
-                .max_height(222.0)
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width() - 10.0);
-                    for u in &all {
-                        self.unit_row(ui, u);
-                    }
-                });
+            self.group_facts(ui, &all);
         }
-        self.training(ui, &all);
+        if self.game.kind_of(first).domain != Domain::Orbit {
+            self.mission(ui, &all);
+        }
         if self.game.kind_of(first).domain != Domain::Orbit {
             self.behaviour(ui, &all);
         }
+        if all.len() == 1 {
+            self.equipment(ui, first);
+        }
+        self.training(ui, &all);
+    }
+
+    /// How a group stands as a whole.
+    fn group_facts(&mut self, ui: &mut Ui, all: &[Unit]) {
+        title(ui, &format!("{} units", all.len()));
+        let mut classes: Vec<(Class, usize)> = Vec::new();
+        let (mut hp, mut most, mut rounds, mut full) = (0.0, 0.0, 0.0, 0.0);
+        for u in all {
+            let k = self.game.kind_of(u);
+            match classes.iter_mut().find(|c| c.0 == k.class) {
+                Some(c) => c.1 += 1,
+                None => classes.push((k.class, 1)),
+            }
+            hp += u.hp;
+            most += k.hp;
+            for (&w, &a) in k.weapons.iter().zip(&u.ammo) {
+                // Every weapon counts the same, however many shots it carries.
+                let size = self.game.content.weapons[w].magazine as f64;
+                if size > 0.0 {
+                    rounds += a as f64 / size;
+                    full += 1.0;
+                }
+            }
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for (class, n) in classes {
+                picture(ui, Some(class), TEXT);
+                ui.label(RichText::new(format!("{n} ")).monospace())
+                    .on_hover_text(class.name());
+            }
+        });
+        let share = hp / most.max(1.0);
+        meter(
+            ui,
+            "Condition",
+            share,
+            health(share as f32),
+            "Of the whole group",
+        );
+        if full > 0.0 {
+            let share = rounds / full;
+            let hint = "Shots left. Magazines are filled at a base";
+            meter(ui, "Ammunition", share, health(share as f32), hint);
+        }
+    }
+
+    /// What the selected units do by themselves, and against whom.
+    fn mission(&mut self, ui: &mut Ui, all: &[Unit]) {
+        if !all.iter().any(|u| self.game.kind_of(u).speed_kmh > 0.0) {
+            return;
+        }
+        section(ui, "Mission");
+        let now = all[0].plan;
+        let mut change: Vec<Change> = Vec::new();
+        let shown = all.iter().all(|u| u.plan.mission == now.mission);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.0;
+            ui.spacing_mut().button_padding.x = 7.0;
+            for (m, text, hint) in [
+                (
+                    Mission::StandBy,
+                    "Stand by",
+                    "Wait for orders, and meet enemies that come close",
+                ),
+                (
+                    Mission::Attack,
+                    "Attack",
+                    "Go for the nearest enemy cities, one after the other",
+                ),
+                (
+                    Mission::Defend,
+                    "Defend",
+                    "Throw enemies off your land and out of your waters",
+                ),
+                (
+                    Mission::Hunt,
+                    "Hunt",
+                    "Seek out enemy units, far away too. Groups go for one target together",
+                ),
+            ] {
+                let b = Button::selectable(shown && now.mission == m, text);
+                if ui.add(b).on_hover_text(hint).clicked() {
+                    change.push(Box::new(move |p| p.mission = m));
+                }
+            }
+        });
+        let same = all.iter().all(|u| u.plan.against == now.against);
+        let name = |n: u8| self.game.nations[n as usize].name.clone();
+        ui.horizontal(|ui| {
+            label(ui, 80.0, "Against");
+            let text = match now.against {
+                _ if !same => "Different ones".into(),
+                Some(n) => name(n),
+                None => "Every enemy".into(),
+            };
+            egui::ComboBox::from_id_salt("against")
+                .selected_text(text)
+                .width(170.0)
+                .show_ui(ui, |ui| {
+                    let mut list = vec![None];
+                    let n = self.game.nations.len() as u8;
+                    list.extend((0..n).map(Some).filter(|&n| {
+                        let x = n.map(|n| &self.game.nations[n as usize]);
+                        n != Some(PLAYER) && x.is_some_and(|x| x.started && !x.fallen)
+                    }));
+                    for a in list {
+                        let text = a.map_or("Every enemy".into(), name);
+                        let war = a.is_some_and(|a| self.game.at_war(PLAYER, a));
+                        let color = if war { BAD } else { TEXT };
+                        let text = RichText::new(text).color(color);
+                        if ui
+                            .selectable_label(same && now.against == a, text)
+                            .clicked()
+                        {
+                            change.push(Box::new(move |p| p.against = a));
+                        }
+                    }
+                });
+        });
+        let waits = match now.against {
+            Some(a) if !self.game.at_war(PLAYER, a) => {
+                Some(format!("You are not at war with {}.", name(a)))
+            }
+            None if self.game.enemies(PLAYER).is_empty() => {
+                Some("They start when you are at war.".into())
+            }
+            _ => None,
+        };
+        if let Some(text) = waits
+            && now.mission != Mission::StandBy
+        {
+            ui.label(RichText::new(text).small().color(WARN));
+        }
+        // The guns hold them back whatever the mission says.
+        if now.mission != Mission::StandBy && all.iter().any(|u| u.plan.fire != Fire::Free) {
+            let text = "Set weapons to Free, or they won't seek a fight.";
+            ui.label(RichText::new(text).small().color(WARN));
+        }
+        self.change_plans(all, &change);
     }
 
     fn one_unit(&mut self, ui: &mut Ui, u: &Unit) {
@@ -440,30 +458,11 @@ impl Play {
                 self.game.cities[u.home as usize].name.clone(),
             );
         }
-        let guests: Vec<Unit> = self
-            .game
-            .units
-            .iter()
-            .filter(|x| x.aboard == Some(u.id) || x.based == Some(Host::Unit(u.id)))
-            .cloned()
-            .collect();
-        if k.lift + k.hangar > 0 {
-            section(
-                ui,
-                &format!("Aboard, {} of {}", guests.len(), k.lift + k.hangar),
-            );
-            for g in &guests {
-                self.unit_row(ui, g);
-            }
-            if guests.is_empty() {
-                let hint = if k.lift > 0 {
-                    "Select land units next to it and right-click the ship."
-                } else {
-                    "Select fighters and right-click the ship."
-                };
-                ui.label(RichText::new(hint).color(DIM));
-            }
-        }
+    }
+
+    /// What one unit is armed with, and what it can see and hear.
+    fn equipment(&mut self, ui: &mut Ui, u: &Unit) {
+        let k = self.game.kind_of(u).clone();
         if !k.weapons.is_empty() {
             section(ui, "Weapons");
         }
@@ -550,25 +549,6 @@ impl Play {
         let mut change: Vec<Change> = Vec::new();
         let armed = all.iter().any(|u| !self.game.kind_of(u).weapons.is_empty());
         let moves = all.iter().any(|u| self.game.kind_of(u).speed_kmh > 0.0);
-        let shown = same(&|p| p.fire as u32).then_some(now.fire);
-        if armed
-            && let Some(v) = choose(
-                ui,
-                "Fire",
-                shown,
-                &[
-                    (Fire::Free, "At will", "Shoots every enemy in range"),
-                    (
-                        Fire::Defend,
-                        "Defend",
-                        "Only shoots enemies that can hurt it",
-                    ),
-                    (Fire::Hold, "Hold", "Never shoots, not even at missiles"),
-                ],
-            )
-        {
-            change.push(Box::new(move |p| p.fire = v));
-        }
         let shown = same(&|p| p.movement as u32).then_some(now.movement);
         if moves
             && let Some(v) = choose(
@@ -587,30 +567,6 @@ impl Play {
             )
         {
             change.push(Box::new(move |p| p.movement = v));
-        }
-        if all.iter().any(|u| self.game.kind_of(u).emits()) {
-            let shown = same(&|p| p.radar as u32).then_some(now.radar);
-            if let Some(v) = choose(
-                ui,
-                "Emissions",
-                shown,
-                &[
-                    (
-                        Radar::Auto,
-                        "Auto",
-                        "On, except in cover. Veterans also switch off when a radar-seeking \
-                         missile comes",
-                    ),
-                    (
-                        Radar::On,
-                        "On",
-                        "Radar and jammers always on. Enemies can hear them",
-                    ),
-                    (Radar::Off, "Silent", "Radar and jammers off"),
-                ],
-            ) {
-                change.push(Box::new(move |p| p.radar = v));
-            }
         }
         let shown = same(&|p| p.when_low as u32).then_some(now.when_low);
         if moves
@@ -633,7 +589,7 @@ impl Play {
         }
         if moves && now.when_low != WhenLow::FightOn {
             ui.horizontal(|ui| {
-                label(ui, 72.0, "Weak below");
+                label(ui, 80.0, "Weak below");
                 let mut low = (now.low * 100.0).round() as i32;
                 if ui
                     .add(egui::Slider::new(&mut low, 5..=90).suffix("%"))
@@ -645,7 +601,7 @@ impl Play {
         }
         if armed {
             ui.horizontal(|ui| {
-                label(ui, 72.0, "Shoot first");
+                label(ui, 80.0, "Shoot first");
                 let name = now.priority.map_or("Best target", Class::name);
                 egui::ComboBox::from_id_salt("priority")
                     .selected_text(name)
@@ -693,6 +649,10 @@ impl Play {
         {
             change.push(Box::new(move |p| p.initiative = act));
         }
+        self.change_plans(all, &change);
+    }
+
+    pub fn change_plans(&mut self, all: &[Unit], change: &[Change]) {
         if change.is_empty() {
             return;
         }
@@ -706,7 +666,6 @@ impl Play {
         }
     }
 
-    /// The order buttons at the bottom of the screen.
     /// Whether anything selected can hit a place on land.
     pub fn can_strike(&self) -> bool {
         let units = self.picked.iter().filter_map(|&id| self.game.unit(id));
@@ -714,104 +673,6 @@ impl Play {
             .flat_map(|u| &self.game.kind_of(u).weapons)
             .map(|&w| &self.game.content.weapons[w])
             .any(|w| w.targets.contains(&Domain::Land) && w.guidance != Guidance::AntiRadar)
-    }
-
-    pub fn command_bar(&mut self, ctx: &Context) {
-        if self.selected != Some(Select::Units) || self.picked.is_empty() {
-            return;
-        }
-        let units: Vec<Unit> = self
-            .picked
-            .iter()
-            .filter_map(|&id| self.game.unit(id).cloned())
-            .collect();
-        let kinds: Vec<UnitKind> = units.iter().map(|u| self.game.kind_of(u).clone()).collect();
-        if kinds.iter().all(|k| k.domain == Domain::Orbit) {
-            return;
-        }
-        let moves = kinds.iter().any(|k| k.speed_kmh > 0.0);
-        let strikes = self.can_strike();
-        let carrying = units
-            .iter()
-            .any(|u| self.game.units.iter().any(|x| x.aboard == Some(u.id)));
-        let grouped = units[0].group.is_some() && units.iter().all(|u| u.group == units[0].group);
-        let hint = match self.tool {
-            Tool::Strike => "Click a target on enemy land",
-            Tool::Patrol => "Click where to patrol",
-            _ if carrying => "Right-click a coast to land the troops",
-            _ if moves => "Right-click to move, attack or board",
-            _ => "It stays where it is",
-        };
-        panel(
-            ctx,
-            "orders",
-            Align2::CENTER_BOTTOM,
-            vec2(20.0, -12.0),
-            |ui| {
-                ui.vertical_centered(|ui| {
-                    ui.label(RichText::new(hint).small().color(DIM));
-                });
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    let tool = self.tool;
-                    let button = |ui: &mut Ui, on: bool, ok: bool, text: &str, hint: &str| {
-                        let b = Button::selectable(on, text).frame_when_inactive(true);
-                        ui.add_enabled(ok, b.min_size(vec2(62.0, 26.0)))
-                            .on_hover_text(hint)
-                            .clicked()
-                    };
-                    let patrol = "Keep watch between here and there (V)";
-                    if button(ui, tool == Tool::Patrol, moves, "Patrol", patrol) {
-                        self.tool = Tool::Patrol;
-                    }
-                    let strike = "Fire at a place, with strategic weapons too (T)";
-                    if button(ui, tool == Tool::Strike, strikes, "Strike", strike) {
-                        self.tool = Tool::Strike;
-                    }
-                    if button(ui, false, moves, "Hold", "Stop, or return to base (H)") {
-                        self.give(Order::Hold);
-                    }
-                    let radar = kinds.iter().any(UnitKind::emits);
-                    if button(
-                        ui,
-                        false,
-                        radar,
-                        "Radar",
-                        "Switch radar and jammers on or off (R)",
-                    ) {
-                        self.switch_radar();
-                    }
-                    let text = if grouped { "Ungroup" } else { "Group" };
-                    let many = grouped || units.len() > 1;
-                    if button(ui, false, many, text, "Move and select them together (G)") {
-                        self.toggle_group();
-                    }
-                    if button(ui, false, true, "Disband", "Dismiss these units for good") {
-                        self.confirm_disband = true;
-                    }
-                });
-                if self.confirm_disband {
-                    ui.horizontal(|ui| {
-                        let n = units.len();
-                        let what = if n == 1 {
-                            units[0].name.clone()
-                        } else {
-                            format!("{n} units")
-                        };
-                        ui.label(format!("Disband {what}?"));
-                        if ui.button(RichText::new("Disband").color(BAD)).clicked() {
-                            self.confirm_disband = false;
-                            self.send(Command::Disband {
-                                units: self.picked.clone(),
-                            });
-                        }
-                        if ui.button("Keep").clicked() {
-                            self.confirm_disband = false;
-                        }
-                    });
-                }
-            },
-        );
     }
 
     /// What is known about a foreign unit.

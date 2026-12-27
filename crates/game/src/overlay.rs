@@ -3,14 +3,15 @@
 use crate::map_gl::MapGl;
 use crate::play::{Play, Select, Tool};
 use crate::style::*;
-use crate::symbols::Marker;
+use crate::symbols::{Marker, structure};
 use crate::view::{Camera, Projection};
 use dl_sim::content::{Domain, Mode};
 use dl_sim::game::{Lane, PLAYER, Place, Vehicle};
+use dl_sim::units::{Host, Unit};
 use dl_sim::{Grid, NONE};
 use eframe::egui_glow::CallbackFn;
 use egui::{
-    Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
+    Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Ui, Vec2, vec2,
 };
 use glam::Vec3;
 use std::sync::Arc;
@@ -273,25 +274,18 @@ impl Play {
                 .partial_cmp(&key(b))
                 .expect("populations are numbers")
         });
+        self.chips.clear();
         for i in order {
+            let stacked = self.draw_structures(painter, i, size);
             let c = &self.game.cities[i];
             let color = rgb(self.game.nations[c.owner as usize].color);
             let light = color.lerp_to_gamma(Color32::WHITE, 0.35);
             let picked = self.selected == Some(Select::City(i as u32));
-            for b in &c.buildings {
-                if b.cell == c.cell || size < 9.0 {
-                    continue;
-                }
-                if let Some(p) = self.on_screen(b.cell) {
-                    let color = if b.size > 0 { light } else { DIM };
-                    harbour(painter, p, (size * 0.24).clamp(4.0, 8.0), color);
-                }
-            }
             let Some(p) = self.on_screen(c.cell) else {
                 continue;
             };
             let level = c.buildings[0].size as f32;
-            let r = ((3.0 + level * 0.8) * (size / 14.0).clamp(0.6, 1.25)).clamp(2.6, 11.0);
+            let r = city_radius(level, size);
             let body = Rect::from_center_size(p, Vec2::splat(r * 2.0));
             painter.rect_filled(body.expand(1.6), 0.0, BACK);
             painter.rect_filled(body, 0.0, light);
@@ -307,10 +301,6 @@ impl Play {
                 painter.rect_stroke(body.expand(6.0), 0.0, ring, StrokeKind::Middle);
             }
             self.targets.push((p, r + 5.0, Select::City(i as u32)));
-            if size > 7.0 && c.owner == PLAYER {
-                self.draw_garrison(painter, i as u32, p);
-            }
-
             if size < 4.0 && !picked && c.owner != PLAYER {
                 continue;
             }
@@ -322,7 +312,7 @@ impl Play {
                 (vec2(gap, 0.0), Align2::LEFT_CENTER),
                 (vec2(-gap, 0.0), Align2::RIGHT_CENTER),
                 (vec2(0.0, -gap), Align2::CENTER_BOTTOM),
-                (vec2(0.0, gap), Align2::CENTER_TOP),
+                (vec2(0.0, gap + stacked), Align2::CENTER_TOP),
             ];
             let rects = spots.map(|(o, a)| a.anchor_size(p + o, text.size()));
             let crowd = |r: &Rect| {
@@ -343,6 +333,75 @@ impl Play {
             painter.rect_filled(rect.expand2(vec2(4.0, 1.0)), 2.0, BACK.gamma_multiply(0.62));
             painter.galley(rect.min, text, TEXT);
         }
+    }
+
+    /// A chip for every structure, side by side where they share a place. Returns
+    /// the height of the row under the city.
+    fn draw_structures(&mut self, painter: &Painter, i: usize, size: f32) -> f32 {
+        if size < 8.5 {
+            return 0.0;
+        }
+        let c = &self.game.cities[i];
+        let own = c.owner == PLAYER;
+        let color = rgb(self.game.nations[c.owner as usize].color);
+        let light = color.lerp_to_gamma(Color32::WHITE, 0.45);
+        let r = (size * 0.3).clamp(6.0, 9.5);
+        let wide = r * 2.0 + 2.0;
+        let mut under = 0.0;
+        let mut cells: Vec<u32> = c.buildings.iter().skip(1).map(|b| b.cell).collect();
+        cells.sort_unstable();
+        cells.dedup();
+        for cell in cells {
+            let Some(mut at) = self.on_screen(cell) else {
+                continue;
+            };
+            let here: Vec<_> = (c.buildings.iter().skip(1))
+                .filter(|b| b.cell == cell)
+                .collect();
+            if cell == c.cell {
+                let level = c.buildings[0].size as f32;
+                at.y += city_radius(level, size) + r + 5.0;
+                under = r * 2.0 + 4.0;
+            }
+            at.x -= wide * (here.len() as f32 - 1.0) / 2.0;
+            for b in here {
+                let k = &self.game.content.buildings[b.kind];
+                let body = Rect::from_center_size(at, Vec2::splat(r * 2.0));
+                let open = b.size > 0;
+                let edge = match (&b.work, open) {
+                    (Some(_), _) => WARN,
+                    (None, _) => light.gamma_multiply(0.7),
+                };
+                let s = Stroke::new(1.0, edge);
+                painter.rect(body, 2.0, BACK.gamma_multiply(0.88), s, StrokeKind::Inside);
+                let color = if open { light } else { DIM };
+                structure(painter, at, r * 0.62, &k.icon, color);
+                if own {
+                    // How many units wait inside.
+                    let n = self.waiting(i as u32, b.kind);
+                    if n > 0 {
+                        let q = body.right_top() + vec2(-1.0, 1.0);
+                        painter.circle_filled(q, 5.5, ACCENT);
+                        let font = FontId::new(9.0, bold());
+                        painter.text(q, Align2::CENTER_CENTER, n, font, BACK);
+                    }
+                    self.chips.push((at, r, i as u32, b.kind));
+                }
+                at.x += wide;
+            }
+        }
+        under
+    }
+
+    /// Aircraft on the ground at one of the player's bases. Everything else is
+    /// on the map itself.
+    fn waiting(&self, city: u32, building: usize) -> usize {
+        let here = |u: &&Unit| {
+            u.owner == PLAYER
+                && u.based == Some(Host::City(city))
+                && self.game.kind_of(u).from == building
+        };
+        self.game.units.iter().filter(here).count()
     }
 
     fn draw_payments(&mut self, painter: &Painter) {
@@ -431,25 +490,6 @@ fn ship(painter: &Painter, p: Pos2, dir: Vec2, r: f32, color: Color32, settlers:
     }
 }
 
-/// An anchor.
-fn harbour(painter: &Painter, p: Pos2, r: f32, color: Color32) {
-    painter.circle(
-        p,
-        r + 2.5,
-        BACK.gamma_multiply(0.85),
-        Stroke::new(1.0, color),
-    );
-    let s = Stroke::new(1.3, color);
-    painter.line_segment([p - vec2(0.0, r * 0.75), p + vec2(0.0, r * 0.7)], s);
-    painter.line_segment(
-        [
-            p + vec2(-r * 0.35, -r * 0.35),
-            p + vec2(r * 0.35, -r * 0.35),
-        ],
-        s,
-    );
-    let arms = [-0.65f32, -0.35, 0.0, 0.35, 0.65]
-        .map(|x| pos2(p.x + x * r, p.y + r * (0.7 - x * x * 1.1)))
-        .to_vec();
-    painter.line(arms, s);
+fn city_radius(level: f32, size: f32) -> f32 {
+    ((3.0 + level * 0.8) * (size / 14.0).clamp(0.6, 1.25)).clamp(2.6, 11.0)
 }

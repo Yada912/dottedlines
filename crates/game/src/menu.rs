@@ -5,11 +5,11 @@ use crate::overlay;
 use crate::style::*;
 use crate::view::Camera;
 use dl_sim::content::{ModInfo, installed_mods, switch_mod};
-use dl_sim::game::PLAYER;
+use dl_sim::names::{Identity, suggest};
 use dl_sim::worldgen::MapSpec;
 use dl_sim::{Content, Game, Shape, World};
 use eframe::glow;
-use egui::{Align2, RichText, Ui, vec2};
+use egui::{Align2, RichText, Sense, Ui, vec2};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
@@ -52,7 +52,13 @@ pub struct Menu {
     setup: Setup,
     seed_text: String,
     name: String,
-    rivals: usize,
+    /// Whether the player typed the name, so it isn't replaced.
+    named: bool,
+    culture: String,
+    /// The difficulty of each rival.
+    rivals: Vec<usize>,
+    /// When the player last moved the map; it turns by itself after a while.
+    touched: f64,
     preview: Option<Preview>,
     job: Option<Job>,
     failed: Option<Setup>,
@@ -67,6 +73,8 @@ pub struct Save {
     pub path: PathBuf,
     pub name: String,
     pub age: String,
+    /// False for a save from another version of the game.
+    pub usable: bool,
 }
 
 const SIZES: [(&str, u32); 5] = [
@@ -91,8 +99,11 @@ impl Menu {
                 seed,
             },
             seed_text: seed.to_string(),
-            name: "Your nation".into(),
-            rivals: 5,
+            name: String::new(),
+            named: false,
+            culture: String::new(),
+            rivals: vec![1; 5],
+            touched: f64::MIN,
             preview: None,
             job: None,
             failed: None,
@@ -199,12 +210,48 @@ impl Menu {
             let mut rect = full;
             rect.min.x += 400.0;
             let dt = ui.input(|i| i.stable_dt).min(0.1);
-            p.camera.zoom_goal = 0.0;
-            if p.camera.is_globe() {
+            let r = ui.interact(rect, ui.scope_id().with("world"), Sense::click_and_drag());
+            let now = ui.input(|i| i.time);
+            if r.dragged() {
+                p.camera.drag(r.drag_delta());
+                self.touched = now;
+            }
+            if r.hovered()
+                && let Some(at) = r.hover_pos()
+            {
+                let (scroll, pinch) = ui.input(|i| (i.smooth_scroll_delta().y, i.zoom_delta()));
+                let factor = (scroll * 0.0035).exp() * pinch;
+                if factor != 1.0 {
+                    p.camera.zoom_by(factor, at);
+                    self.touched = now;
+                }
+            }
+            if r.double_clicked() {
+                p.camera.zoom_goal = 0.0;
+                self.touched = f64::MIN;
+            }
+            // Turns by itself until someone wants to look at a place.
+            let whole = p.camera.zoom_goal <= p.camera.zoom_limits().0 * 1.02;
+            if p.camera.is_globe() && whole && now - self.touched > 6.0 {
                 p.camera.center.x += dt * 0.06;
             }
             p.camera.update(rect, dt);
             overlay::ground(ui, &p.map, &p.camera, 0.0, vec![0.0; MAX_NATIONS * 3]);
+            let on_map = r.hover_pos().and_then(|at| p.camera.unproject(at));
+            let text = match on_map {
+                Some(at) if !r.dragged() => {
+                    describe(&p.world, &self.content, p.world.grid.nearest(at, 0))
+                }
+                _ => "Drag to turn, scroll to zoom, double-click to see it all".into(),
+            };
+            let at = rect.center_bottom() - vec2(0.0, 22.0);
+            let font = egui::FontId::proportional(13.0);
+            let text = ui.painter().layout_no_wrap(text, font, TEXT);
+            let place = Align2::CENTER_CENTER.anchor_size(at, text.size());
+            let back = place.expand2(vec2(9.0, 4.0));
+            ui.painter()
+                .rect_filled(back, 2.0, BACK.gamma_multiply(0.8));
+            ui.painter().galley(place.min, text, TEXT);
         }
 
         let mut choice = None;
@@ -285,6 +332,118 @@ impl Menu {
         self.mods = installed_mods(&self.root);
     }
 
+    /// The player's nation as it is set up now.
+    fn player(&self) -> Identity {
+        let names = &self.content.names;
+        // Takes the root from the name when it is one of the culture's own.
+        let roots = names.cultures.get(&self.culture).map(|c| &c.roots);
+        let known = roots.and_then(|r| r.iter().find(|r| self.name.contains(r.as_str())));
+        let typed = self.name.split_whitespace().last().unwrap_or("Capital");
+        Identity {
+            name: self.name.trim().to_owned(),
+            culture: self.culture.clone(),
+            root: known.map_or(typed, |r| r).to_owned(),
+            color: names.player_color,
+            level: 0,
+        }
+    }
+
+    /// Who plays. Returns the rivals.
+    fn players(&mut self, ui: &mut Ui) -> Vec<Identity> {
+        let names = self.content.names.clone();
+        let mut new_name = false;
+        if !names.cultures.contains_key(&self.culture) {
+            let all: Vec<&String> = names.cultures.keys().collect();
+            self.culture = all[random_seed() as usize % all.len()].clone();
+            new_name = true;
+        }
+        ui.horizontal(|ui| {
+            label(ui, 84.0, "Your nation");
+            let edit = egui::TextEdit::singleline(&mut self.name).char_limit(28);
+            if ui.add(edit.desired_width(232.0)).changed() {
+                self.named = true;
+            }
+        });
+        ui.horizontal(|ui| {
+            label(ui, 84.0, "Names like");
+            egui::ComboBox::from_id_salt("culture")
+                .selected_text(&names.cultures[&self.culture].name)
+                .width(150.0)
+                .show_ui(ui, |ui| {
+                    for (id, c) in &names.cultures {
+                        let sample = format!("{}  ({}{})", c.name, c.roots[0], c.city[0]);
+                        let r = ui.selectable_value(&mut self.culture, id.clone(), sample);
+                        new_name |= r.clicked() && !self.named;
+                    }
+                });
+            if ui.button("New name").clicked() {
+                new_name = true;
+                self.named = false;
+            }
+        });
+        if new_name {
+            self.name = suggest(&names.cultures[&self.culture], random_seed());
+        }
+
+        ui.horizontal(|ui| {
+            label(ui, 84.0, "Rivals");
+            let mut count = self.rivals.len();
+            let most = names.colors.len().min(MAX_NATIONS - 1);
+            ui.add(egui::Slider::new(&mut count, 0..=most));
+            let level = self.rivals.last().copied().unwrap_or(1);
+            self.rivals.resize(count, level);
+        });
+        let levels = &self.content.rules.ai.levels;
+        for l in &mut self.rivals {
+            *l = (*l).min(levels.len() - 1);
+        }
+        let mut rivals = names.rivals(self.setup.seed, self.rivals.len());
+        if self.rivals.is_empty() {
+            return rivals;
+        }
+        ui.horizontal(|ui| {
+            label(ui, 84.0, "Difficulty");
+            ui.spacing_mut().item_spacing.x = 3.0;
+            ui.spacing_mut().button_padding.x = 7.0;
+            for (i, l) in levels.iter().enumerate() {
+                let all = self.rivals.iter().all(|r| *r == i);
+                let b = egui::Button::selectable(all, &l.name);
+                if ui.add(b).on_hover_text(&l.about).clicked() {
+                    self.rivals.fill(i);
+                }
+            }
+        });
+        egui::CollapsingHeader::new("Set each rival").show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                // Leaves room for the rest of the panel in a small window.
+                .max_height((ui.ctx().content_rect().height() - 800.0).clamp(84.0, 320.0))
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for (i, r) in rivals.iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            let (dot, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
+                            ui.painter().rect_filled(dot, 0.0, rgb(r.color));
+                            label(ui, 184.0, &r.name);
+                            let now = &mut self.rivals[i];
+                            egui::ComboBox::from_id_salt(("level", i))
+                                .selected_text(&levels[*now].name)
+                                .width(76.0)
+                                .show_ui(ui, |ui| {
+                                    for (l, level) in levels.iter().enumerate() {
+                                        ui.selectable_value(now, l, &level.name)
+                                            .on_hover_text(&level.about);
+                                    }
+                                });
+                        });
+                    }
+                });
+        });
+        for (r, level) in rivals.iter_mut().zip(&self.rivals) {
+            r.level = *level;
+        }
+        rivals
+    }
+
     fn new_game(&mut self, ui: &mut Ui, choice: &mut Option<Choice>) {
         section(ui, "World");
         ui.horizontal_wrapped(|ui| {
@@ -329,15 +488,7 @@ impl Menu {
             });
         }
         section(ui, "Players");
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Your nation").color(DIM));
-            ui.add(egui::TextEdit::singleline(&mut self.name).char_limit(24));
-        });
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Rival nations").color(DIM));
-            let most = self.content.names.nations.len().min(MAX_NATIONS - 1);
-            ui.add(egui::Slider::new(&mut self.rivals, 0..=most));
-        });
+        let rivals = self.players(ui);
         ui.add_space(8.0);
         let ready = self.preview.as_ref().is_some_and(|p| p.setup == self.setup)
             && !self.started
@@ -360,16 +511,13 @@ impl Menu {
             return;
         }
         let Some(p) = self.preview.take() else { return };
-        let rivals = if skirmish {
-            self.rivals.max(1)
-        } else {
-            self.rivals
-        };
-        let seed = self.setup.seed ^ random_seed();
-        let mut game = Game::new(self.content.clone(), p.world, seed, rivals);
-        if !self.name.trim().is_empty() {
-            game.nations[PLAYER as usize].name = self.name.trim().to_owned();
+        let mut rivals = rivals;
+        if skirmish && rivals.is_empty() {
+            rivals = self.content.names.rivals(self.setup.seed, 1);
         }
+        let seed = self.setup.seed ^ random_seed();
+        let player = self.player();
+        let mut game = Game::with(self.content.clone(), p.world, seed, player, &rivals);
         if skirmish && let Err(e) = game.start_skirmish() {
             // Show the world again and say what is wrong.
             self.error = Some(e);
@@ -381,12 +529,32 @@ impl Menu {
     }
 }
 
+/// What a place is like, for whoever is choosing a world.
+fn describe(world: &World, content: &Content, cell: u32) -> String {
+    let c = cell as usize;
+    let height = world.height[c];
+    if world.is_water(cell) {
+        return format!("Sea, {:.0} m deep", -height);
+    }
+    let mut text = format!(
+        "{}, {height:.0} m",
+        content.terrain[world.terrain[c] as usize].name
+    );
+    if let Some(good) = content.goods.get(world.deposit[c] as usize) {
+        text += &format!(", {}", good.name.to_lowercase());
+    }
+    text
+}
+
 /// Lists saves, and returns the one that was clicked.
 pub fn save_list(ui: &mut Ui, saves: &[Save]) -> Option<PathBuf> {
     let mut picked = None;
     for s in saves {
         ui.horizontal(|ui| {
-            if ui.button(&s.name).clicked() {
+            let b = ui.add_enabled(s.usable, egui::Button::new(&s.name));
+            if b.on_disabled_hover_text("Saved by another version of the game")
+                .clicked()
+            {
                 picked = Some(s.path.clone());
             }
             ui.label(RichText::new(&s.age).color(DIM).small());
@@ -412,7 +580,16 @@ pub fn list_saves(root: &Path) -> Vec<Save> {
             };
             let path = e.path();
             let name = path.file_stem()?.to_string_lossy().into_owned();
-            Some((time, Save { path, name, age }))
+            let usable = Game::can_load(&path);
+            Some((
+                time,
+                Save {
+                    path,
+                    name,
+                    age,
+                    usable,
+                },
+            ))
         })
         .collect();
     found.sort_by_key(|f| std::cmp::Reverse(f.0));

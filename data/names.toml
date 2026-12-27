@@ -1,16 +1,84 @@
+# Names. Every nation has a culture, and all its cities are named from it.
+#   roots       what names begin with; a capital shares its country's root
+#   land        ends a country's name
+#   city        ends a city's name
+#   coast       ends the name of a city by the sea
+#   titles      what a country is called in full
+#   daughters   a city named after an older one nearby
+# Parts are joined without doubled vowels: "Nova" and "ara" make "Novara".
+
 player_color = "#5AB4E5"
+# One for each rival, so this is also how many there can be.
+colors = ["#D9774A", "#B9A33F", "#A86FB5", "#C9566B", "#6FA86A", "#8C9BD6", "#CF9A5E", "#5FA69A", "#B5C26A", "#D58BB0", "#9C7B5B"]
 
-nations = [
-  { name = "Kestrel Republic", color = "#D9774A" },
-  { name = "Oren Union", color = "#B9A33F" },
-  { name = "Varda", color = "#A86FB5" },
-  { name = "Solmark", color = "#C9566B" },
-  { name = "Tessaly", color = "#6FA86A" },
-  { name = "Norvane", color = "#8C9BD6" },
-  { name = "Ibarra League", color = "#CF9A5E" },
-  { name = "Quill Federation", color = "#5FA69A" },
-]
+[cultures.northern]
+name = "Northern"
+roots = ["Hal", "Sund", "Vest", "Nor", "Skar", "Bjorn", "Fjel", "Ask", "Torv", "Ulv", "Grim", "Eid", "Lang", "Stor", "Ry"]
+land = ["mark", "land", "rike"]
+city = ["heim", "stad", "by", "berg", "dal", "lund", "rud"]
+coast = ["vik", "havn", "sund", "nes"]
+titles = ["{}", "{}", "Kingdom of {}", "{} Union"]
+daughters = ["Nye {}", "Store {}"]
 
-city_start = ["Al", "Bar", "Cor", "Dun", "El", "Fen", "Gar", "Hal", "Is", "Jor", "Kal", "Lor", "Mar", "Nor", "Os", "Pel", "Quen", "Ras", "Sol", "Tar", "Ul", "Ver", "Wes", "Yar", "Zan", "Ash", "Bel", "Cal", "Den", "Ever"]
-city_mid = ["", "", "", "a", "e", "i", "o", "an", "en", "er", "or", "is", "ul"]
-city_end = ["dor", "ford", "gate", "haven", "holm", "mere", "mouth", "port", "stad", "ton", "vale", "wick", "berg", "ra", "nia", "sk", "ville", "mar", "quay", "rest"]
+[cultures.island]
+name = "Island"
+roots = ["Ash", "Wes", "Brad", "Kings", "Hart", "Mill", "Black", "Stan", "East", "Red", "Win", "Clay", "Thorn", "Old", "Pem"]
+land = ["mere", "moor", "wold"]
+city = ["ford", "ton", "bury", "wick", "ham", "field", "ley"]
+coast = ["port", "mouth", "haven", "pool", "cliff"]
+titles = ["{}", "Commonwealth of {}", "{} Dominion"]
+daughters = ["New {}", "Upper {}", "Little {}"]
+
+[cultures.southern]
+name = "Southern"
+roots = ["Val", "Mont", "Cor", "Bel", "Aur", "Ser", "Tor", "Cast", "Luc", "Mar", "Ver", "Fior", "Al", "Pal"]
+land = ["ia", "aria", "entia"]
+city = ["ano", "ena", "ella", "ova", "ina", "etto"]
+coast = ["amare", "aporto", "essa", "ola"]
+titles = ["{}", "Republic of {}", "{} Republic"]
+daughters = ["Nuova {}", "Alta {}"]
+
+[cultures.eastern]
+name = "Eastern"
+roots = ["Bel", "Nov", "Krasn", "Vol", "Zel", "Dobr", "Yar", "Stan", "Kam", "Vlad", "Tver", "Rad", "Mil", "Bor"]
+land = ["ovia", "inia", "avia"]
+city = ["ograd", "insk", "opol", "ovo", "ava", "itsa"]
+coast = ["omorsk", "ozersk", "omir"]
+titles = ["{}", "{} Federation", "{} Union"]
+daughters = ["Novo-{}", "Stary {}"]
+
+[cultures.desert]
+name = "Desert"
+roots = ["Qas", "Zar", "Mir", "Kar", "Shah", "Dar", "Naz", "Far", "Tab", "Sul", "Ham", "Raz", "Kaz", "Bas"]
+land = ["istan", "aban", "ur"]
+city = ["abad", "ira", "ud", "an", "iyah", "oun"]
+coast = ["amar", "una", "essin"]
+titles = ["{}", "Emirate of {}", "{} Sultanate"]
+daughters = ["New {}", "Bab {}"]
+
+[cultures.river]
+name = "River"
+roots = ["Aka", "Kuro", "Taka", "Haru", "Miya", "Shira", "Fuji", "Hina", "Matsu", "Kita", "Oka", "Ishi"]
+land = ["kuni", "shima", "wa"]
+city = ["yama", "kawa", "moto", "mura", "da", "no", "zawa"]
+coast = ["saki", "hama", "ura", "tsu"]
+titles = ["{}", "Empire of {}", "{} State"]
+daughters = ["Shin-{}", "Kami-{}"]
+
+[cultures.classic]
+name = "Classic"
+roots = ["Ther", "Kor", "Del", "Lys", "Myk", "Ark", "Phil", "Eph", "Kal", "Sym", "Per", "Tal", "Xan"]
+land = ["onia", "aia", "essa"]
+city = ["opolis", "os", "ene", "ion", "yra", "akis"]
+coast = ["issos", "aria", "alos"]
+titles = ["{}", "{} League", "Republic of {}"]
+daughters = ["Nea {}", "Ano {}"]
+
+[cultures.archipelago]
+name = "Archipelago"
+roots = ["Sura", "Banda", "Kali", "Jaya", "Mega", "Indra", "Sri", "Wana", "Purwa", "Cakra", "Bima", "Tirta", "Maha"]
+land = ["raya", "tara", "nusa"]
+city = ["karta", "pura", "negara", "baya", "sari", "wangi"]
+coast = ["laut", "pantai", "labuh"]
+titles = ["{}", "{} Federation", "Republic of {}"]
+daughters = ["Tanjung {}", "{} Baru"]

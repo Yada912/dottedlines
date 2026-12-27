@@ -12,7 +12,7 @@ is over the name.
 
 Next to `mod.toml`, add any of the files that exist in `data`: `goods.toml`,
 `terrain.toml`, `buildings.toml`, `vehicles.toml`, `units.toml`, `weapons.toml`,
-`rules.toml` and `names.toml`.
+`rules.toml`, `names.toml` and `icons.toml`.
 
 - To **change** something, repeat its id with only the fields you want to change.
 - To **add** something, use a new id and give every field it needs.
@@ -23,6 +23,17 @@ The files in `data` explain what each field means. If something is wrong, the
 game names the file and the entry. Mods load in the order of their folder names,
 and later ones win. A save keeps the rules it was started with, so changing a mod
 never breaks a running game.
+
+## Structures, names and rivals
+
+- **Icons** are lines and shapes in `icons.toml`. A building picks one by its id.
+- **`water`** keeps a building on a coast. The game offers it only to cities with a
+  big enough sea or lake.
+- **Names** come from cultures in `names.toml`. A new `[cultures.id]` with its own
+  roots and endings appears on the start screen at once.
+- **Difficulty levels** are the `[[ai.levels]]` in `rules.toml`. You can add more.
+- **Speed, height and depth** settings, and what factories add to building speed,
+  are in `rules.toml` too.
 
 ## A new unit, step by step
 
@@ -44,9 +55,9 @@ This is `mods/coastal-war`, which is included and turned off.
 
    ```toml
    # buildings.toml
-   [navy_yard]
+   [coast_guard]
    like = "barracks"
-   name = "Navy yard"
+   name = "Coast guard base"
    cost = 1600
    supports = 4
    ```
@@ -60,7 +71,7 @@ This is `mods/coastal-war`, which is included and turned off.
    name = "Coastal missile battery"
    domain = "land"
    class = "missile_site"
-   from = "navy_yard"
+   from = "coast_guard"
    cost = 1700
    # ... and the rest of its fields
    weapons = ["coastal_missile"]

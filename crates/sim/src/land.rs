@@ -316,7 +316,7 @@ impl Game {
         self.pay(nation, cost)?;
         self.nations[nation as usize].this_month.building -= cost;
         let goods = self.content.goods.len();
-        let name = self.city_name();
+        let name = self.city_name(nation, cell);
         let text = format!("{name} founded");
         self.cities.push(City {
             name,
@@ -327,6 +327,8 @@ impl Game {
             security: 0.3,
             happiness: 0.6,
             crime: 0.1,
+            damage: 0.0,
+            support: 0.0,
             food_met: 1.0,
             comfort_met: 0.0,
             auto: true,
@@ -356,25 +358,6 @@ impl Game {
         self.refresh_borders();
         self.tell(nation, Tone::Good, cell, text);
         Ok(())
-    }
-
-    fn city_name(&mut self) -> String {
-        let names = &self.content.names;
-        let mut name = String::new();
-        for _ in 0..40 {
-            let mut pick = |l: &[String]| {
-                if l.is_empty() {
-                    String::new()
-                } else {
-                    l[self.rng.below(l.len())].clone()
-                }
-            };
-            name = pick(&names.city_start) + &pick(&names.city_mid) + &pick(&names.city_end);
-            if self.cities.iter().all(|c| c.name != name) {
-                break;
-            }
-        }
-        name
     }
 
     pub(crate) fn paint(&mut self, nation: u8, city: u32, cells: &[u32]) -> Done {

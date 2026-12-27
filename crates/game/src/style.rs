@@ -152,16 +152,19 @@ pub fn row(ui: &mut Ui, label: &str, value: impl Into<RichText>) -> Response {
     .response
 }
 
+/// Text on one line, cut off where it would get too wide.
+pub fn line(ui: &Ui, at: egui::Pos2, width: f32, text: &str, size: f32, color: Color32) {
+    let mut job =
+        egui::text::LayoutJob::simple_singleline(text.into(), FontId::proportional(size), color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width);
+    let galley = ui.painter().layout_job(job);
+    ui.painter().galley(at, galley, color);
+}
+
 /// A label that takes a fixed width, so that what follows lines up.
 pub fn label(ui: &mut Ui, width: f32, text: &str) {
     let (rect, _) = ui.allocate_exact_size(vec2(width, 18.0), Sense::hover());
-    ui.painter().text(
-        rect.left_center(),
-        Align2::LEFT_CENTER,
-        text,
-        FontId::proportional(13.0),
-        DIM,
-    );
+    line(ui, rect.left_top() + vec2(0.0, 1.0), width, text, 13.0, DIM);
 }
 
 /// A level from 0 to 1.
@@ -190,6 +193,15 @@ pub fn primary(ui: &mut Ui, text: &str, size: Vec2) -> Response {
         .font(FontId::new(14.0, bold()))
         .color(Color32::from_rgb(5, 20, 30));
     ui.add_sized(size, egui::Button::new(label).fill(ACCENT))
+}
+
+/// The colour for how much of something is left, 0 to 1.
+pub fn health(share: f32) -> Color32 {
+    match share {
+        s if s < 0.35 => BAD,
+        s if s < 0.7 => WARN,
+        _ => GOOD,
+    }
 }
 
 pub fn money(v: f64) -> String {

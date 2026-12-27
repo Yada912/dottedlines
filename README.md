@@ -28,7 +28,9 @@ On Linux you also need the usual X11 or Wayland libraries and OpenGL.
 | M, N | Globe or flat map, nation colours |
 | Click, Shift-drag | Select a unit, or several |
 | Right-click | Send the selected units: move, attack, board or land |
-| G, H | Group, hold |
+| Click a structure | Open it in the bottom bar |
+| G, H | Group, stop |
+| F | Weapons free, tight or hold |
 | V, T | Patrol, strike a place |
 | R, B | Radar and jammers on or off, show radar reach |
 | F5, F9 | Quick save, quick load |
@@ -56,6 +58,11 @@ province, or turn off automatic roads.
 - **Cities:** people need food and comforts. Taxes, crime and facilities affect
   their mood, and happy cities grow.
 - **Buildings:** each has a size (how much it supports) and facilities (how well).
+  Factories speed up all work in their city, in linked cities and in nearby ones.
+  Attacks slow it down.
+- **Control:** the bottom bar builds, shows what is inside each base and ship, and
+  gives orders: weapons free, tight or hold, EMCON, speed, height and depth. Groups
+  can attack, defend or hunt by themselves, against a nation you choose.
 - **Forces:** companies, ships, submarines, flights, satellites and missile silos,
   with technology up to 1995. Each needs a base, costs upkeep, and moves at a pace
   set by the terrain.
@@ -67,7 +74,8 @@ province, or turn off automatic roads.
 - **Missiles:** cruise and ballistic missiles cross the map and can be shot down
   by ground batteries, ships and aircraft.
 - **Landings:** ships carry troops to a coast, and carriers bring aircraft.
-- **Rivals:** computer nations that play by the same rules as you.
+- **Rivals:** up to eleven computer nations, each with its own difficulty. Names of
+  nations and their cities belong together.
 
 Not in yet: the tech tree, a designer for unit variants inside the game, cargo
 aircraft, railways, trading provinces, landings by computer nations, and

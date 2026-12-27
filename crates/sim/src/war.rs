@@ -210,7 +210,6 @@ impl Game {
             let of = |c: u32| self.cities[c as usize].population;
             of(b).total_cmp(&of(a))
         });
-        let Some(&first) = mine.first() else { return };
         // One new base at a time, starting with the kind that costs least.
         let mut bases: Vec<usize> = (0..self.content.buildings.len())
             .filter(|&b| self.content.buildings[b].role == Role::Military)
@@ -228,8 +227,13 @@ impl Game {
                 .iter()
                 .any(|&c| self.cities[c as usize].building(kind).is_some());
             if !have && money > self.content.buildings[kind].cost * 1.8 {
+                // Its biggest city where that makes sense.
+                let fits = |c: &&u32| self.building_site(me, **c, kind, None).is_ok();
+                let Some(&city) = mine.iter().find(fits) else {
+                    continue;
+                };
                 let build = Command::Build {
-                    city: first,
+                    city,
                     kind,
                     cell: None,
                 };
@@ -307,7 +311,10 @@ impl Game {
             }
         }
         let rules = &self.content.rules.war;
-        let (early, chance) = (rules.ai_first_war_year, rules.ai_war_chance);
+        let (early, chance) = (
+            rules.ai_first_war_year,
+            rules.ai_war_chance * self.level(me).war,
+        );
         if self.day() < early.saturating_sub(1) * 365 || !self.enemies(me).is_empty() {
             return;
         }
@@ -336,7 +343,7 @@ impl Game {
                 continue;
             }
             let edge = ours / self.strength(them);
-            if edge > 1.5 && best.is_none_or(|b| edge > b.0) {
+            if edge > self.level(me).war_edge && best.is_none_or(|b| edge > b.0) {
                 best = Some((edge, them));
             }
         }
@@ -345,85 +352,120 @@ impl Game {
         }
     }
 
+    /// Cities of these nations, with a dock where they have one.
+    fn goals(&self, foes: &[u8]) -> Vec<(u32, Option<u32>)> {
+        let theirs = self.cities.iter().filter(|c| foes.contains(&c.owner));
+        theirs
+            .map(|c| (c.cell, c.docks(&self.content).next()))
+            .collect()
+    }
+
+    /// The order that takes a unit against the nearest of these cities.
+    fn advance(&self, u: &Unit, cities: &[(u32, Option<u32>)]) -> Option<Order> {
+        let k = self.kind_of(u);
+        let near = |cells: Vec<u32>| {
+            let grid = &self.world.grid;
+            cells
+                .into_iter()
+                .min_by(|&a, &b| grid.dist(a, u.cell).total_cmp(&grid.dist(b, u.cell)))
+        };
+        let hits_ground = k.weapons.iter().any(|&w| {
+            let w = &self.content.weapons[w];
+            w.targets.contains(&Domain::Land) && w.guidance != Guidance::AntiRadar
+        });
+        Some(match k.domain {
+            Domain::Land => {
+                let r = &self.world.region;
+                let here = r[u.cell as usize];
+                let there = cities
+                    .iter()
+                    .map(|c| c.0)
+                    .filter(|&c| r[c as usize] == here);
+                let goal = near(there.collect())?;
+                if k.captures {
+                    Order::Move(goal)
+                } else if hits_ground {
+                    Order::Strike(goal)
+                } else {
+                    return None;
+                }
+            }
+            Domain::Sea | Domain::Sub => {
+                let ports = cities.iter().filter_map(|c| c.1);
+                let goal = near(ports.collect())?;
+                let grid = &self.world.grid;
+                let sea = grid.within(goal, 2);
+                let sea = sea.into_iter().find(|&c| self.world.is_water(c))?;
+                Order::Patrol(sea)
+            }
+            Domain::Air if hits_ground && u.based.is_some() => {
+                let goal = near(cities.iter().map(|c| c.0).collect())?;
+                let far = self.world.km(goal, u.cell) as f64;
+                if far * 2.1 > k.range_km {
+                    return None;
+                }
+                Order::Strike(goal)
+            }
+            _ => return None,
+        })
+    }
+
     /// Sends idle units against the nearest enemy city.
     fn campaign(&mut self, me: u8) {
-        let foes = self.enemies(me);
-        if foes.is_empty() {
+        let cities = self.goals(&self.enemies(me));
+        if cities.is_empty() {
             return;
         }
-        let cities: Vec<(u32, Option<u32>)> = self
-            .cities
-            .iter()
-            .filter(|c| foes.contains(&c.owner))
-            .map(|c| (c.cell, c.port(&self.content).map(|b| b.cell)))
-            .collect();
         let mut orders = Vec::new();
         for u in self.units.iter().filter(|u| u.owner == me) {
             let k = self.kind_of(u);
             let idle = u.order == Order::Hold && u.aboard.is_none() && u.hp > k.hp * 0.6;
             // Every third unit stays to guard, and moves are spread over days.
-            if !idle || k.speed_kmh == 0.0 || !(self.day() + u.id as u64).is_multiple_of(3) {
+            if !idle
+                || k.speed_kmh == 0.0
+                || !(self.day() + u.id as u64).is_multiple_of(3)
+                || (k.domain == Domain::Land && u.id.is_multiple_of(3))
+            {
                 continue;
             }
-            let near = |cells: Vec<u32>| {
-                let grid = &self.world.grid;
-                cells
-                    .into_iter()
-                    .min_by(|&a, &b| grid.dist(a, u.cell).total_cmp(&grid.dist(b, u.cell)))
-            };
-            let hits_ground = k.weapons.iter().any(|&w| {
-                let w = &self.content.weapons[w];
-                w.targets.contains(&Domain::Land) && w.guidance != Guidance::AntiRadar
-            });
-            let order = match k.domain {
-                Domain::Land if u.id % 3 != 0 => {
-                    let r = &self.world.region;
-                    let here = r[u.cell as usize];
-                    let there = cities
-                        .iter()
-                        .map(|c| c.0)
-                        .filter(|&c| r[c as usize] == here);
-                    let Some(goal) = near(there.collect()) else {
-                        continue;
-                    };
-                    if k.captures {
-                        Order::Move(goal)
-                    } else if hits_ground {
-                        Order::Strike(goal)
-                    } else {
-                        continue;
-                    }
-                }
-                Domain::Sea | Domain::Sub => {
-                    let ports = cities.iter().filter_map(|c| c.1);
-                    let Some(goal) = near(ports.collect()) else {
-                        continue;
-                    };
-                    let grid = &self.world.grid;
-                    let sea = grid.within(goal, 2);
-                    let Some(sea) = sea.into_iter().find(|&c| self.world.is_water(c)) else {
-                        continue;
-                    };
-                    Order::Patrol(sea)
-                }
-                Domain::Air if hits_ground && u.based.is_some() => {
-                    let Some(goal) = near(cities.iter().map(|c| c.0).collect()) else {
-                        continue;
-                    };
-                    let far = self.world.km(goal, u.cell) as f64;
-                    if far * 2.1 > k.range_km {
-                        continue;
-                    }
-                    Order::Strike(goal)
-                }
-                _ => continue,
-            };
-            orders.push((u.id, order));
+            if let Some(order) = self.advance(u, &cities) {
+                orders.push((u.id, order));
+            }
         }
         // Finding ways over a big map takes time, so only a few go each day.
         for (id, order) in orders.into_iter().take(4) {
             let units = vec![id];
             let _ = self.apply(me, Command::Order { units, order });
+        }
+    }
+
+    /// Runs every hour: idle units with the mission to attack set off.
+    pub(crate) fn run_missions(&mut self) {
+        let hour = self.step / STEPS_PER_HOUR;
+        let mut orders = Vec::new();
+        for u in &self.units {
+            let k = self.kind_of(u);
+            if u.plan.mission != Mission::Attack
+                || u.order != Order::Hold
+                || u.aboard.is_some()
+                || k.speed_kmh == 0.0
+                || u.hp <= k.hp * u.plan.low.max(0.5)
+                || !(hour + u.id as u64).is_multiple_of(6)
+            {
+                continue;
+            }
+            // Only its chosen nation, if it has one.
+            let mut foes = self.enemies(u.owner);
+            if let Some(a) = u.plan.against {
+                foes.retain(|&f| f == a);
+            }
+            if let Some(order) = self.advance(u, &self.goals(&foes)) {
+                orders.push((u.owner, u.id, order));
+            }
+        }
+        for (owner, id, order) in orders {
+            let units = vec![id];
+            let _ = self.apply(owner, Command::Order { units, order });
         }
     }
 
