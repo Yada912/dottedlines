@@ -237,7 +237,14 @@ fn painted_cells_keep_their_province() {
     };
     g.apply(PLAYER, expand).unwrap();
     days(&mut g, 60);
-    let b = found(&mut g);
+    // As far away as it can be, so that it gets land of its own.
+    let cell = (0..g.owner.len() as u32)
+        .filter(|&c| g.can_found(PLAYER, c).is_ok())
+        .max_by_key(|&c| (g.world.grid.dist(home, c) * 10.0) as u32)
+        .unwrap();
+    g.apply(PLAYER, Command::FoundCity { cell, at: None })
+        .unwrap();
+    let b = g.cities.len() as u32 - 1;
     let cell = (0..g.owner.len() as u32)
         .find(|&c| g.province[c as usize] == b && c != g.cities[b as usize].cell)
         .unwrap();

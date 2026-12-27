@@ -19,6 +19,8 @@
 #   jam_km            weakens enemy radar and radar-guided missiles around it
 #   signature         how visible it is, 1 is normal; also noise for submarines
 #   captures          can take land and cities
+#   icebreaker        opens a way through sea ice for other ships. Only harbours
+#                     near ice can build it
 #   amphibious        fights at full strength right after a landing
 #   lift              land units it carries
 #   hangar            aircraft it carries
@@ -337,6 +339,25 @@ weapons = ["torpedo", "submarine_missile"]
 signature = 0.4
 ai_weight = 0
 tech = "sub_missiles"
+
+[icebreaker]
+name = "Icebreaker"
+domain = "sea"
+class = "transport"
+from = "naval_yard"
+cost = 2600
+build_days = 60
+upkeep_per_year = 340
+repair_cost = 1300
+hp = 210
+speed_kmh = 28
+weapons = ["ship_gun"]
+sight_km = 60
+radar_sea_km = 80
+pad = true
+hangar = 1
+icebreaker = true
+ai_weight = 0
 
 [landing_ship]
 name = "Amphibious assault ship"

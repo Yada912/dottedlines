@@ -5,7 +5,7 @@ use std::io::Read;
 use std::path::Path;
 
 /// The number goes up whenever the format changes.
-const HEADER: &[u8] = b"DOTTEDLINES 9\n";
+const HEADER: &[u8] = b"DOTTEDLINES 10\n";
 
 impl Game {
     pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
@@ -25,6 +25,7 @@ impl Game {
             postcard::from_bytes(body).map_err(|e| format!("The save is damaged: {e}"))?;
         game.land_version = 1;
         game.refresh_roads();
+        game.refresh_ice();
         Ok(game)
     }
 

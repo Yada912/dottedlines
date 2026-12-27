@@ -1,8 +1,11 @@
 //! Weather belongs to the climate of the world, and matters.
 
+use dl_sim::content::Role;
+use dl_sim::game::PLAYER;
+use dl_sim::units::Order;
 use dl_sim::weather::{On, Sky};
 use dl_sim::worldgen::MapSpec;
-use dl_sim::{Content, Game, Shape, World};
+use dl_sim::{Command, Content, Game, Shape, World};
 use std::path::Path;
 
 fn game() -> Game {
@@ -95,4 +98,122 @@ fn a_storm_blinds_slows_and_grounds() {
     assert!(g.grounded_by(at).is_some());
     assert_eq!(g.sky_effect(away, |k| k.sight), 1.0);
     assert!(g.grounded_by(away).is_none());
+}
+
+fn unit(g: &Game, id: &str) -> usize {
+    g.content.units.iter().position(|u| u.id == id).unwrap()
+}
+
+/// Sends a ship and says whether there is a way.
+fn sail(g: &mut Game, ship: u32, to: u32) -> Result<(), String> {
+    let order = Command::Order {
+        units: vec![ship],
+        order: Order::Move(to),
+        at: None,
+    };
+    g.apply(PLAYER, order)
+}
+
+#[test]
+fn ice_stops_ships_until_an_icebreaker_opens_it() {
+    let mut g = game();
+    g.skies.clear();
+    g.content.skies.clear();
+    g.nations[0].money = 1e7;
+    let grid = &g.world.grid;
+    let cells = 0..g.owner.len() as u32;
+    // Open water at the edge of the ice, and a place some way into it.
+    let (open, ice) = cells
+        .filter(|&c| g.world.is_water(c) && !g.is_frozen(c))
+        .find_map(|c| {
+            let near = grid.within(c, 4).into_iter().find(|&x| {
+                g.is_frozen(x)
+                    && grid.dist(c, x) > 3.0
+                    && grid.within(x, 2).iter().all(|&y| g.is_frozen(y))
+            });
+            Some((c, near?))
+        })
+        .expect("a world with ice");
+    g.nations[0].started = true;
+    let kinds = [unit(&g, "frigate"), unit(&g, "icebreaker")];
+    let [ship, breaker] = kinds.map(|k| g.add_unit(PLAYER, 0, k, open));
+    let refused = sail(&mut g, ship, ice).unwrap_err();
+    assert!(refused.contains("icebreaker"), "{refused}");
+    sail(&mut g, breaker, ice).unwrap();
+    for _ in 0..24 * 4 {
+        g.step();
+        if g.unit(breaker).unwrap().cell == ice {
+            break;
+        }
+    }
+    assert_eq!(g.unit(breaker).unwrap().cell, ice);
+    assert!(g.has_channel(ice));
+    sail(&mut g, ship, ice).unwrap();
+}
+
+#[test]
+fn harbours_near_ice_keep_their_own_icebreakers() {
+    let mut g = game();
+    g.skies.clear();
+    g.content.skies.clear();
+    let grid = &g.world.grid;
+    let coast: Vec<u32> = (0..g.owner.len() as u32)
+        .filter(|&c| g.world.is_coast(c) && g.can_start(c).is_ok())
+        .collect();
+    let icy = |c: u32| grid.within(c, 2).iter().any(|&x| g.freezes(x));
+    let cold = *coast.iter().find(|&&c| icy(c)).expect("a cold coast");
+    let warm = |c: &&u32| g.world.lat(**c).abs() < 15.0;
+    let warm = *coast.iter().find(warm).expect("a warm coast");
+    g.nations[0].started = true;
+    g.nations[0].money = 1e7;
+    let port = g.content.building(Role::Port);
+    let breaker = unit(&g, "icebreaker");
+    let yard = g.content.units[breaker].from;
+    for cell in [cold, warm] {
+        g.owner[cell as usize] = PLAYER;
+        g.apply(PLAYER, Command::FoundCity { cell, at: None })
+            .unwrap();
+        let city = g.cities.len() as u32 - 1;
+        g.add_building(city, port, cell, 2, 1);
+        g.add_building(city, yard, cell, 2, 1);
+    }
+    for _ in 0..48 {
+        g.step();
+    }
+    assert!(g.has_breakers(0) && !g.has_breakers(1));
+    let design = |g: &Game| {
+        let mut all = g.science(PLAYER).designs.iter();
+        all.position(|d| d.kind == breaker).unwrap()
+    };
+    let d = design(&g);
+    let refused = g.can_raise(PLAYER, 1, d, None).unwrap_err();
+    assert!(refused.contains("ice"), "{refused}");
+    let near = g.can_raise(PLAYER, 0, d, None);
+    assert!(near.is_ok(), "{near:?}");
+}
+
+#[test]
+fn cyclones_turn_away_from_the_equator() {
+    let mut g = game();
+    let cyclone = kind(&g, "Cyclone");
+    let mut first = std::collections::BTreeMap::new();
+    let (mut away, mut toward) = (0, 0);
+    for _ in 0..60 * 4 {
+        for _ in 0..6 {
+            g.step();
+        }
+        for s in g.skies.iter().filter(|s| s.kind == cyclone) {
+            // The time it formed tells storms apart.
+            let born = (g.tick as f32 - s.age) as i64;
+            let lat = g.world.lat(s.cell).abs();
+            let start = *first.entry((born, s.bend.to_bits())).or_insert(lat);
+            if s.age > 48.0 {
+                *(if lat > start { &mut away } else { &mut toward }) += 1;
+            }
+        }
+    }
+    assert!(
+        away > 5 && away > toward * 5,
+        "{away} away, {toward} toward"
+    );
 }

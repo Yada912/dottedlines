@@ -34,7 +34,7 @@ On Linux you also need the usual X11 or Wayland libraries and OpenGL.
 | V, T | Patrol, strike a place |
 | L | Technology, unit designs and divisions |
 | I | Spies: networks, espionage and sabotage |
-| K | Show or hide the weather |
+| K | Weather: clouds, temperature, rain and sea ice |
 | R, B | Radar and jammers on or off, show radar reach |
 | F5, F9 | Quick save, quick load |
 | Esc | Cancel |
@@ -102,6 +102,11 @@ province, or turn off automatic roads.
   A patrol keeps to a zone, meets enemies in it and can fly in turns. With air
   refuelling on, tankers go along. You can also place refuelling points yourself.
 - **Landings:** ships carry troops to a coast, and carriers bring aircraft.
+- **Worlds:** continents drift and collide, which raises mountain chains, island arcs
+  behind deep trenches, volcanic chains and archipelagos. Rivers run from the wet
+  mountains to the sea.
+- **Sea ice:** cold seas freeze in winter and close to ships. Harbours near ice keep
+  icebreakers of their own, and an icebreaker ship opens a way for your fleet.
 - **Weather:** rain, cyclones, gales, snow, sandstorms and fog follow the climate of
   the world and the season, so deserts are dry and green land is wet. They slow
   units and trade, hide them from eyes and radar, change harvests, and storms keep

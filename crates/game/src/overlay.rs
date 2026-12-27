@@ -317,6 +317,16 @@ impl Play {
                 painter.circle(p, r, light, Stroke::new(1.0, BACK));
             } else {
                 ship(painter, p, dir, 7.5 * scale, light, v.settlers.is_some());
+                // A harbour icebreaker goes ahead of ships in the ice.
+                if let Place::Moving { path, at, .. } = &v.place
+                    && self
+                        .game
+                        .has_channel(path[(*at as usize).min(path.len() - 1)])
+                    && size > 8.0
+                {
+                    let front = p + dir * 17.0 * scale;
+                    ship(painter, front, dir, 5.5 * scale, WARN, false);
+                }
                 if let Some(c) = &v.cargo
                     && size > 8.0
                 {

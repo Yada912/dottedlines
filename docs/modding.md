@@ -86,7 +86,8 @@ breaks = 60
 ```
 
 How much weather there is, what networks and agencies cost, and how trust grows and
-heals are in `rules.toml`, `[weather]` and `[spies]`.
+heals are in `rules.toml`, `[weather]` and `[spies]`. Sea ice is in `[ice]`, and a unit
+with `icebreaker = true` opens a way through it.
 
 ## A new unit, step by step
 

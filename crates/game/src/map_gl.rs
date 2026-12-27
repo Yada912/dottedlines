@@ -33,6 +33,8 @@ pub struct Land<'a> {
 pub struct Paint {
     /// How strongly nations colour their land.
     pub tint: f32,
+    /// The ground shows a chart from [`MapGl::set_ground`].
+    pub chart: bool,
     pub nations: Vec<f32>,
     pub skies: Skies,
 }
@@ -94,10 +96,13 @@ impl MapGl {
             let mut heights = world.height.clone();
             heights.resize(rows * ROW, -1.0);
             let mut ground = vec![0u8; rows * ROW * 4];
-            for (i, t) in world.terrain.iter().enumerate() {
-                if let Some(t) = content.terrain.get(*t as usize) {
-                    ground[i * 4..i * 4 + 3].copy_from_slice(&tone(t.color, world, i));
-                }
+            for (to, c) in ground
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(terrain_colors(world, content))
+            {
+                to[..3].copy_from_slice(&c);
             }
             let height = texture(
                 gl,
@@ -135,6 +140,31 @@ impl MapGl {
                 land,
                 rows,
             })
+        }
+    }
+
+    /// Replaces the colours of the ground, one for each cell.
+    pub fn set_ground(&self, gl: &glow::Context, colors: &[[u8; 3]]) {
+        let mut data = vec![0u8; self.rows * ROW * 4];
+        for (to, c) in data.as_chunks_mut::<4>().0.iter_mut().zip(colors) {
+            to[..3].copy_from_slice(c);
+        }
+        // SAFETY: `data` holds exactly `ROW * rows` texels of 4 bytes.
+        unsafe {
+            gl.bind_texture(glow::TEXTURE_2D, Some(self.ground));
+            gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
+            gl.tex_sub_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                0,
+                0,
+                ROW as i32,
+                self.rows as i32,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(Some(&data)),
+            );
+            gl.bind_texture(glow::TEXTURE_2D, None);
         }
     }
 
@@ -218,6 +248,7 @@ impl MapGl {
             gl.uniform_1_f32(at("u_cell_size").as_ref(), view.cell_size);
             gl.uniform_1_f32(at("u_pixels").as_ref(), pixels);
             gl.uniform_1_f32(at("u_tint").as_ref(), paint.tint);
+            gl.uniform_1_i32(at("u_chart").as_ref(), paint.chart as i32);
             gl.uniform_3_f32_slice(at("u_nations").as_ref(), &paint.nations);
             let n = skies.at.len().min(MAX_SKIES);
             gl.uniform_1_i32(at("u_skies").as_ref(), n as i32);
@@ -265,6 +296,15 @@ impl MapGl {
             }
         }
     }
+}
+
+/// What the ground looks like, cell by cell.
+pub fn terrain_colors(world: &World, content: &Content) -> Vec<[u8; 3]> {
+    let of = |(i, t): (usize, &u8)| {
+        let t = content.terrain.get(*t as usize);
+        t.map_or([0; 3], |t| tone(t.color, world, i))
+    };
+    world.terrain.iter().enumerate().map(of).collect()
 }
 
 /// The colour of the ground: drier places a little sandier, wetter ones greener.

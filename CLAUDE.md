@@ -38,6 +38,8 @@ Don't read whole source files, `Cargo.lock` or `data/maps`.
   `kind_of(unit)` or `standard(nation, design)`, not from `content.units`.
 - **Division preset:** only `data/divisions.toml`; the work is in `division.rs`.
 - **Weather:** a kind only in `data/weather.toml`, effects in `weather.rs` (`sky_effect`).
+- **World shape:** `plates.rs`; look at it with `cargo run --release -p dl-sim --example world`.
+- **Sea ice:** `ice.rs`, numbers in `[ice]` of `data/rules.toml`. Charts: `charts.rs`.
 - **Spy operation:** only `data/spies.toml`; a new effect goes in `spies.rs`.
 - **Class of unit:** `Class` in `content.rs`, a symbol in `symbols.rs`.
 - **Panel:** `hud.rs` for economy, `forces.rs` for military, `lab.rs` for technology,

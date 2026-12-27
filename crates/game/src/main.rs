@@ -4,6 +4,7 @@
 
 mod app;
 mod bar;
+mod charts;
 mod forces;
 mod hud;
 mod lab;

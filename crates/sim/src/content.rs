@@ -163,6 +163,7 @@ pub struct VehicleKind {
 pub struct Rules {
     pub tech: TechRules,
     pub weather: WeatherRules,
+    pub ice: crate::ice::IceRules,
     pub spies: SpyRules,
     pub division: DivisionRules,
     pub start_money: f64,
@@ -547,6 +548,7 @@ pub struct UnitKind {
     pub signature: f32,
     pub captures: bool,
     pub amphibious: bool,
+    pub icebreaker: bool,
     pub lift: usize,
     pub hangar: usize,
     /// Km of flight it gives others for each km of its own fuel; 0 is no tanker.
@@ -760,6 +762,8 @@ struct RawUnit {
     captures: bool,
     #[serde(default)]
     amphibious: bool,
+    #[serde(default)]
+    icebreaker: bool,
     #[serde(default)]
     lift: usize,
     #[serde(default)]
@@ -1099,6 +1103,7 @@ impl Content {
                 signature: u.signature,
                 captures: u.captures,
                 amphibious: u.amphibious,
+                icebreaker: u.icebreaker,
                 lift: u.lift,
                 hangar: u.hangar,
                 tanker: u.tanker,

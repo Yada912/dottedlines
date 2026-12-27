@@ -14,7 +14,9 @@ impl Game {
             return None;
         }
         let shore = self.world.grid.near(c).any(|n| !self.world.is_water(n));
-        Some(if shore { 135 } else { 100 })
+        // Ice that comes every winter is worth a detour.
+        let ice = if self.freezes(c) { 120 } else { 0 };
+        Some(ice + if shore { 135 } else { 100 })
     }
 
     fn harbour(&self, city: u32) -> Option<u32> {
@@ -395,6 +397,14 @@ impl Game {
             }
             _ => 1.0,
         };
+        let slowed = match &v.place {
+            Place::Moving { path, at, .. }
+                if self.frozen[path[(*at as usize).min(path.len() - 1)] as usize] =>
+            {
+                slowed * self.content.rules.ice.channel_speed
+            }
+            _ => slowed,
+        };
         let science = self.science(v.owner);
         k.speed_kmh * better * slowed as f64 * science.bonus(crate::tech::Bonus::Transport)
     }
@@ -701,7 +711,11 @@ impl Game {
         let mut best: Option<(f64, usize, u32, Option<Cargo>)> = None;
         let mut way_home = None;
         for (l, lane) in self.lanes.iter().enumerate() {
-            if lane.mode != kind.mode || !lane.usable() || !self.lane_safe(lane, v.owner) {
+            if self.icebound(lane)
+                || lane.mode != kind.mode
+                || !lane.usable()
+                || !self.lane_safe(lane, v.owner)
+            {
                 continue;
             }
             let Some(to) = lane.other(city) else { continue };

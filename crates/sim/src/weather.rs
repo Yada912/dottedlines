@@ -40,6 +40,9 @@ pub struct SkyKind {
     pub size: f32,
     pub days: [f32; 2],
     pub speed: f32,
+    /// How strongly it turns away from the equator.
+    #[serde(default)]
+    pub poleward: f32,
     pub look: Look,
     #[serde(deserialize_with = "crate::content::de_color")]
     pub color: crate::content::Rgb,
@@ -109,22 +112,33 @@ impl Sky {
 impl Game {
     /// Degrees C on a cell at this time of the year.
     pub fn temperature(&self, cell: u32) -> f32 {
+        self.temperature_on(cell, self.day() as f32 + self.tick as f32 % 24.0 / 24.0)
+    }
+
+    fn temperature_on(&self, cell: u32, day: f32) -> f32 {
         let w = &self.world;
         let mean = w.temp[cell as usize] as f32;
         let lat = w.lat(cell);
-        let day = self.day() as f32 + self.tick as f32 % 24.0 / 24.0;
         // Warmest in late July in the north, and in late January in the south.
         let time = libm::cosf((day - 205.0) / 365.0 * TAU);
         let sea = if w.is_water(cell) { 0.35 } else { 1.0 };
         mean + self.content.rules.weather.season * (lat / 60.0).clamp(-1.3, 1.3) * time * sea
     }
 
+    /// How thick the ice on a sea cell is, 0 to 1. It follows the cold by some
+    /// weeks, so it is thickest at the end of winter.
+    pub(crate) fn ice_on(&self, cell: u32, day: u64) -> f32 {
+        let t = self.temperature_on(cell, day as f32 - 35.0);
+        ((-2.0 - t) / 5.0).clamp(0.0, 1.0)
+    }
+
     /// How much snow or ice lies on a cell, 0 to 1.
     pub fn snow(&self, cell: u32) -> f32 {
-        let t = self.temperature(cell);
         if self.world.is_water(cell) {
-            return ((-3.0 - t) / 5.0).clamp(0.0, 1.0);
+            let open = if self.has_channel(cell) { 0.3 } else { 1.0 };
+            return self.ice_on(cell, self.day()) * open;
         }
+        let t = self.temperature(cell);
         let wet = self.world.rain[cell as usize] as f32 / 100.0;
         ((1.0 - t) / 6.0).clamp(0.0, 1.0) * (wet * 4.0).clamp(0.15, 1.0)
     }
@@ -257,7 +271,14 @@ impl Game {
             let k = &self.content.skies[s.kind];
             let grid = &self.world.grid;
             let up = if grid.is_globe() { s.pos } else { Vec3::Z };
-            let way = Quat::from_axis_angle(up, s.bend) * wind(grid, s.pos, self.world.lat(s.cell));
+            let lat = self.world.lat(s.cell);
+            let north = if grid.is_globe() {
+                (Vec3::Y - s.pos * s.pos.y).normalize_or_zero()
+            } else {
+                Vec3::Y
+            };
+            let away = north * k.poleward * lat.signum();
+            let way = Quat::from_axis_angle(up, s.bend) * (wind(grid, s.pos, lat) + away);
             let step = way.normalize_or_zero() * k.speed * grid.spacing / self.world.cell_km;
             let pos = s.pos + step;
             let pos = if grid.is_globe() {

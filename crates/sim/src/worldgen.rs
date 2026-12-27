@@ -4,7 +4,7 @@
 
 use crate::content::Content;
 use crate::grid::{Grid, NONE, Shape};
-use crate::noise::{Rng, fbm, value};
+use crate::noise::{fbm, value};
 use glam::{Vec3, vec3};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
@@ -141,13 +141,13 @@ impl World {
         let space = Space::new(&grid, spec);
         let mut height = match &spec.heights {
             Some(h) => sample(&grid, h),
-            None => plates(&grid, &space, spec),
+            None => crate::plates::heights(&grid, &space, spec),
         };
         for s in &spec.straits {
             carve(&grid, spec, *s, &mut height);
         }
         if spec.heights.is_none() {
-            islands(&grid, spec, content.rules.world.islands, &mut height);
+            crate::plates::islands(&grid, spec, content.rules.world.islands, &mut height);
         }
         fill_lakes(&grid, &mut height);
 
@@ -203,10 +203,10 @@ impl World {
 
 /// Cell positions scaled so that noise and distances look the same on a globe,
 /// on a flat map and at every map size.
-struct Space {
-    at: Vec<Vec3>,
+pub(crate) struct Space {
+    pub(crate) at: Vec<Vec3>,
     /// Distance between neighbours in this space.
-    step: f32,
+    pub(crate) step: f32,
 }
 
 impl Space {
@@ -285,181 +285,7 @@ fn carve(grid: &Grid, spec: &MapSpec, [lon0, lat0, lon1, lat1]: [f32; 4], height
     }
 }
 
-/// Heights from drifting plates: colliding plates raise mountains, trenches and
-/// island arcs, and noise breaks up the edges.
-fn plates(grid: &Grid, space: &Space, spec: &MapSpec) -> Vec<f32> {
-    let n = grid.len();
-    let mut rng = Rng::new(spec.seed);
-    let seed = rng.next();
-
-    struct Plate {
-        continent: bool,
-        axis: Vec3,
-        area: usize,
-        speed: f32,
-    }
-    let count = 14 + rng.below(9);
-    let mut plates: Vec<Plate> = (0..count)
-        .map(|_| {
-            let r = vec3(
-                rng.range(-1.0, 1.0),
-                rng.range(-1.0, 1.0),
-                rng.range(-1.0, 1.0),
-            );
-            Plate {
-                continent: false,
-                axis: r.normalize_or(Vec3::Y) * rng.range(0.4, 1.0),
-                area: 0,
-                speed: rng.range(0.6, 1.6),
-            }
-        })
-        .collect();
-
-    // Grow every plate outwards at its own speed over uneven ground.
-    let mut plate = vec![usize::MAX; n];
-    let mut queue = BinaryHeap::new();
-    for i in 0..count {
-        queue.push((Reverse(0u32), rng.below(n) as u32, i));
-    }
-    while let Some((Reverse(d), c, p)) = queue.pop() {
-        if plate[c as usize] != usize::MAX {
-            continue;
-        }
-        plate[c as usize] = p;
-        plates[p].area += 1;
-        for m in grid.near(c) {
-            if plate[m as usize] == usize::MAX {
-                let rough = 1.0 + 0.9 * value(seed ^ 3, space.at[m as usize] * 7.0);
-                let step = 1000.0 * rough.max(0.1) / plates[p].speed;
-                queue.push((Reverse(d + step as u32), m, p));
-            }
-        }
-    }
-
-    // Enough plates carry continents to hold the land we want.
-    let mut order: Vec<usize> = (0..count).collect();
-    for i in (1..count).rev() {
-        order.swap(i, rng.below(i + 1));
-    }
-    let mut held = 0;
-    for p in order {
-        if (held as f32) < (spec.land + 0.06) * n as f32 {
-            plates[p].continent = true;
-            held += plates[p].area;
-        }
-    }
-
-    // How hard the plates push at each border cell.
-    let drift = |p: usize, c: usize| {
-        let axis = plates[p].axis;
-        if grid.is_globe() {
-            axis.cross(grid.pos[c])
-        } else {
-            vec3(axis.x, axis.y, 0.0)
-        }
-    };
-    let mut push = vec![0.0f32; n];
-    let mut from = vec![NONE; n];
-    let mut steps = vec![0u32; n];
-    let mut wave = Vec::new();
-    for c in 0..n {
-        let mut strongest = 0.0f32;
-        for m in grid.near(c as u32) {
-            let m = m as usize;
-            let (p, q) = (plate[c], plate[m]);
-            if p == q {
-                continue;
-            }
-            let along = (grid.pos[m] - grid.pos[c]).normalize();
-            let closing = (drift(p, c) - drift(q, m)).dot(along);
-            let effect = match (closing > 0.0, plates[p].continent, plates[q].continent) {
-                (true, true, true) => 1.0,
-                (true, true, false) => 0.85,
-                (true, false, true) => -0.45,
-                (true, false, false) => 0.5 * (p > q) as u8 as f32,
-                (false, true, true) => -0.4,
-                (false, true, false) => 0.0,
-                (false, false, _) => 0.12,
-            };
-            let v = closing.abs().min(1.4) * effect;
-            if v.abs() > strongest.abs() {
-                strongest = v;
-            }
-        }
-        if strongest != 0.0 {
-            push[c] = strongest;
-            from[c] = c as u32;
-            wave.push(c as u32);
-        }
-    }
-    let mut i = 0;
-    while i < wave.len() {
-        let c = wave[i] as usize;
-        i += 1;
-        for m in grid.near(c as u32) {
-            if from[m as usize] == NONE {
-                from[m as usize] = from[c];
-                steps[m as usize] = steps[c] + 1;
-                wave.push(m);
-            }
-        }
-    }
-    let mut lift: Vec<f32> = (0..n)
-        .map(|c| {
-            if from[c] == NONE {
-                return 0.0;
-            }
-            let width = 0.10 * (1.0 + 0.6 * fbm(seed ^ 5, space.at[c] * 4.0, 2));
-            let d = steps[c] as f32 * space.step / width.max(0.02);
-            push[from[c] as usize] * libm::expf(-d * d)
-        })
-        .collect();
-    let mut base: Vec<f32> = (0..n)
-        .map(|c| {
-            if plates[plate[c]].continent {
-                0.34
-            } else {
-                -0.5
-            }
-        })
-        .collect();
-    let rounds = |radius: f32| ((radius / space.step) * (radius / space.step)).max(1.0) as u32;
-    smooth(grid, &mut lift, rounds(0.022));
-    smooth(grid, &mut base, rounds(0.07));
-
-    let raw: Vec<f32> = (0..n)
-        .map(|c| {
-            let p = space.at[c] + Vec3::splat(40.0);
-            let warp = vec3(
-                fbm(seed ^ 21, p * 1.7, 3),
-                fbm(seed ^ 22, p * 1.7, 3),
-                fbm(seed ^ 23, p * 1.7, 3),
-            );
-            let q = p + warp * 0.35;
-            let ridge = 1.0 - fbm(seed ^ 31, q * 6.0, 4).abs() * 1.6;
-            base[c]
-                + 0.55 * fbm(seed ^ 41, q * 1.9, 6)
-                + 0.10 * fbm(seed ^ 42, q * 9.0, 3)
-                + lift[c] * (0.35 + 0.55 * ridge.max(0.0))
-        })
-        .collect();
-
-    let mut sorted = raw.clone();
-    sorted.sort_by(f32::total_cmp);
-    let sea = sorted[(((1.0 - spec.land) * n as f32) as usize).min(n - 1)];
-    let (low, high) = (sorted[0], sorted[n - 1]);
-    raw.iter()
-        .map(|v| {
-            if *v > sea {
-                12.0 + 5600.0 * libm::powf((v - sea) / (high - sea).max(1e-6), 1.75)
-            } else {
-                -30.0 - 6000.0 * libm::powf((sea - v) / (sea - low).max(1e-6), 1.2)
-            }
-        })
-        .collect()
-}
-
-fn smooth(grid: &Grid, field: &mut Vec<f32>, rounds: u32) {
+pub(crate) fn smooth(grid: &Grid, field: &mut Vec<f32>, rounds: u32) {
     for _ in 0..rounds {
         let next = (0..field.len())
             .map(|c| {
@@ -572,7 +398,7 @@ fn rainfall(
     let mut wet: Vec<f32> = water.iter().map(|w| *w as u8 as f32).collect();
     let rounds = (1.2 / space.step).clamp(16.0, 160.0) as u32;
     let keep: Vec<f32> = (0..n)
-        .map(|c| libm::expf(-space.step / (0.95 * belt(lat[c]))))
+        .map(|c| libm::expf(-space.step / (1.5 * belt(lat[c]))))
         .collect();
     let climb = |c: usize| {
         let before = upwind[c].map(|m| height[m].max(0.0));
@@ -635,7 +461,7 @@ fn rivers(
             flow[to[c] as usize] += flow[c];
         }
     }
-    let least = (0.0035 / (space.step * space.step)).clamp(8.0, 400.0);
+    let least = (0.0024 / (space.step * space.step)).clamp(8.0, 400.0);
     let mut size = vec![0u8; n];
     for c in 0..n {
         if !water[c] && flow[c] > least {
@@ -645,39 +471,6 @@ fn rivers(
         }
     }
     (size, to)
-}
-
-/// Scatters islands of one to a few cells over the open sea, in loose chains.
-fn islands(grid: &Grid, spec: &MapSpec, per_1000: f32, height: &mut [f32]) {
-    let mut rng = Rng::new(spec.seed ^ 0x15_1a9d);
-    let sea = height.iter().filter(|h| **h <= 0.0).count();
-    let mut left = (sea as f32 * per_1000 / 1000.0) as usize;
-    let mut tries = left * 30;
-    while left > 0 && tries > 0 {
-        let mut at = rng.below(grid.len()) as u32;
-        for _ in 0..1 + rng.below(5) {
-            tries = tries.saturating_sub(1);
-            // Room for ships on every side.
-            let open = grid
-                .within(at, 2)
-                .iter()
-                .all(|&c| height[c as usize] <= 0.0);
-            if open && left > 0 {
-                left -= 1;
-                height[at as usize] = rng.range(20.0, 420.0);
-                for n in grid.near(at).collect::<Vec<_>>() {
-                    let h = &mut height[n as usize];
-                    *h = if rng.f32() < 0.16 {
-                        rng.range(10.0, 160.0)
-                    } else {
-                        h.max(-90.0)
-                    };
-                }
-            }
-            let ring = grid.within(at, 4);
-            at = ring[rng.below(ring.len())];
-        }
-    }
 }
 
 /// How deep the sea may be for a deposit.

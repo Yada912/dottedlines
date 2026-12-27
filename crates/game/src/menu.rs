@@ -242,6 +242,7 @@ impl Menu {
                 &p.camera,
                 Paint {
                     tint: 0.0,
+                    chart: false,
                     nations: vec![0.0; MAX_NATIONS * 3],
                     skies: Skies::default(),
                 },

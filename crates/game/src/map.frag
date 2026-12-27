@@ -17,6 +17,7 @@ uniform int u_skies;
 uniform vec4 u_sky_at[48];    // place and radius, in cells
 uniform vec4 u_sky_look[48];  // colour; look (0 cloud, 1 swirl, 2 haze, 3 snow) + force
 uniform float u_time;
+uniform int u_chart;          // the ground texture holds a chart, not terrain
 
 out vec4 color;
 
@@ -118,6 +119,16 @@ vec3 weather(vec3 c) {
     return c;
 }
 
+// Heights with ridges and gullies that the map is too coarse to hold.
+float relief(float height, vec3 place) {
+    float rugged = smoothstep(700.0, 2600.0, height);
+    float a = 1.0 - abs(noise(place * 1.9 + 5.0));
+    float b = 1.0 - abs(noise(place * 4.7 + 9.0));
+    float carved = a * a * 0.7 + b * b * 0.35;
+    if (u_cell_size > 40.0) carved += (1.0 - abs(noise(place * 12.0))) * 0.13;
+    return height / 1000.0 + carved * (0.12 + 2.3 * rugged);
+}
+
 void main() {
     vec3 b = v_corner;
     vec3 h = vec3(
@@ -151,7 +162,17 @@ void main() {
         steps += smoothstep(3300.0, 3400.0, depth);
         c = mix(vec3(0.098, 0.192, 0.255), vec3(0.035, 0.078, 0.122), steps / 3.0);
         c += vec3(0.035, 0.06, 0.065) * smoothstep(-0.7, 0.0, shore) * step(0.5, mixed);
-        c = mix(c, vec3(0.40, 0.48, 0.53), smoothstep(0.3, 0.7, snow + rough * 0.5) * 0.7);
+        // Pack ice: floes with dark cracks between them.
+        float crack = abs(noise(v_place * 1.6)) + 0.12 * smoothstep(-0.1, 0.5, noise(v_place * 0.7 + 4.0));
+        float near = smoothstep(9.0, 26.0, u_cell_size);
+        float ice = smoothstep(0.28, 0.6, snow + rough * 0.45);
+        c = mix(c, vec3(0.47, 0.56, 0.61) + 0.05 * rough, ice * (0.82 - 0.4 * near * (1.0 - smoothstep(0.0, 0.05, crack))));
+        if (u_chart > 0) {
+            vec3 chart = b.x * texelFetch(u_ground, at(v_cells.x), 0).rgb
+                + b.y * texelFetch(u_ground, at(v_cells.y), 0).rgb
+                + b.z * texelFetch(u_ground, at(v_cells.z), 0).rgb;
+            c = mix(c, chart * 0.72, 0.85);
+        }
     } else {
         // Only land cells compete for the land between them.
         vec3 w = b * isle;
@@ -160,12 +181,28 @@ void main() {
             noise(v_place * 2.3 + 11.0), noise(v_place * 2.3 + 47.0), noise(v_place * 2.3 + 83.0));
         uint ground = r.x >= r.y && r.x >= r.z ? cell.x : (r.y >= r.z ? cell.y : cell.z);
         c = texelFetch(u_ground, at(ground), 0).rgb;
+        if (u_chart > 0)
+            c = (w.x * texelFetch(u_ground, at(v_cells.x), 0).rgb
+                + w.y * texelFetch(u_ground, at(v_cells.y), 0).rgb
+                + w.z * texelFetch(u_ground, at(v_cells.z), 0).rgb) / max(w.x + w.y + w.z, 0.001) * 1.25;
         float height = dot(w, h) / max(w.x + w.y + w.z, 0.001);
         c *= 0.72 + 0.16 * smoothstep(0.0, 3500.0, height) + 0.05 * rough;
+        // Light from the upper left, and bare white peaks.
+        float top = relief(height, v_place);
+        // Two more samples instead of dFdx(top), which would show blocks.
+        float right = relief(height + dFdx(height), v_place + dFdx(v_place));
+        float below = relief(height - dFdy(height), v_place - dFdy(v_place));
+        float lit = (right + below - 2.0 * top) * u_cell_size * u_pixels;
+        float clear = smoothstep(4.0, 11.0, u_cell_size);
+        if (u_chart == 0) {
+            c *= 1.0 + clamp(lit * 0.11, -0.38, 0.42) * clear;
+            float peak = smoothstep(3.9, 4.9, top + rough * 0.4);
+            c = mix(c, vec3(0.70, 0.74, 0.77) * (1.0 + clamp(lit * 0.08, -0.3, 0.2)), peak * 0.8);
+        }
 
         // Snow lies in patches first.
         float white = smoothstep(0.15, 0.75, snow + rough * 0.45 * step(0.01, snow));
-        c = mix(c, vec3(0.56, 0.61, 0.65), white * 0.8);
+        if (u_chart == 0) c = mix(c, vec3(0.56, 0.61, 0.65) * (1.0 + clamp(lit * 0.07, -0.25, 0.2) * clear), white * 0.8);
 
         uint owner, province, mark, chosen;
         float border = contest(w, uvec3(l0.x, l1.x, l2.x), owner);
@@ -175,14 +212,22 @@ void main() {
         float rim = contest(w, (uvec3(l0.w, l1.w, l2.w) >> 2) & 1u, chosen);
 
         for (int i = 0; i < 3; i++) {
-            if (v_river[i] > 0.0 && mixed > 2.5) {
-                float wide = v_river[i] * clamp(u_cell_size / 22.0, 0.25, 1.0) * 0.75;
-                c = mix(c, vec3(0.16, 0.33, 0.43), line(b[i], wide) * 0.9);
+            if (v_river[i] > 0.0) {
+                // Bends swing to both sides, but always meet at the cells.
+                int j = (i + 1) % 3, k = (i + 2) % 3;
+                float side = v_cells[j] < v_cells[k] ? 1.0 : -1.0;
+                float ends = min(1.0, 5.0 * b[j] * b[k]);
+                float bend = (noise(v_place * 2.7 + 3.0) * 0.30 + noise(v_place * 6.5) * 0.12) * ends;
+                float wide = v_river[i] * clamp(u_cell_size / 20.0, 0.3, 2.2) * 0.8;
+                float water = line(b[i] * side + bend, wide);
+                float bank = line(b[i] * side + bend, wide + 1.2 * clamp(u_cell_size / 30.0, 0.0, 1.5));
+                c = mix(c, vec3(0.10, 0.17, 0.17), bank * 0.45);
+                c = mix(c, vec3(0.20, 0.42, 0.56), water * 0.95);
             }
         }
         if (owner != 255u) {
             vec3 flag = u_nations[owner & 31u];
-            c = mix(c, flag * 0.62, u_tint);
+            c = mix(c, flag * 0.62, u_chart == 0 ? u_tint : 0.0);
             if (u_cell_size > 5.0)
                 c = mix(c, flag * 0.5 + 0.45, line(edge, 0.55) * 0.55);
             c = mix(c, flag * 1.05, 0.5 * (1.0 - smoothstep(0.0, 0.8, border)));
@@ -199,6 +244,7 @@ void main() {
     }
     // Out of sight: darker and greyer, so the watched area stands out.
     float veil = smoothstep(0.25, 0.75, fog + rough * 0.12);
+    if (u_chart > 0) veil = 0.0;
     c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))) * vec3(0.78, 0.92, 1.05), veil * 0.45);
     c *= 1.0 - 0.36 * veil;
     if (mixed > 0.5 && mixed < 2.5)

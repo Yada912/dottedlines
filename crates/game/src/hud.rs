@@ -70,6 +70,7 @@ impl Play {
             self.news(ctx);
             self.bottom_bar(ctx);
         }
+        self.weather_panel(ctx);
         self.readout(ctx);
         self.pointer_hint(map);
         self.show_notice(ctx);
@@ -138,8 +139,15 @@ impl Play {
                     .on_hover_text("Colour land by nation (N)");
                 ui.toggle_value(&mut self.coverage, "Radar")
                     .on_hover_text("Show the reach of all your radars and jammers (B)");
-                ui.toggle_value(&mut self.clouds, "Weather")
-                    .on_hover_text("Show clouds and storms (K)");
+                let mut open = self.weather_open;
+                let hint = "Clouds, temperature, rain and sea ice (K)";
+                if ui
+                    .toggle_value(&mut open, "Weather")
+                    .on_hover_text(hint)
+                    .clicked()
+                {
+                    self.toggle_weather();
+                }
             });
         });
     }
@@ -596,6 +604,14 @@ impl Play {
             })
             .count();
         row(ui, "On the way", format!("{traffic}"));
+        if self.game.icebound(&l) {
+            let text =
+                "Closed by sea ice. It opens again when the ice melts, or behind an icebreaker";
+            ui.label(RichText::new(text).color(WARN));
+        } else if l.path.iter().any(|&c| self.game.has_channel(c)) {
+            let text = "Harbour icebreakers keep this route open. Ships are slower in the ice";
+            ui.label(RichText::new(text).color(DIM));
+        }
         ui.add_space(4.0);
         ui.label(
             RichText::new(
@@ -1055,9 +1071,19 @@ impl Play {
     /// Temperature and weather on a cell, with what matters most about it.
     fn sky_line(&self, cell: u32) -> String {
         let warm = self.game.temperature(cell);
+        let ice = if self.game.is_frozen(cell) {
+            ", frozen: needs an icebreaker"
+        } else if self.game.has_channel(cell) {
+            ", ice kept open"
+        } else {
+            ""
+        };
         let at = self.game.world.grid.pos[cell as usize];
         let Some((s, depth)) = self.game.sky_at(at).filter(|s| s.1 > 0.25) else {
-            return format!("{warm:.0} °C, fair");
+            return match ice {
+                "" => format!("{warm:.0} °C, fair"),
+                _ => format!("{warm:.0} °C{ice}"),
+            };
         };
         let k = &self.game.content.skies[s.kind];
         let less = (1.0 - k.sight) * depth * 100.0;
@@ -1068,7 +1094,7 @@ impl Play {
         if k.grounds && depth > 0.5 {
             text += ", no take-off";
         }
-        text
+        text + ice
     }
 
     /// What is under the pointer, and the scale of the map.

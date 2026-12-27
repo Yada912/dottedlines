@@ -1,6 +1,7 @@
 //! A running game: time, tools and what a click does.
 
 use crate::bar::{Bar, Page};
+use crate::charts::Chart;
 use crate::forces::Tab;
 use crate::lab::Lab;
 use crate::map_gl::{Land, MAX_NATIONS, MapGl, Paint};
@@ -139,6 +140,10 @@ pub struct Play {
     pub coverage: bool,
     /// Show the weather on the map.
     pub clouds: bool,
+    /// What the ground shows, and which chart was sent last on which day.
+    pub chart: Chart,
+    charted: (Chart, u64),
+    pub weather_open: bool,
     pub fog: bool,
     /// Cells the player can watch now.
     pub seen: Vec<bool>,
@@ -216,6 +221,9 @@ impl Play {
             political: false,
             coverage: false,
             clouds: true,
+            chart: Chart::Ground,
+            charted: (Chart::Ground, 0),
+            weather_open: false,
             fog: true,
             seen: vec![true; game.owner.len()],
             fog_age: (u64::MAX, 0.0),
@@ -321,6 +329,7 @@ impl Play {
         let skies = self.skies(ui.input(|i| i.time));
         let paint = Paint {
             tint,
+            chart: self.chart != Chart::Ground,
             nations,
             skies,
         };
@@ -784,7 +793,7 @@ impl Play {
             self.coverage ^= true;
         }
         if hit(Key::K) {
-            self.clouds ^= true;
+            self.toggle_weather();
         }
         if hit(Key::M) {
             self.camera.toggle();
@@ -1300,6 +1309,23 @@ impl Play {
                 snow: &self.snow.1,
             };
             self.map.set_land(gl, &land);
+        }
+        // The terrain never changes, the charts do every day.
+        let day = match self.chart {
+            Chart::Ground => 0,
+            _ => self.game.day(),
+        };
+        if (self.chart, day) != self.charted {
+            self.charted = (self.chart, day);
+            self.map.set_ground(gl, &self.chart_colors());
+        }
+    }
+
+    /// Closing the panel also puts the usual map back.
+    pub fn toggle_weather(&mut self) {
+        self.weather_open ^= true;
+        if !self.weather_open {
+            self.chart = Chart::Ground;
         }
     }
 

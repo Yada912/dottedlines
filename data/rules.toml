@@ -247,7 +247,7 @@ full = 0.9                     # share of storage or of room for units in use
 dear = 1.25                    # local price, as a multiple of the normal one
 
 [world]
-islands = 5.0                  # small islands per 1,000 cells of open sea
+islands = 1.5                  # lone small islands per 1,000 cells of open sea
 
 [weather]
 cover = 0.13                   # share of the world under some weather
@@ -255,6 +255,15 @@ most = 48                      # systems at once, at most
 km = [160, 600]                # the smallest and the largest usual radius
 season = 15.0                  # degrees between the yearly mean and midsummer at
                                # 60 degrees north or south, on land
+
+[ice]
+thick = 0.35                   # ice above this stops ships, 0 to 1
+service_km = 900               # harbours this close to winter ice get icebreakers
+                               # by themselves, and keep their routes open this far
+channel_days = 5               # until a way behind an icebreaker freezes again
+channel_speed = 0.55           # of ships in such a way
+breaking = 2.6                 # an icebreaker takes this many times longer
+stuck = 9.0                    # and a ship that froze in this many times
 
 [spies]
 levels = 5                     # of the agency, and of the guard against others

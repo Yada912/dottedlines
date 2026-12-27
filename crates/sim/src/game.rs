@@ -86,6 +86,11 @@ pub struct Game {
     pub jammers: Vec<(u8, Vec3, f32)>,
     #[serde(skip)]
     pub(crate) road_map: Vec<u8>,
+    /// Whether ice covers each cell today.
+    #[serde(skip)]
+    pub(crate) frozen: Vec<bool>,
+    /// Ways through the ice, and the step at which they close again.
+    pub channels: std::collections::BTreeMap<u32, u64>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -185,6 +190,8 @@ pub struct City {
     /// What the province yields per day when fully worked.
     pub yields: Vec<f64>,
     pub cells: u32,
+    /// Its harbour is near sea ice, and has icebreakers.
+    pub icy: bool,
     /// The city that heads the province this one is in, often itself.
     pub seat: u32,
     /// The next three only count for a seat.
@@ -652,6 +659,8 @@ impl Game {
             shots: Vec::new(),
             jammers: Vec::new(),
             road_map: vec![0; n],
+            frozen: vec![false; n],
+            channels: Default::default(),
             step: 0,
             world,
             tick: 0,
@@ -676,6 +685,7 @@ impl Game {
             content,
         };
         (0..game.nations.len()).for_each(|n| game.refresh_designs(n as u8));
+        game.refresh_ice();
         game.first_weather();
         game
     }
@@ -867,6 +877,7 @@ impl Game {
     fn hour(&mut self) {
         self.tick += 1;
         self.run_weather();
+        self.break_ice();
         self.resupply();
         if !self.wars.is_empty() {
             self.run_missions();
@@ -876,10 +887,13 @@ impl Game {
         self.advance_fronts();
         self.move_vehicles();
         if self.tick.is_multiple_of(HOURS_PER_DAY) {
+            self.refresh_ice();
             self.refresh_borders();
             self.advance_building();
             self.run_cities();
             self.refresh_roads();
+            self.refresh_harbour_ice();
+            self.break_harbour_ice();
             self.run_military();
             self.run_science();
             self.run_refits();

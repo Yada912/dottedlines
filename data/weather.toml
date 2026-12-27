@@ -9,6 +9,7 @@
 #   size        1 is the usual size
 #   days        how long it lasts, from and to
 #   speed       km/h with the wind
+#   poleward    how strongly it turns away from the equator, as cyclones do
 #   look        "cloud", "swirl", "haze" or "snow", and its colour
 #   warn        named on the map, and reported when it reaches a city
 #
@@ -67,6 +68,7 @@ share = 0.16
 size = 1.5
 days = [5, 10]
 speed = 18
+poleward = 1.0
 look = "swirl"
 color = "#C9D6E2"
 warn = true
@@ -90,6 +92,7 @@ share = 0.35
 size = 1.3
 days = [3, 6]
 speed = 40
+poleward = 0.35
 look = "swirl"
 color = "#A9BBC9"
 warn = true

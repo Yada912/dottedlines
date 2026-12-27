@@ -359,6 +359,7 @@ impl Game {
             used: vec![0.0; goods],
             yields: vec![0.0; goods],
             cells: 0,
+            icy: false,
             seat: self.cities.len() as u32,
             plan: Plan {
                 budget: self.content.rules.province.budget,

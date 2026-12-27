@@ -657,6 +657,7 @@ fn placeholder() -> City {
         used: Vec::new(),
         yields: Vec::new(),
         cells: 0,
+        icy: false,
         seat: 0,
         plan: Default::default(),
         spent: 0.0,

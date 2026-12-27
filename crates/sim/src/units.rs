@@ -330,6 +330,9 @@ impl Game {
                 crate::economy::a(&base.name.to_lowercase())
             ));
         }
+        if k.icebreaker {
+            self.near_ice(city)?;
+        }
         let (room, used) = self.support(city, k.from);
         if used >= room {
             return Err(format!(
@@ -892,6 +895,9 @@ impl Game {
                     let n = &self.nations[self.owner[goal as usize] as usize].name;
                     format!("{n} is at peace with you and won't let troops in")
                 }
+                _ if self.is_frozen(goal) => {
+                    "The sea is frozen there. An icebreaker can open it".into()
+                }
                 _ => "Ships can't go there".into(),
             }),
         }
@@ -939,7 +945,11 @@ impl Game {
                     let friend = !self.at_war(city.owner, u.owner);
                     friend && city.docks(&self.content).any(|d| d.cell == c)
                 };
-                (water || self.cities.iter().any(port)).then_some(1.0)
+                if water {
+                    self.ice_pace(u, c)
+                } else {
+                    self.cities.iter().any(port).then_some(1.0)
+                }
             }
             _ => Some(1.0),
         }
@@ -1004,7 +1014,11 @@ impl Game {
             if self.kind_of(u).domain == Domain::Land {
                 "There is no way there by land. Board a transport ship".into()
             } else {
-                "There is no way there by sea".into()
+                let icy = |c: &u32| self.is_frozen(*c);
+                match grid.within(goal, 6).iter().any(icy) {
+                    true => "Sea ice closes the way there. An icebreaker can open it".into(),
+                    false => "There is no way there by sea".into(),
+                }
             }
         })
     }
