@@ -1,6 +1,6 @@
 //! Provinces: which cities share one, and plans that run them.
 
-use crate::content::Role;
+use crate::content::{Mode, Role};
 use crate::game::*;
 use crate::grid::NONE;
 use serde::{Deserialize, Serialize};
@@ -375,6 +375,24 @@ impl Game {
         (build, cost, text)
     }
 
+    /// A better road between cities that have grown.
+    fn next_road(&self, seat: u32) -> Option<Step> {
+        let levels = &self.content.rules.road.levels;
+        let ours = |c: u32| self.cities[c as usize].seat == seat;
+        self.lanes
+            .iter()
+            .filter(|l| l.mode == Mode::Road && l.built >= 1.0 && l.rise.is_none())
+            .filter(|l| ours(l.a) || ours(l.b))
+            .filter_map(|l| {
+                let (level, cost) = self.worth_upgrade(l)?;
+                let name = &levels[level as usize].name;
+                let [a, b] = [l.a, l.b].map(|c| &self.cities[c as usize].name);
+                let text = format!("{name} from {a} to {b}");
+                Some((Command::UpgradeRoad { id: l.id }, cost, text))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
     fn next_upgrade(&self, nation: u8, seat: u32, plan: Plan) -> Option<Step> {
         if plan.upgrade == Growth::Off {
             return None;
@@ -420,7 +438,11 @@ impl Game {
         // Low levels are cheap, so they come before new buildings only once.
         match best {
             Some((level, step)) if level <= 2 => Some(step),
-            best => cities.iter().find_map(missing).or(best.map(|b| b.1)),
+            best => cities
+                .iter()
+                .find_map(missing)
+                .or_else(|| self.next_road(seat))
+                .or(best.map(|b| b.1)),
         }
     }
 

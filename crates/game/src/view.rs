@@ -9,6 +9,8 @@ use std::f32::consts::{PI, TAU};
 
 /// Half the vertical field of view of the globe camera, as a tangent.
 const HALF_FOV: f32 = 0.38;
+/// Points on screen between two cells at the closest zoom.
+const CLOSEST: f32 = 460.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Projection {
@@ -100,7 +102,7 @@ impl Camera {
             Projection::Plane => (self.rect.width() / self.bounds.width())
                 .min(self.rect.height() / self.bounds.height()),
         };
-        (far, (70.0 / self.cell).max(far))
+        (far, (CLOSEST / self.cell).max(far))
     }
 
     /// Applies limits and smooth zooming. Call once per frame.

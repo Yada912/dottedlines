@@ -336,6 +336,30 @@ impl Play {
         }
     }
 
+    /// Neighbours that can become part of this city.
+    fn merge_buttons(&mut self, ui: &mut Ui, id: u32) {
+        let g = &self.game;
+        let r = &g.content.rules.city;
+        let at = g.cities[id as usize].cell;
+        let near = (0..g.cities.len() as u32).filter(|&c| {
+            let x = &g.cities[c as usize];
+            c != id && x.owner == PLAYER && g.world.grid.dist(x.cell, at) <= r.merge_distance + 0.3
+        });
+        let all: Vec<(u32, String, Result<(), String>)> = near
+            .map(|c| (c, g.cities[c as usize].name.clone(), g.can_merge(c, id)))
+            .collect();
+        for (city, name, ok) in all {
+            let b = egui::Button::new(format!("Take in {name}"));
+            let hint = "The two become one city, with the people and buildings of both";
+            let r = ui.add_enabled(ok.is_ok(), b).on_hover_text(hint);
+            let r = r.on_disabled_hover_text(ok.err().unwrap_or_default());
+            if r.clicked() {
+                self.send(Command::Merge { city, into: id });
+                return;
+            }
+        }
+    }
+
     fn city(&mut self, ui: &mut Ui, id: u32) {
         let c = self.game.cities[id as usize].clone();
         let mine = c.owner == PLAYER;
@@ -388,6 +412,9 @@ impl Play {
         )
         .on_hover_text("Raise the size of its centre to house more");
         row(ui, "Province", format!("{} cells", c.cells));
+        if mine {
+            self.merge_buttons(ui, id);
+        }
         meter(
             ui,
             "Happiness",

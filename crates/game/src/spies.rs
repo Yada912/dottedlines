@@ -16,7 +16,7 @@ pub struct Desk {
     pub open: bool,
     nation: Option<u8>,
     /// What the next operation is aimed at.
-    mark: Mark,
+    pub mark: Mark,
 }
 
 /// How a level of trust is called.

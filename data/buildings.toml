@@ -31,7 +31,7 @@ facilities_comfort = 0.03    # happiness per facilities level
 [port]
 name = "Port"
 icon = "anchor"
-water = 12
+water = 60
 role = "port"                # needs a coastal cell in the city's province
 cost = 800
 upkeep_per_year = 400

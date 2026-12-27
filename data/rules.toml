@@ -29,7 +29,9 @@ claims_per_day = 12
 upkeep_per_year = 3.0          # per cell
 
 [city]
-min_distance = 5               # cells between cities
+min_distance = 1               # cells between cities
+merge_size = 4                 # two neighbours with centres of this size can
+merge_distance = 3             # become one city, when no more cells apart
 cost_growth = 0.35             # each further city costs this much more
 start_population = 12.0        # thousands
 growth_per_month = 0.075
@@ -55,13 +57,16 @@ own_partners = 6
 cost_per_cell = 26.0
 days_per_cell = 1.6
 max_cells = 34                 # longest road built automatically
+auto_money = 6000              # with this much, roads are improved by themselves
+auto_share = 0.12              # and one road may take this share of it
 # Each level multiplies the numbers above. `pace` is the time units need for a
 # km, with 1 for open ground. `speed` multiplies the speed of trucks and trains.
-# `haul` is how much more a mine gives once such a road reaches it.
+# `haul` is how much more a mine gives once such a road reaches it. Provinces that
+# upgrade by themselves build it between two centres of the size in `town`.
 levels = [
-  { name = "Road", cost = 1.0, days = 1.0, pace = 0.7, speed = 1.0, haul = 0.2 },
-  { name = "Highway", cost = 2.2, days = 1.4, pace = 0.5, speed = 1.5, haul = 0.35 },
-  { name = "Railway", cost = 3.6, days = 1.8, pace = 0.32, speed = 2.3, haul = 0.6 },
+  { name = "Road", cost = 1.0, days = 1.0, pace = 0.7, speed = 1.0, haul = 0.2, town = 1 },
+  { name = "Highway", cost = 2.2, days = 1.4, pace = 0.5, speed = 1.5, haul = 0.35, town = 3 },
+  { name = "Railway", cost = 3.6, days = 1.8, pace = 0.32, speed = 2.3, haul = 0.6, town = 5 },
 ]
 
 [ai]
@@ -228,7 +233,7 @@ reach_km = 90
 
 # Provinces: how many cities can share one, and the plans that run them.
 [province]
-cities = 2
+cities = 3
 share_km = 600                 # cities further apart can't share
 budget = 800                   # a month, until the player changes it
 cells = 80                     # the size it grows to, until the player changes it

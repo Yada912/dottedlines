@@ -1506,27 +1506,30 @@ impl Play {
                 }
             }
         });
-        if let Some(&city) = cities.get(1) {
-            let text = format!("Split off {}", name(&self.game, city));
-            let hint = "Gives it a province of its own, with the land it works";
-            if ui.button(text).on_hover_text(hint).clicked() {
-                self.send(Command::SplitProvince { city });
+        ui.horizontal(|ui| {
+            for &city in cities.iter().skip(1) {
+                let text = format!("Split off {}", name(&self.game, city));
+                let hint = "Gives it a province of its own, with the land it works";
+                if ui.button(text).on_hover_text(hint).clicked() {
+                    self.send(Command::SplitProvince { city });
+                }
             }
-            return;
-        }
+        });
         let mut near: Vec<u32> = (0..self.game.cities.len() as u32)
             .filter(|&c| self.game.can_share(c, seat).is_ok())
             .collect();
         let at = self.game.cities[seat as usize].pos;
         let far = |c: &u32| self.game.km_between(at, self.game.cities[*c as usize].pos);
         near.sort_by(|a, b| far(a).total_cmp(&far(b)));
-        for city in near.into_iter().take(2) {
-            let text = format!("Join with {}", name(&self.game, city));
-            let hint = "Both cities then share one province and one plan";
-            if ui.button(text).on_hover_text(hint).clicked() {
-                self.send(Command::ShareProvince { city, with: seat });
+        ui.horizontal(|ui| {
+            for city in near.into_iter().take(2) {
+                let text = format!("Join with {}", name(&self.game, city));
+                let hint = "They then share one province and one plan";
+                if ui.button(text).on_hover_text(hint).clicked() {
+                    self.send(Command::ShareProvince { city, with: seat });
+                }
             }
-        }
+        });
     }
 
     /// Deposits a province has on its land: how many are worked, and all.

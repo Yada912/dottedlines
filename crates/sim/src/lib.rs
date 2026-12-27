@@ -16,6 +16,7 @@ pub mod game;
 pub mod grid;
 pub mod land;
 pub mod maps;
+pub mod merge;
 pub mod names;
 mod noise;
 pub mod path;

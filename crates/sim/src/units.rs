@@ -284,6 +284,9 @@ impl Game {
         }
         let angle = 2.0 * libm::asinf((a.distance(b) * 0.5).min(1.0));
         let s = libm::sinf(angle);
+        if angle < 1e-3 {
+            return a.lerp(b, t).normalize();
+        }
         if s < 1e-4 {
             // Opposite sides of the globe: any way is as good.
             return (a + (b - a) * t + a.any_orthonormal_vector() * 0.1).normalize();
@@ -1178,10 +1181,13 @@ impl Game {
         {
             self.close_in(i, cell);
         }
-        if let Order::Escort(t) = self.units[i].order
-            && (self.step + i as u64).is_multiple_of(6)
-        {
-            self.keep_up(i, t);
+        if let Order::Escort(t) = self.units[i].order {
+            if self.go_along(i, t) {
+                return;
+            }
+            if (self.step + i as u64).is_multiple_of(6) {
+                self.keep_up(i, t);
+            }
         }
         if self.units[i].path.is_empty() {
             self.settle(i);
@@ -1259,11 +1265,15 @@ impl Game {
     /// Groups keep together by moving at the pace of the slowest.
     fn group_speed(&self, u: &Unit) -> f64 {
         let speed = |x: &Unit| self.models[x.model].stats.speed_kmh * self.trim(x).speed;
-        let own = speed(u);
-        let Some(g) = u.group else { return own };
+        let mut own = speed(u);
         if u.on_own {
             return own;
         }
+        // Nobody leaves an escort behind.
+        for x in self.units.iter().filter(|x| self.goes_along(x, u)) {
+            own = own.min(speed(x));
+        }
+        let Some(g) = u.group else { return own };
         self.units
             .iter()
             .filter(|x| x.group == Some(g) && x.order == u.order && !x.path.is_empty())

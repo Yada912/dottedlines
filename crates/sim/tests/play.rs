@@ -520,3 +520,110 @@ fn two_cities_can_share_a_province() {
         .unwrap();
     assert_eq!(g.province_cities(1), [1, 0]);
 }
+
+/// A second city as close to the first as the rules allow.
+fn neighbour(g: &mut Game) -> u32 {
+    let home = g.cities[0].cell;
+    let grid = &g.world.grid;
+    let cell = (0..g.owner.len() as u32)
+        .filter(|&c| g.can_found(PLAYER, c).is_ok())
+        .min_by(|&a, &b| grid.dist(home, a).total_cmp(&grid.dist(home, b)))
+        .unwrap();
+    g.apply(PLAYER, Command::FoundCity { cell, at: None })
+        .unwrap();
+    g.cities.len() as u32 - 1
+}
+
+#[test]
+fn big_neighbours_become_one_city() {
+    let mut g = game(3, 2);
+    g.nations[0].money = 1e6;
+    let first = found(&mut g);
+    build_port(&mut g, first);
+    let next = neighbour(&mut g);
+    let far = g
+        .world
+        .grid
+        .dist(g.cities[0].cell, g.cities[next as usize].cell);
+    assert!(far < 1.6, "{far} cells apart");
+    let merge = Command::Merge {
+        city: first,
+        into: next,
+    };
+    assert!(g.apply(PLAYER, merge.clone()).is_err(), "still villages");
+    days(&mut g, 40);
+    // Rivals may have founded cities since, so they are found by their names.
+    let id = |g: &Game, name: &str| g.cities.iter().position(|c| c.name == name);
+    let names: Vec<String> = g.cities.iter().map(|c| c.name.clone()).collect();
+    for c in [first, next] {
+        g.cities[c as usize].buildings[0].size = 4;
+        g.cities[c as usize].buildings[0].work = None;
+    }
+    let people = g.cities[0].population + g.cities[next as usize].population;
+    g.apply(PLAYER, merge).unwrap();
+    assert_eq!(g.cities.len(), names.len() - 1);
+    assert_eq!(id(&g, &names[0]), None);
+    let one = id(&g, &names[next as usize]).unwrap();
+    let c = &g.cities[one];
+    assert!((c.population - people).abs() < 1e-6);
+    assert_eq!(c.buildings[0].size, 8);
+    assert!(c.port(&g.content).is_some(), "the port came along");
+    for (i, c) in g.cities.iter().enumerate() {
+        assert_eq!(g.province[c.cell as usize], i as u32);
+        assert!((c.seat as usize) < g.cities.len());
+    }
+    assert!(g.lanes.iter().all(|l| l.a != l.b));
+    days(&mut g, 60);
+}
+
+#[test]
+fn ports_stand_where_water_meets_land() {
+    let mut g = game(3, 5);
+    g.nations[0].money = 1e6;
+    let first = found(&mut g);
+    build_port(&mut g, first);
+    days(&mut g, 400);
+    let grid = &g.world.grid;
+    let mut seen = 0;
+    for c in &g.cities {
+        for b in c
+            .buildings
+            .iter()
+            .filter(|b| g.content.buildings[b.kind].water > 0)
+        {
+            seen += 1;
+            let sea = g.world.sea_at(b.cell).expect("on a coast");
+            assert!(g.world.region_size[sea as usize] >= g.content.buildings[b.kind].water);
+            // Close to the edge between its cell and a wet one.
+            let near = |&n: &u32| {
+                let gap = b.pos.distance(grid.pos[n as usize]) / grid.spacing;
+                g.world.is_water(n) && gap < 0.98
+            };
+            assert!(grid.near(b.cell).any(|n| near(&n)), "{} is inland", c.name);
+        }
+    }
+    assert!(seen > 2, "only {seen} harbours");
+}
+
+#[test]
+fn provinces_turn_roads_into_highways() {
+    let mut g = game(3, 0);
+    g.nations[0].money = 1e6;
+    let first = found(&mut g);
+    neighbour(&mut g);
+    g.nations[0].auto_roads = true;
+    days(&mut g, 60);
+    assert_eq!(g.lanes[0].level, 0);
+    g.nations[0].auto_roads = false;
+    g.cities[0].buildings[0].size = 5;
+    g.cities[1].buildings[0].size = 5;
+    let plan = dl_sim::province::Plan {
+        upgrade: dl_sim::province::Growth::Need,
+        budget: 50_000.0,
+        ..g.cities[0].plan
+    };
+    let city = first;
+    g.apply(PLAYER, Command::SetPlan { city, plan }).unwrap();
+    days(&mut g, 200);
+    assert_eq!(g.lanes[0].level, 2, "{}", g.cities[0].doing);
+}

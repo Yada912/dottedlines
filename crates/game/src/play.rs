@@ -260,10 +260,37 @@ impl Play {
         }
     }
 
+    /// Cities have new numbers after two became one.
+    fn follow_merge(&mut self, gone: u32, into: u32) {
+        let to = |c: u32| dl_sim::merge::renumber(c, gone, into);
+        self.selected = self.selected.map(|s| match s {
+            Select::City(c) => Select::City(to(c)),
+            // The province may have been split up, so its city is a safer choice.
+            Select::Province(c) => Select::City(to(c)),
+            s => s,
+        });
+        self.tool = match self.tool {
+            Tool::Province(c) => Tool::Province(to(c)),
+            Tool::Place { city, kind } => Tool::Place {
+                city: to(city),
+                kind,
+            },
+            t => t,
+        };
+        if matches!(self.bar, Bar::Base(_) | Bar::Province(_)) {
+            self.bar = Bar::Build;
+        }
+        self.rename = None;
+        self.desk.mark.city = self.desk.mark.city.map(to);
+    }
+
     pub fn show(&mut self, ui: &mut Ui, gl: &Arc<glow::Context>) -> Option<Exit> {
         let now = ui.input(|i| i.time);
         let dt = ui.input(|i| i.stable_dt).min(0.1);
         self.run_clock(dt as f64);
+        for (gone, into) in std::mem::take(&mut self.game.moved_cities) {
+            self.follow_merge(gone, into);
+        }
         for p in self.game.payments.drain(..) {
             if p.nation == PLAYER {
                 self.delivered |= p.amount > 0.0;

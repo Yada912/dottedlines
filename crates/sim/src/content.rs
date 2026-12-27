@@ -238,6 +238,9 @@ pub struct LandRules {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CityRules {
     pub min_distance: u32,
+    /// Size of both centres, and cells between them, for two cities to become one.
+    pub merge_size: u8,
+    pub merge_distance: f32,
     pub cost_growth: f64,
     pub start_population: f64,
     pub growth_per_month: f64,
@@ -265,6 +268,10 @@ pub struct RoadRules {
     pub cost_per_cell: f64,
     pub days_per_cell: f64,
     pub max_cells: usize,
+    /// Money a nation needs before it improves roads by itself, and the share
+    /// of it one road may take.
+    pub auto_money: f64,
+    pub auto_share: f64,
     /// From a plain road up to a railway.
     pub levels: Vec<RoadLevel>,
 }
@@ -279,6 +286,8 @@ pub struct RoadLevel {
     pub speed: f64,
     /// How much more a mine at such a road gives, as a share.
     pub haul: f64,
+    /// Provinces build it between centres of this size.
+    pub town: u8,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AiRules {

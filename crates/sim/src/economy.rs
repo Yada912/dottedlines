@@ -328,7 +328,10 @@ impl Game {
     /// Puts up a finished building, for scenarios and tests.
     pub fn add_building(&mut self, city: u32, kind: usize, cell: u32, size: u8, facilities: u8) {
         let id = self.new_id();
-        let pos = self.place_at(cell);
+        let pos = match self.content.buildings[kind].water {
+            0 => self.place_at(cell),
+            _ => self.quay(cell),
+        };
         self.cities[city as usize].buildings.push(Building {
             id,
             kind,
@@ -385,7 +388,10 @@ impl Game {
         at: Option<Vec3>,
     ) -> Done {
         let cell = self.building_site(nation, city, kind, cell)?;
-        let pos = self.spot_in(cell, at)?;
+        let pos = match self.content.buildings[kind].water {
+            0 => self.spot_in(cell, at)?,
+            _ => self.quay(cell),
+        };
         let id = self.new_id();
         let (cost, days) = self.upgrade_cost(kind, 1, Upgrade::Size);
         self.pay(nation, cost)?;
@@ -405,6 +411,43 @@ impl Game {
             }),
         });
         Ok(())
+    }
+
+    /// Where a harbour stands in its cell: at the edge of its largest water.
+    pub fn quay(&self, cell: u32) -> Vec3 {
+        let grid = &self.world.grid;
+        let here = grid.pos[cell as usize];
+        let Some(sea) = self.world.sea_at(cell) else {
+            return here;
+        };
+        let wet = |n: &u32| self.world.is_water(*n) && self.world.region[*n as usize] == sea;
+        // Straight to the water nearest to the middle of it, since between two
+        // separate waters there is land.
+        let all: Vec<Vec3> = grid
+            .near(cell)
+            .filter(wet)
+            .map(|n| grid.pos[n as usize])
+            .collect();
+        let middle = all.iter().sum::<Vec3>() / all.len() as f32;
+        let far = |p: &&Vec3| p.distance(middle);
+        let to = all.iter().min_by(|a, b| far(a).total_cmp(&far(b)));
+        let there = *to.unwrap_or(&here);
+        let on = |t: f32| {
+            let p = here.lerp(there, t);
+            if grid.is_globe() { p.normalize() } else { p }
+        };
+        // Walks from the land towards the water until its feet get wet.
+        let wet = |t: &f32| 1.0 - 2.0 * t + 0.75 * crate::noise::coast(on(*t) / grid.spacing) < 0.0;
+        let edge = (4..42).map(|i| i as f32 * 0.02).find(wet).unwrap_or(0.5);
+        on(edge - 0.05)
+    }
+
+    /// Where ships tie up in a cell, or else what stands there.
+    pub fn berth(&self, cell: u32) -> Vec3 {
+        let docks = |b: &&Building| b.cell == cell && self.content.buildings[b.kind].water > 0;
+        let mut all = self.cities.iter().flat_map(|c| &c.buildings);
+        all.find(docks)
+            .map_or_else(|| self.place_at(cell), |b| b.pos)
     }
 
     /// A coast on enough water that no other city uses.

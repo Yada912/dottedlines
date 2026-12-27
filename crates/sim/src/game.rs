@@ -75,6 +75,9 @@ pub struct Game {
     /// Payments since the interface last took them, to show on the map.
     #[serde(skip)]
     pub payments: Vec<Payment>,
+    /// Cities that joined another, for the interface to follow. See `renumber`.
+    #[serde(skip)]
+    pub moved_cities: Vec<(u32, u32)>,
     /// Shots and explosions since the interface last took them.
     #[serde(skip)]
     pub shots: Vec<Shot>,
@@ -456,6 +459,11 @@ pub enum Command {
     SplitProvince {
         city: u32,
     },
+    /// Makes one city part of another next to it.
+    Merge {
+        city: u32,
+        into: u32,
+    },
     RouteVia {
         lane: u32,
         via: Vec<u32>,
@@ -664,6 +672,7 @@ impl Game {
             next_id: 1,
             land_version: 1,
             payments: Vec::new(),
+            moved_cities: Vec::new(),
             content,
         };
         (0..game.nations.len()).for_each(|n| game.refresh_designs(n as u8));
@@ -743,6 +752,7 @@ impl Game {
             Command::SetPlan { city, plan } => self.set_plan(nation, city, plan),
             Command::ShareProvince { city, with } => self.share_province(nation, city, with),
             Command::SplitProvince { city } => self.split_province(nation, city),
+            Command::Merge { city, into } => self.merge_cities(nation, city, into),
             Command::RouteVia { lane, via } => self.route_via(nation, lane, via),
             Command::OpenRoute { lane, open } => {
                 let i = self.own_lane(nation, lane)?;
@@ -883,6 +893,7 @@ impl Game {
                 self.connect_roads();
             }
             if self.day().is_multiple_of(30) {
+                self.merge_neighbours();
                 for n in &mut self.nations {
                     n.last_month = std::mem::take(&mut n.this_month);
                 }

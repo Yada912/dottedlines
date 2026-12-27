@@ -826,3 +826,21 @@ fn escorts_stay_close_and_meet_enemies() {
     let bad = Command::Order { units, order, at };
     assert!(w.g.apply(PLAYER, bad).is_err());
 }
+
+#[test]
+fn an_escort_moves_as_one_with_its_charge() {
+    let mut w = setup(12.0);
+    let slow = w.put(0, "artillery", w.home);
+    let fast = w.put(0, "tanks", w.home);
+    w.order(fast, Order::Escort(slow));
+    w.hours(6);
+    let goal = cell_at(&w.g, w.home, 500.0);
+    w.order(slow, Order::Move(goal));
+    for _ in 0..40 {
+        w.hours(1);
+        let at = |u: u32| w.g.unit(u).unwrap().pos;
+        let far = w.g.km_between(at(slow), at(fast));
+        assert!(far < w.g.world.cell_km * 0.75, "{far} km apart");
+    }
+    assert_eq!(w.g.unit(fast).unwrap().order, Order::Escort(slow));
+}

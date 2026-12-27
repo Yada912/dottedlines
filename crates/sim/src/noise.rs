@@ -74,3 +74,26 @@ pub fn fbm(seed: u64, p: Vec3, octaves: u32) -> f32 {
     }
     sum / norm * 1.5
 }
+
+/// The same roughness that `map.frag` gives to coasts, so that harbours stand
+/// where the water is drawn. `p` is in cells.
+pub fn coast(p: Vec3) -> f32 {
+    let hash = |p: Vec3| {
+        let p = (p * Vec3::new(0.1031, 0.1030, 0.0973)).fract_gl();
+        let p = p + p.dot(Vec3::new(p.y, p.x, p.z) + 33.33);
+        ((p.x + p.y) * p.z).rem_euclid(1.0)
+    };
+    let noise = |p: Vec3| {
+        let i = p.floor();
+        let f = p - i;
+        let f = f * f * (3.0 - 2.0 * f);
+        let mut sum = 0.0;
+        for k in 0..8 {
+            let o = Vec3::new((k & 1) as f32, (k >> 1 & 1) as f32, (k >> 2) as f32);
+            let w = o * f + (1.0 - o) * (1.0 - f);
+            sum += hash(i + o) * w.x * w.y * w.z;
+        }
+        sum * 2.0 - 1.0
+    };
+    noise(p * 1.7) * 0.42 + noise(p * 4.3) * 0.2 + noise(p * 10.0) * 0.09 + noise(p * 23.0) * 0.045
+}

@@ -129,6 +129,8 @@ void main() {
     // Coasts run between land and water cells. Noise makes them natural.
     float rough = noise(v_place * 1.7) * 0.42 + noise(v_place * 4.3) * 0.2;
     if (u_cell_size > 14.0) rough += noise(v_place * 10.0) * 0.09;
+    if (u_cell_size > 60.0) rough += noise(v_place * 23.0) * 0.045 * smoothstep(60.0, 120.0, u_cell_size);
+    if (u_cell_size > 150.0) rough += noise(v_place * 55.0) * 0.02 * smoothstep(150.0, 250.0, u_cell_size);
     float shore = dot(b, isle * 2.0 - 1.0);
     float mixed = isle.x + isle.y + isle.z;
     if (mixed > 0.5 && mixed < 2.5) shore += rough * 0.75;

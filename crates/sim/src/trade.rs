@@ -269,6 +269,14 @@ impl Game {
         Some((next, self.road_cost(path, next, &have)))
     }
 
+    /// The next level of a road, if the cities at its ends are big enough for it.
+    pub(crate) fn worth_upgrade(&self, l: &Lane) -> Option<(u8, f64)> {
+        let (level, cost) = self.road_upgrade(l.id)?;
+        let size = |c: u32| self.cities[c as usize].buildings[0].size;
+        let town = self.content.rules.road.levels[level as usize].town;
+        (size(l.a).min(size(l.b)) >= town).then_some((level, cost))
+    }
+
     pub(crate) fn upgrade_road(&mut self, nation: u8, id: u32) -> Done {
         let track = self.tracks.iter().position(|t| t.id == id);
         let lane = match track {
@@ -335,12 +343,16 @@ impl Game {
 
     /// Computer nations improve the road their trucks use most.
     fn improve_roads(&mut self) {
-        for i in 1..self.nations.len() {
+        let (least, share) = {
+            let r = &self.content.rules.road;
+            (r.auto_money, r.auto_share)
+        };
+        for i in 0..self.nations.len() {
             let n = &self.nations[i];
-            if !n.ai || n.fallen || n.money < 6000.0 {
+            if !n.auto_roads || n.fallen || n.money < least {
                 continue;
             }
-            let limit = n.money * 0.15;
+            let limit = n.money * share;
             let busy = |l: &&Lane| l.rise.is_some() || l.built < 1.0;
             let mine =
                 |l: &&Lane| l.mode == Mode::Road && self.cities[l.a as usize].owner == i as u8;
@@ -354,7 +366,7 @@ impl Game {
                 .lanes
                 .iter()
                 .filter(mine)
-                .filter(|l| self.road_upgrade(l.id).is_some_and(|u| u.1 < limit))
+                .filter(|l| self.worth_upgrade(l).is_some_and(|u| u.1 < limit))
                 .max_by(|a, b| people(a).total_cmp(&people(b)))
                 .map(|l| l.id);
             if let Some(id) = pick {

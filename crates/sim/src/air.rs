@@ -329,6 +329,20 @@ impl Game {
             self.go_home(i, h, step);
             return;
         }
+        // Beside another aircraft it flies in formation.
+        if let Order::Escort(t) = u.order
+            && let Some(t) = self.unit(t)
+            && self.kind_of(t).domain == Domain::Air
+            && t.based.is_none()
+        {
+            let spot = self.escort_spot(u, t);
+            let far = self.km_between(u.pos, spot).min(step);
+            let pos = self.toward(u.pos, spot, far);
+            // Keeping pace with something slow takes little fuel.
+            let easy = self.content.rules.war.loiter;
+            self.fly_to(i, pos, burn * easy.max((far / step) as f64));
+            return;
+        }
         // How close it goes, and how wide it circles there.
         let (stop, wide) = match u.order {
             Order::Attack(_) | Order::Strike(_) => {
@@ -530,6 +544,56 @@ impl Game {
                 u.order = Order::Hold;
             }
         }
+    }
+
+    /// The place of an escort next to its charge.
+    fn escort_spot(&self, u: &Unit, charge: &Unit) -> Vec3 {
+        let before = |x: &&Unit| x.id < u.id && x.order == u.order;
+        let n = self.units.iter().filter(before).count();
+        self.formation(charge.pos, 1 + n)
+    }
+
+    /// Whether an escort on the ground or at sea has joined its charge, so that
+    /// they move as one.
+    pub(crate) fn goes_along(&self, u: &Unit, charge: &Unit) -> bool {
+        u.order == Order::Escort(charge.id)
+            && !matches!(self.kind_of(u).domain, Domain::Air | Domain::Orbit)
+            && self.km_between(u.pos, charge.pos) < self.world.cell_km * 1.6
+    }
+
+    /// Moves an escort together with its charge, once it has caught up.
+    pub(crate) fn go_along(&mut self, i: usize, charge: u32) -> bool {
+        let u = &self.units[i];
+        let Some(t) = self.unit(charge).filter(|t| self.goes_along(u, t)) else {
+            return false;
+        };
+        let spot = self.escort_spot(u, t);
+        let grid = &self.world.grid;
+        // Where the place beside it is closed, it goes right behind.
+        let open = |p: Vec3| self.pace(u, grid.nearest(p, t.cell)).is_some();
+        let aim = if open(spot) { spot } else { t.pos };
+        let k = self.kind_of(u);
+        let step = k.speed_kmh * self.trim(u).speed / STEPS_PER_HOUR as f64;
+        // A little faster than its charge, to take its place again after a turn.
+        let step = step.max(self.km_between(t.pos, t.was) as f64) * 1.25;
+        let gap = self.km_between(u.pos, aim);
+        let pos = if (gap as f64) <= step {
+            aim
+        } else {
+            self.toward(u.pos, aim, step as f32)
+        };
+        let cell = grid.nearest(pos, u.cell);
+        let fits = self.pace(u, cell).is_some();
+        let u = &mut self.units[i];
+        u.path.clear();
+        u.pos = pos;
+        if fits {
+            u.cell = cell;
+        }
+        if gap > 1.0 {
+            u.dug = 0.0;
+        }
+        true
     }
 
     /// Units on the ground and at sea keep up with what they escort.

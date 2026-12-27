@@ -437,7 +437,10 @@ impl Play {
             let Some(at) = self.in_view(b.pos) else {
                 continue;
             };
-            let town = home.is_some_and(|h| h.distance(at) < r * 1.8);
+            // Harbours always show where they touch the water.
+            let dock = self.game.content.buildings[b.kind].water > 0;
+            let near = if dock { r * 0.9 } else { r * 1.8 };
+            let town = home.is_some_and(|h| h.distance(at) < near);
             let row = rows.iter_mut().find(|q| match (q.1, town) {
                 (true, true) => true,
                 (false, false) => q.0.distance(at) < wide,
@@ -498,7 +501,15 @@ impl Play {
 
     /// The exact ends of a route: the structures it links.
     fn ends(&self, path: &[u32]) -> [Vec3; 2] {
-        [path[0], path[path.len() - 1]].map(|c| self.game.place_at(c))
+        let end = |c: u32, next: u32| match self.game.world.is_water(next) {
+            true => self.game.berth(c),
+            false => self.game.place_at(c),
+        };
+        let last = path.len() - 1;
+        [
+            end(path[0], path[1.min(last)]),
+            end(path[last], path[last.saturating_sub(1)]),
+        ]
     }
 
     /// Roads that don't link two cities.

@@ -57,7 +57,7 @@ province, or turn off automatic roads.
   Mediterranean. Plates, wind, rain and rivers shape the generated ones.
 - **Land:** pick a target and a budget, and your nation grows towards it. With a
   port, settlers can sail to other shores.
-- **Provinces:** every city has one, and two cities can share. Click its land to
+- **Provinces:** every city has one, and up to three cities can share. Click its land to
   open it. Within a monthly budget it can harvest deposits, expand to a size you
   set, and upgrade buildings, either when needed or up to a level. Borders are
   automatic until you paint them.
@@ -70,9 +70,10 @@ province, or turn off automatic roads.
   structure on the same kind to enlarge it, or on a city to attach it. Mines,
   offshore rigs and platforms, forward bases, airstrips, depots and fixed defences
   stand on their own. A forward base claims land, even on a tiny island.
-- **Settlements:** a village grows into a town, a city and a metropolis.
+- **Settlements:** a village grows into a town, a city and a metropolis. Cities can
+  stand right next to each other, and two big neighbours can become one.
 - **Roads:** lay roads, highways and railways from any place to any other, and
-  upgrade them. Units and trade use them to go faster.
+  upgrade them. Roads between growing cities improve by themselves. Units and trade use them to go faster.
 - **Control:** the bottom bar builds, shows what is inside each base and ship, and
   gives orders: weapons free, tight or hold, EMCON, speed, height and depth. Groups
   can attack, defend or hunt by themselves, against a nation you choose.
