@@ -5,7 +5,7 @@ use std::io::Read;
 use std::path::Path;
 
 /// The number goes up whenever the format changes.
-const HEADER: &[u8] = b"DOTTEDLINES 14\n";
+const HEADER: &[u8] = b"DOTTEDLINES 15\n";
 
 impl Game {
     pub fn to_bytes(&self) -> Result<Vec<u8>, String> {

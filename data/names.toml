@@ -49,7 +49,7 @@ daughters = ["Novo-{}", "Stary {}"]
 
 [cultures.desert]
 name = "Desert"
-roots = ["Qas", "Zar", "Mir", "Kar", "Shah", "Dar", "Naz", "Far", "Tab", "Sul", "Ham", "Raz", "Kaz", "Bas"]
+roots = ["Qas", "Zar", "Mir", "Kar", "Shah", "Dar", "Nad", "Far", "Tab", "Sul", "Ham", "Raz", "Kaz", "Bas"]
 land = ["istan", "aban", "ur"]
 city = ["abad", "ira", "ud", "an", "iyah", "oun"]
 coast = ["amar", "una", "essin"]

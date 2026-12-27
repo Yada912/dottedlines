@@ -1,11 +1,13 @@
 //! The first screen: choose a world, see it turn, and start or load a game.
 
+use crate::custom;
 use crate::map_gl::{MAX_NATIONS, MapGl, Paint, Skies};
 use crate::overlay;
 use crate::style::*;
 use crate::view::Camera;
 use dl_sim::content::{ModInfo, installed_mods, switch_mod};
 use dl_sim::names::{Identity, suggest};
+use dl_sim::settings::{Choices, read_choices, write_choices};
 use dl_sim::worldgen::MapSpec;
 use dl_sim::{Content, Game, Shape, World};
 use eframe::glow;
@@ -67,6 +69,10 @@ pub struct Menu {
     started: bool,
     /// The world on show was made with other mods.
     stale: bool,
+    /// Custom rules for the next game, and the open page of them.
+    choices: Choices,
+    custom: bool,
+    group: String,
 }
 
 pub struct Save {
@@ -111,6 +117,9 @@ impl Menu {
             saves: list_saves(root),
             started: false,
             stale: false,
+            choices: read_choices(&rules_file(root)),
+            custom: false,
+            group: String::new(),
         }
     }
 
@@ -279,7 +288,7 @@ impl Menu {
                 section(ui, "Load a game");
                 let mut picked = None;
                 egui::ScrollArea::vertical()
-                    .max_height(118.0)
+                    .max_height((ctx.content_rect().height() - 742.0).clamp(50.0, 118.0))
                     .show(ui, |ui| {
                         picked = save_list(ui, &self.saves);
                     });
@@ -300,7 +309,20 @@ impl Menu {
                 }
             });
         });
+        if self.custom {
+            let s = &self.content.settings;
+            self.custom = custom::page(&ctx, s, &mut self.choices, &mut self.group);
+        }
         choice
+    }
+
+    /// The content with the player's custom rules, which are kept for next time.
+    fn custom_content(&self) -> Result<Content, String> {
+        write_choices(&rules_file(&self.root), &self.choices)?;
+        match self.choices.is_empty() {
+            true => Ok(self.content.clone()),
+            false => Content::load_with(&self.root, &self.choices),
+        }
     }
 
     /// Switches for the mods. The world is made again with the new rules.
@@ -499,6 +521,20 @@ impl Menu {
         }
         section(ui, "Players");
         let rivals = self.players(ui);
+        section(ui, "Rules");
+        ui.horizontal(|ui| {
+            let text = if self.custom { "Close" } else { "Customise" };
+            let hint = "Mine yield, damage, building time, rivals and many more";
+            if ui.button(text).on_hover_text(hint).clicked() {
+                self.custom = !self.custom;
+            }
+            let text = match self.choices.len() {
+                0 => "The usual rules".to_owned(),
+                1 => "1 change".to_owned(),
+                n => format!("{n} changes"),
+            };
+            ui.label(RichText::new(text).color(if self.choices.is_empty() { DIM } else { ACCENT }));
+        });
         ui.add_space(8.0);
         let ready = self.preview.as_ref().is_some_and(|p| p.setup == self.setup)
             && !self.started
@@ -520,6 +556,13 @@ impl Menu {
         if !(start || skirmish) {
             return;
         }
+        let content = match self.custom_content() {
+            Ok(c) => c,
+            Err(e) => {
+                self.error = Some(e);
+                return;
+            }
+        };
         let Some(p) = self.preview.take() else { return };
         let mut rivals = rivals;
         if skirmish && rivals.is_empty() {
@@ -527,7 +570,7 @@ impl Menu {
         }
         let seed = self.setup.seed ^ random_seed();
         let player = self.player();
-        let mut game = Game::with(self.content.clone(), p.world, seed, player, &rivals);
+        let mut game = Game::with(content, p.world, seed, player, &rivals);
         game.nations[dl_sim::game::PLAYER as usize].policy = crate::government::first_policy();
         if skirmish && let Err(e) = game.start_skirmish() {
             // Show the world again and say what is wrong.
@@ -605,6 +648,11 @@ pub fn list_saves(root: &Path) -> Vec<Save> {
         .collect();
     found.sort_by_key(|f| std::cmp::Reverse(f.0));
     found.into_iter().map(|f| f.1).collect()
+}
+
+/// Where the custom rules are kept between games.
+fn rules_file(root: &Path) -> PathBuf {
+    root.join("saves/custom_rules.toml")
 }
 
 fn random_seed() -> u64 {

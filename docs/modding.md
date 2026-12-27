@@ -12,7 +12,7 @@ is over the name.
 
 Next to `mod.toml`, add any of the files that exist in `data`: `goods.toml`,
 `terrain.toml`, `buildings.toml`, `vehicles.toml`, `units.toml`, `weapons.toml`,
-`tech.toml`, `divisions.toml`, `weather.toml`, `spies.toml`, `firms.toml`, `rules.toml`, `names.toml` and `icons.toml`.
+`tech.toml`, `divisions.toml`, `weather.toml`, `spies.toml`, `firms.toml`, `settings.toml`, `rules.toml`, `names.toml` and `icons.toml`.
 
 - To **change** something, repeat its id with only the fields you want to change.
 - To **add** something, use a new id and give every field it needs.
@@ -229,3 +229,9 @@ What they earn and how tax, trust and wars change their plans is in `[firms]` of
 
 How a government divides its money is up to the player. How fast it spends, how much
 land it wants and what forces may cost is in `[policy]` of `rules.toml`.
+
+## Custom rules
+
+`settings.toml` holds the sliders of the Custom rules page and its presets. A setting
+multiplies, divides or replaces numbers in any other file, named by a path such as
+`units.*.cost`. A mod can add settings for its own numbers, in new groups too.

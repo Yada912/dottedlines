@@ -30,6 +30,7 @@ pub mod province;
 mod save;
 mod scenario;
 pub mod sense;
+pub mod settings;
 pub mod spies;
 pub mod tech;
 mod trade;

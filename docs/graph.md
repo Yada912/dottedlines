@@ -31,6 +31,14 @@ Charts of the climate that replace the colours of the map, and the small panel u
 - uses: game/map_gl, game/play, game/style
 - used by: game/play
 
+## game/custom (200 lines)
+
+The page of custom rules on the start screen.
+
+- functions: say, page, summary
+- uses: game/hud, game/style, sim/settings
+- used by: game/hud
+
 ## game/firms (300 lines)
 
 The Companies tab: company tax, who runs what, and deals with them.
@@ -38,7 +46,7 @@ The Companies tab: company tax, who runs what, and deals with them.
 - functions: companies, owner_line, company
 - uses: game/forces, game/hud, game/play, game/style, sim/firms, sim/game
 
-## game/forces (950 lines)
+## game/forces (1000 lines)
 
 The panels for units, bases, contacts, war and peace.
 
@@ -60,8 +68,8 @@ The Government tab of the bottom bar, and the defence of provinces.
 The panels around the map.
 
 - functions: date, hud, figure, right, causes, size_hint, facilities_hint
-- uses: game/bar, game/forces, game/menu, game/play, game/style, sim/content, sim/game, sim/market, sim/units
-- used by: game/bar, game/firms, game/forces, game/government, game/lab, game/spies
+- uses: game/bar, game/custom, game/forces, game/menu, game/play, game/style, sim/content, sim/game, sim/market, sim/units
+- used by: game/bar, game/custom, game/firms, game/forces, game/government, game/lab, game/spies
 
 ## game/lab (1250 lines)
 
@@ -86,13 +94,13 @@ Draws the ground: one mesh for the whole world, shaded from per-cell textures.
 - uses: game/view, sim/grid
 - used by: game/charts, game/menu, game/overlay, game/play
 
-## game/menu (600 lines)
+## game/menu (650 lines)
 
 The first screen: choose a world, see it turn, and start or load a game.
 
 - types: Choice, Menu, Save
 - functions: new, close, show, save_list, list_saves
-- uses: game/government, game/map_gl, game/style, game/view, sim/content, sim/game, sim/names, sim/worldgen
+- uses: game/government, game/map_gl, game/style, game/view, sim/content, sim/game, sim/names, sim/settings, sim/worldgen
 - used by: game/app, game/hud, game/play
 
 ## game/overlay (800 lines)
@@ -126,7 +134,7 @@ The screen for spies: networks in other nations, operations and the agency.
 Colours, fonts and small widgets shared by every screen.
 
 - functions: apply, bold, panel, frame, title, section, row, line, label, meter, primary, health, money, gain, people, rgb
-- used by: game/bar, game/charts, game/firms, game/forces, game/government, game/hud, game/lab, game/menu, game/overlay, game/play, game/spies, game/symbols
+- used by: game/bar, game/charts, game/custom, game/firms, game/forces, game/government, game/hud, game/lab, game/menu, game/overlay, game/play, game/spies, game/symbols
 
 ## game/symbols (850 lines)
 
@@ -176,9 +184,18 @@ Shooting, missiles, interception, and taking land.
 Everything a mod can change, loaded from TOML files.
 
 - types: Good, Need, Deposit, Terrain, Role, Stands, Icon, BuildingKind, Mode, VehicleRole, VehicleKind, Rules, TechRules, DivisionRules, ProvinceRules, Outposts, WorldRules, LandRules, CityRules, Rank, TradeRules, RoadRules, RoadLevel, AiRules, Level, WarRules, Trim, Industry, Tier, Domain, Class, Guidance, Weapon, UnitKind, Names, Content, ModInfo
-- functions: and, id, name, has_radar, emits, de_color, installed_mods, switch_mod, load, building
-- uses: sim/division, sim/firms, sim/ice, sim/maps, sim/market, sim/names, sim/policy, sim/spies, sim/tech, sim/weather
-- used by: game/bar, game/forces, game/hud, game/lab, game/menu, game/overlay, game/play, game/symbols, sim/air, sim/combat, sim/division, sim/economy, sim/firms, sim/game, sim/ice, sim/land, sim/market, sim/merge, sim/names, sim/policy, sim/province, sim/scenario, sim/sense, sim/spies, sim/tech, sim/trade, sim/units, sim/war, sim/weather, sim/worldgen
+- functions: and, id, name, has_radar, emits, de_color, installed_mods, switch_mod, load, load_with, building
+- uses: sim/crew, sim/division, sim/firms, sim/ice, sim/maps, sim/market, sim/names, sim/policy, sim/settings, sim/spies, sim/tech, sim/weather
+- used by: game/bar, game/forces, game/hud, game/lab, game/menu, game/overlay, game/play, game/symbols, sim/air, sim/combat, sim/crew, sim/division, sim/economy, sim/firms, sim/game, sim/ice, sim/land, sim/market, sim/merge, sim/names, sim/policy, sim/province, sim/scenario, sim/sense, sim/spies, sim/tech, sim/trade, sim/units, sim/war, sim/weather, sim/worldgen
+
+## sim/crew (100 lines)
+
+What crews learn: experience from fights and exercises, the small steps it brings, and the training that makes them a better class of unit.
+
+- types: CrewRules, Crew
+- functions: experience, crew_steps, crew, unit_upkeep, exercise, exercises, gain_experience
+- uses: sim/content, sim/game, sim/units
+- used by: sim/content
 
 ## sim/division (300 lines)
 
@@ -213,7 +230,7 @@ The state of a game, the commands that change it, and the clock.
 - types: Game, Nation, Ledger, City, Building, Work, Upgrade, Lane, Track, Vehicle, Place, Cargo, Settlers, Front, Event, Tone, Payment, Command
 - functions: running, total, work_speed, building, port, docks, housing, storage, usable, other, new, with, level, day, apply, step, step_part, own_city, lane, own_lane, valid, pay, tell, new_id, settler_kind
 - uses: sim/air, sim/combat, sim/content, sim/division, sim/firms, sim/grid, sim/names, sim/noise, sim/policy, sim/province, sim/sense, sim/spies, sim/tech, sim/units, sim/war, sim/weather, sim/worldgen
-- used by: game/bar, game/firms, game/forces, game/government, game/hud, game/lab, game/menu, game/overlay, game/play, game/spies, game/symbols, sim/ai, sim/air, sim/combat, sim/division, sim/economy, sim/firms, sim/ice, sim/land, sim/market, sim/merge, sim/names, sim/policy, sim/province, sim/save, sim/scenario, sim/sense, sim/spies, sim/tech, sim/trade, sim/units, sim/war, sim/weather
+- used by: game/bar, game/firms, game/forces, game/government, game/hud, game/lab, game/menu, game/overlay, game/play, game/spies, game/symbols, sim/ai, sim/air, sim/combat, sim/crew, sim/division, sim/economy, sim/firms, sim/ice, sim/land, sim/market, sim/merge, sim/names, sim/policy, sim/province, sim/save, sim/scenario, sim/sense, sim/spies, sim/tech, sim/trade, sim/units, sim/war, sim/weather
 
 ## sim/grid (300 lines)
 
@@ -346,6 +363,14 @@ What each nation can see: sight, radar, sonar, listening and satellites.
 - uses: sim/combat, sim/content, sim/game, sim/units
 - used by: game/symbols, sim/game, sim/policy, sim/units
 
+## sim/settings (200 lines)
+
+Custom rules: numbers of the data that players change when they start a game. See `data/settings.toml`.
+
+- types: Settings, Preset, Setting
+- functions: is_factor, apply, read_choices, write_choices
+- used by: game/custom, game/menu, sim/content
+
 ## sim/spies (650 lines)
 
 Espionage: networks in other nations, operations, and what nations think of each other when they find out.
@@ -378,7 +403,7 @@ Units: raising, training, grouping, orders and movement.
 - types: Unit, Host, Order, Behaviour, Fire, Movement, Radar, Mission, Throttle, Height, WhenLow, Job
 - functions: unit, unit_index, kind_of, trim, own_unit, km_between, toward, support, can_raise, raise, run_military, add_unit, is_supplied, outpost_reach, drill_cost, drill, group, behave, disband, order, spot_in, place_at, formation, pace, road_at, refresh_roads, way, can_host, host_pos, leave_host, nearest_host, move_units, follow, stand_down, resupply, use_judgement, fall_back, bury, route_of, military_bases
 - uses: sim/content, sim/economy, sim/game, sim/sense
-- used by: game/bar, game/forces, game/government, game/hud, game/overlay, game/play, game/symbols, sim/air, sim/combat, sim/economy, sim/game, sim/ice, sim/merge, sim/policy, sim/scenario, sim/sense, sim/tech, sim/war
+- used by: game/bar, game/forces, game/government, game/hud, game/overlay, game/play, game/symbols, sim/air, sim/combat, sim/crew, sim/economy, sim/game, sim/ice, sim/merge, sim/policy, sim/scenario, sim/sense, sim/tech, sim/war
 
 ## sim/war (550 lines)
 

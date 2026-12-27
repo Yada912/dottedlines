@@ -8,6 +8,7 @@ use crate::division::Preset;
 use crate::firms::Trade;
 use crate::maps::MapFile;
 use crate::names::Culture;
+use crate::settings::{self, Choices, Settings};
 use crate::spies::{OpKind, SpyRules};
 use crate::tech::{ARM_STATS, Branch, NATION_STATS, Tech, UNIT_STATS};
 use crate::weather::{SkyKind, WeatherRules};
@@ -649,6 +650,8 @@ pub struct Content {
     pub buildings: Vec<BuildingKind>,
     pub vehicles: Vec<VehicleKind>,
     pub trades: Vec<Trade>,
+    /// What can be changed when a game starts, with what was chosen.
+    pub settings: Settings,
     pub weapons: Vec<Weapon>,
     pub units: Vec<UnitKind>,
     pub branches: Vec<Branch>,
@@ -877,7 +880,8 @@ struct RawTech {
     nation: BTreeMap<String, f64>,
 }
 
-const FILES: [&str; 14] = [
+const FILES: [&str; 15] = [
+    "settings",
     "firms",
     "spies",
     "weather",
@@ -938,6 +942,11 @@ pub fn switch_mod(folder: &Path, on: bool) -> Result<(), String> {
 impl Content {
     /// Loads `root/data` and every enabled mod in `root/mods`.
     pub fn load(root: &Path) -> Result<Self, String> {
+        Self::load_with(root, &Choices::new())
+    }
+
+    /// The same, with the player's own rules on top.
+    pub fn load_with(root: &Path, choices: &Choices) -> Result<Self, String> {
         let mut folders = vec![root.join("data")];
         let mut mods = Vec::new();
         for dir in list(&root.join("mods")) {
@@ -968,7 +977,9 @@ impl Content {
                 }
             }
         }
+        let settings = settings::apply(&mut merged, choices)?;
         let mut content = Self::build(merged)?;
+        content.settings = settings;
         content.maps = maps;
         content.mods = mods;
         Ok(content)
@@ -1333,6 +1344,7 @@ impl Content {
             buildings,
             vehicles,
             trades,
+            settings: Settings::default(),
             weapons,
             units,
             branches,

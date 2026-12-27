@@ -114,6 +114,10 @@ province, or turn off automatic roads.
   left to it, follow a plan of its own or wait for you.
 - **Defence:** provinces post guards at cities, bases, mines or borders, and send
   aircraft, ships or troops when an enemy comes near.
+- **Experience:** units learn from fights and exercises and get better in small steps.
+  With enough of it they can be trained for the next level, which is the real jump.
+- **Custom rules:** more than 50 sliders on the start screen, from mine yield to damage
+  and building time, with presets.
 - **Companies:** people start their own, which build mines, factories, ships, airports and
   laboratories. You tax them, buy or seize what they have, or sell and lease them yours.
   High taxes and seizures stop them from growing.

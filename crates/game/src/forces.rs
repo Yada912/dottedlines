@@ -51,6 +51,7 @@ impl Play {
     pub fn tabs(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
+            ui.spacing_mut().button_padding.x = 6.0;
             for (tab, name) in [
                 (Tab::Economy, "Economy"),
                 (Tab::Companies, "Companies"),
@@ -68,7 +69,7 @@ impl Play {
                     ""
                 };
                 let b = Button::selectable(self.tab == tab, format!("{name}{mark}"));
-                if ui.add(b.min_size(vec2(66.0, 26.0))).clicked() {
+                if ui.add(b.min_size(vec2(56.0, 26.0))).clicked() {
                     self.tab = tab;
                 }
             }
@@ -83,7 +84,7 @@ impl Play {
         let upkeep: f64 = mine.clone().map(|u| self.game.unit_upkeep(u)).sum();
         let count = mine.count();
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 16.0;
+            ui.spacing_mut().item_spacing.x = 8.0;
             figure(ui, "Units", RichText::new(count.to_string()));
             figure(ui, "Per month", gain(-upkeep / 12.0));
             figure(ui, "Destroyed", RichText::new(n.kills.to_string()));

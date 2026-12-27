@@ -1380,6 +1380,13 @@ impl Play {
                     self.load(&path);
                 }
             }
+            if let Some(text) = crate::custom::summary(&self.game.content.settings) {
+                let n = self.game.content.settings.chosen.len();
+                section(ui, "Rules");
+                let end = if n == 1 { "" } else { "s" };
+                ui.label(format!("{n} custom rule{end}"))
+                    .on_hover_text(text);
+            }
             section(ui, "Controls");
             for (key, what) in [
                 ("Drag, WASD", "Move the map"),
