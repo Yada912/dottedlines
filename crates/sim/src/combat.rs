@@ -1,6 +1,6 @@
 //! Shooting, missiles, interception, and taking land.
 
-use crate::content::{Class, Domain, Guidance, Mode, Weapon};
+use crate::content::{Class, Domain, Guidance, Mode, Role, Weapon};
 use crate::game::*;
 use crate::grid::NONE;
 use crate::units::*;
@@ -161,7 +161,7 @@ impl Game {
                     && w.targets.contains(&Domain::Land)
                     && w.guidance != Guidance::AntiRadar
                 {
-                    let goal = self.world.grid.pos[cell as usize];
+                    let goal = self.units[i].spot;
                     if self.km_between(self.units[i].pos, goal) <= self.weapon_reach(&w) {
                         self.shoot_place(i, slot, &w, cell);
                     }
@@ -315,7 +315,7 @@ impl Game {
         self.spend(i, slot);
         let u = &self.units[i];
         let (from, owner) = (u.pos, u.owner);
-        let goal = self.world.grid.pos[cell as usize];
+        let goal = u.spot;
         let p = (w.hit * self.tier(u).hit).min(0.97);
         let weapon = self.kind_of(u).weapons[slot];
         let victim = self.owner[cell as usize];
@@ -686,6 +686,17 @@ impl Game {
             n.cells -= 1;
             n.borders_stale = true;
         }
+        let near = self.cities.iter().filter(|x| x.owner != to);
+        let outpost =
+            |b: &&Building| b.cell == c && self.content.buildings[b.kind].role == Role::Outpost;
+        let lost: Vec<u32> = near
+            .flat_map(|x| &x.buildings)
+            .filter(outpost)
+            .map(|b| b.id)
+            .collect();
+        for id in lost {
+            self.hand_over(id, to);
+        }
         self.painted[i] = false;
         self.province[i] = NONE;
         let n = &mut self.nations[to as usize];
@@ -730,6 +741,21 @@ impl Game {
                 u.based = None;
                 u.order = Order::Return;
             }
+        }
+        // Outposts on land that did not fall stay with their nation.
+        let c = &self.cities[city as usize];
+        let (kept, gone): (Vec<&Building>, Vec<&Building>) = c
+            .buildings
+            .iter()
+            .filter(|b| self.content.buildings[b.kind].role == Role::Outpost)
+            .partition(|b| self.owner[b.cell as usize] == from);
+        let kept: Vec<u32> = kept.iter().map(|b| b.id).collect();
+        let gone: Vec<u32> = gone.iter().map(|b| b.id).collect();
+        for id in kept {
+            self.hand_over(id, from);
+        }
+        for id in gone {
+            self.leave_host(Host::Site(id));
         }
         let (a, b) = (
             self.nations[from as usize].name.clone(),

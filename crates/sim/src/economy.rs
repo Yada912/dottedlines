@@ -1,7 +1,9 @@
 //! What cities make, use, build and pay.
 
-use crate::content::{Need, Role};
+use crate::content::{Need, Role, Stands};
 use crate::game::*;
+use crate::units::Host;
+use glam::Vec3;
 use std::collections::BTreeSet;
 
 impl Game {
@@ -46,6 +48,16 @@ impl Game {
         let effort = 0.6 + 0.4 * c.happiness;
         for (made, y) in c.made.iter_mut().zip(&c.yields) {
             *made = y * worked * effort;
+        }
+        for b in &c.buildings {
+            let k = &content.buildings[b.kind];
+            let good = self.world.deposit[b.cell as usize] as usize;
+            if k.harvest > 0.0
+                && let Some(d) = content.goods.get(good).and_then(|g| g.deposit.as_ref())
+            {
+                let skill = 1.0 + 0.15 * (b.facilities as f64 - 1.0);
+                c.made[good] += d.amount * k.harvest * b.size as f64 * skill;
+            }
         }
         for (stock, made) in c.stock.iter_mut().zip(&c.made) {
             *stock += made;
@@ -178,35 +190,183 @@ impl Game {
             .ok_or("That is not your city")?;
         let k = self.content.buildings.get(kind).ok_or("No such building")?;
         let name = k.name.to_lowercase();
+        let one = capital(&a(&name));
+        if k.role == Role::Outpost {
+            return self.outpost_site(city, kind, cell.unwrap_or(c.cell));
+        }
         if c.building(kind).is_some() {
-            return Err(format!("{} already has a {name}", c.name));
+            return Err(format!("{} already has {}", c.name, a(&name)));
         }
         if k.water == 0 {
-            return Ok(c.cell);
+            let cell = cell.unwrap_or(c.cell);
+            self.valid(cell)?;
+            if self.province[cell as usize] != city || self.world.is_water(cell) {
+                return Err(format!("{one} stands on land in this city's province"));
+            }
+            return Ok(cell);
         }
         let Some(cell) = cell else {
             return self
                 .best_harbour(city, k.water)
-                .ok_or_else(|| format!("{} has no open water for a {name}", c.name));
+                .ok_or_else(|| format!("{} has no open water for {}", c.name, a(&name)));
         };
         self.valid(cell)?;
         if self.province[cell as usize] != city || !self.world.is_coast(cell) {
-            return Err(format!("A {name} needs a coast in this city's province"));
+            return Err(format!("{one} needs a coast in this city's province"));
         }
         if !self.is_harbour(city, cell, k.water) {
-            return Err(format!("There is no room for a {name} here"));
+            return Err(format!("There is no room for {} here", a(&name)));
         }
         Ok(cell)
     }
 
-    pub(crate) fn build(&mut self, nation: u8, city: u32, kind: usize, cell: Option<u32>) -> Done {
+    /// Whether an outpost may stand on a cell.
+    fn outpost_site(&self, city: u32, kind: usize, cell: u32) -> Result<u32, String> {
+        self.valid(cell)?;
+        let c = &self.cities[city as usize];
+        let k = &self.content.buildings[kind];
+        let name = k.name.to_lowercase();
+        let one = capital(&a(&name));
+        let o = self.owner[cell as usize];
+        let far = self.km_between(c.pos, self.world.grid.pos[cell as usize]);
+        let limit = |km: f32| {
+            if far > km {
+                Err(format!(
+                    "{:.0} km from {}, and {km:.0} km is the limit",
+                    far, c.name
+                ))
+            } else {
+                Ok(())
+            }
+        };
+        let wet = self.world.is_water(cell);
+        match k.stands {
+            Stands::Sea if !wet => return Err(format!("{one} stands at sea")),
+            Stands::Sea => limit(self.content.rules.outposts.sea_km)?,
+            _ if wet => return Err(format!("{one} stands on land")),
+            Stands::Land if o != c.owner => {
+                return Err(format!("{one} needs land you own"));
+            }
+            Stands::Abroad if o != c.owner && o != NOBODY => {
+                let n = &self.nations[o as usize].name;
+                return Err(format!("This belongs to {n}"));
+            }
+            Stands::Abroad if o == NOBODY => limit(self.content.rules.outposts.abroad_km)?,
+            _ => {}
+        }
+        if k.harvest > 0.0 && self.world.deposit[cell as usize] == 255 {
+            return Err(format!("{one} needs a deposit, marked by a diamond"));
+        }
+        let mut there = self.cities.iter().flat_map(|c| &c.buildings);
+        let same = |b: &Building| {
+            let other = &self.content.buildings[b.kind];
+            b.cell == cell && (b.kind == kind || (k.harvest > 0.0 && other.harvest > 0.0))
+        };
+        if there.any(same) {
+            return Err(format!("There is already {} here", a(&name)));
+        }
+        Ok(cell)
+    }
+
+    /// The city that looks after a place: the one whose province it is, or else
+    /// the nation's nearest.
+    pub fn keeper(&self, nation: u8, cell: u32) -> Option<u32> {
+        let own = |c: &u32| {
+            let city = self.cities.get(*c as usize);
+            city.is_some_and(|c| c.owner == nation)
+        };
+        let p = self.province[cell as usize];
+        Some(p).filter(own).or_else(|| {
+            let pos = self.world.grid.pos[cell as usize];
+            let far = |c: &u32| self.km_between(self.cities[*c as usize].pos, pos);
+            (0..self.cities.len() as u32)
+                .filter(own)
+                .min_by(|a, b| far(a).total_cmp(&far(b)))
+        })
+    }
+
+    /// An outpost by its id: its city and its place in the city's list.
+    pub fn find_building(&self, id: u32) -> Option<(u32, usize)> {
+        self.cities.iter().enumerate().find_map(|(i, c)| {
+            let slot = c.buildings.iter().position(|b| b.id == id)?;
+            Some((i as u32, slot))
+        })
+    }
+
+    pub fn building_by_id(&self, id: u32) -> Option<&Building> {
+        let (c, slot) = self.find_building(id)?;
+        Some(&self.cities[c as usize].buildings[slot])
+    }
+
+    /// Puts up a finished building, for scenarios and tests.
+    pub fn add_building(&mut self, city: u32, kind: usize, cell: u32, size: u8, facilities: u8) {
+        let id = self.new_id();
+        let pos = self.place_at(cell);
+        self.cities[city as usize].buildings.push(Building {
+            id,
+            kind,
+            cell,
+            pos,
+            size,
+            facilities,
+            work: None,
+        });
+    }
+
+    pub(crate) fn remove(&mut self, nation: u8, building: u32) -> Done {
+        let (city, slot) = self.find_building(building).ok_or("No such building")?;
+        let c = self.own_city(nation, city)?;
+        let b = c.buildings[slot].clone();
+        let k = &self.content.buildings[b.kind];
+        if k.role != Role::Outpost {
+            return Err("Only structures outside a city can be removed".into());
+        }
+        let back = 0.4 * k.cost * b.size as f64;
+        self.cities[city as usize].buildings.remove(slot);
+        self.leave_host(Host::Site(building));
+        let n = &mut self.nations[nation as usize];
+        n.money += back;
+        n.this_month.building += back;
+        Ok(())
+    }
+
+    /// Gives an outpost to the nearest city of the nation that took its land.
+    pub(crate) fn hand_over(&mut self, id: u32, to: u8) {
+        let Some((city, slot)) = self.find_building(id) else {
+            return;
+        };
+        let b = self.cities[city as usize].buildings.remove(slot);
+        self.leave_host(Host::Site(id));
+        if let Some(c) = self.keeper(to, b.cell) {
+            self.cities[c as usize].buildings.push(b);
+        }
+    }
+
+    pub fn city_rank(&self, city: &City) -> usize {
+        let size = city.buildings.first().map_or(1, |b| b.size);
+        let ranks = &self.content.rules.city.ranks;
+        ranks.iter().rposition(|r| r.size <= size).unwrap_or(0)
+    }
+
+    pub(crate) fn build(
+        &mut self,
+        nation: u8,
+        city: u32,
+        kind: usize,
+        cell: Option<u32>,
+        at: Option<Vec3>,
+    ) -> Done {
         let cell = self.building_site(nation, city, kind, cell)?;
+        let pos = self.spot_in(cell, at)?;
+        let id = self.new_id();
         let (cost, days) = self.upgrade_cost(kind, 1, Upgrade::Size);
         self.pay(nation, cost)?;
         self.nations[nation as usize].this_month.building -= cost;
         self.cities[city as usize].buildings.push(Building {
+            id,
             kind,
             cell,
+            pos,
             size: 0,
             facilities: 1,
             work: Some(Work {
@@ -297,7 +457,6 @@ impl Game {
             .collect();
         let usable = self.lanes.iter().filter(|l| l.usable());
         let linked: BTreeSet<(u32, u32)> = usable.flat_map(|l| [(l.a, l.b), (l.b, l.a)]).collect();
-        let pos = |c: &City| self.world.grid.pos[c.cell as usize];
         let support: Vec<f64> = (0..self.cities.len())
             .map(|i| {
                 let c = &self.cities[i];
@@ -311,7 +470,7 @@ impl Game {
                             1.0
                         } else if linked.contains(&(i as u32, j as u32)) {
                             rules.linked
-                        } else if self.km_between(pos(c), pos(x)) < rules.near_km {
+                        } else if self.km_between(c.pos, x.pos) < rules.near_km {
                             rules.near
                         } else {
                             0.0
@@ -342,20 +501,39 @@ impl Game {
                     Upgrade::Size => b.size += 1,
                     Upgrade::Facilities => b.facilities += 1,
                 }
-                finished.push((i as u32, b.kind, b.size, w.upgrade, b.cell));
+                finished.push((i as u32, b.kind, b.size, w.upgrade, b.cell, b.id));
                 b.work = None;
             }
         }
-        for (city, kind, size, up, cell) in finished {
+        for (city, kind, size, up, cell, id) in finished {
+            let owner = self.cities[city as usize].owner;
+            let first = up == Upgrade::Size && size == 1;
+            if first && self.content.buildings[kind].stands == Stands::Abroad {
+                match self.owner[cell as usize] {
+                    NOBODY => {
+                        self.take_cell(owner, cell);
+                        self.refresh_borders();
+                    }
+                    o if o != owner => {
+                        // Someone else claimed the land in the meantime.
+                        self.hand_over(id, o);
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
             let k = &self.content.buildings[kind];
             let (role, name) = (k.role, &k.name);
             let c = &self.cities[city as usize];
+            let rank = &self.content.rules.city.ranks[self.city_rank(c)];
             let text = match (up, size) {
+                (Upgrade::Size, s) if role == Role::Center && s == rank.size => {
+                    format!("{} is now a {}", c.name, rank.name.to_lowercase())
+                }
                 (Upgrade::Size, 1) => format!("{} opened in {}", name, c.name),
                 (Upgrade::Size, s) => format!("{} in {} grew to size {s}", name, c.name),
                 (Upgrade::Facilities, _) => format!("{} in {} has better facilities", name, c.name),
             };
-            let owner = c.owner;
             self.tell(owner, Tone::Good, cell, text);
             if up == Upgrade::Size {
                 if role == Role::Port && size == 1 {
@@ -367,12 +545,25 @@ impl Game {
     }
 }
 
+/// "a port", "an airbase".
+pub fn a(name: &str) -> String {
+    let vowel = name.starts_with(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U']);
+    format!("{} {name}", if vowel { "an" } else { "a" })
+}
+
+fn capital(text: &str) -> String {
+    let mut c = text.chars();
+    c.next()
+        .map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+}
+
 /// Stands in for a city while it is being worked on.
 fn placeholder() -> City {
     City {
         name: String::new(),
         owner: NOBODY,
         cell: 0,
+        pos: Vec3::ZERO,
         population: 0.0,
         tax: 0.0,
         security: 0.0,

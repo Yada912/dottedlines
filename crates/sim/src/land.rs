@@ -4,6 +4,7 @@ use crate::content::Role;
 use crate::game::*;
 use crate::grid::NONE;
 use crate::path;
+use glam::Vec3;
 
 /// What an expansion would do.
 pub struct ExpandPlan {
@@ -53,7 +54,7 @@ impl Game {
         Ok(())
     }
 
-    fn take_cell(&mut self, nation: u8, cell: u32) {
+    pub(crate) fn take_cell(&mut self, nation: u8, cell: u32) {
         self.owner[cell as usize] = nation;
         let n = &mut self.nations[nation as usize];
         n.cells += 1;
@@ -310,8 +311,10 @@ impl Game {
         Ok(())
     }
 
-    pub(crate) fn found_city(&mut self, nation: u8, cell: u32) -> Done {
+    pub(crate) fn found_city(&mut self, nation: u8, cell: u32, at: Option<Vec3>) -> Done {
         self.can_found(nation, cell)?;
+        let pos = self.spot_in(cell, at)?;
+        let id = self.new_id();
         let cost = self.city_cost(nation);
         self.pay(nation, cost)?;
         self.nations[nation as usize].this_month.building -= cost;
@@ -322,6 +325,7 @@ impl Game {
             name,
             owner: nation,
             cell,
+            pos,
             population: self.content.rules.city.start_population,
             tax: 0.18,
             security: 0.3,
@@ -333,8 +337,10 @@ impl Game {
             comfort_met: 0.0,
             auto: true,
             buildings: vec![Building {
+                id,
                 kind: self.content.building(Role::Center),
                 cell,
+                pos,
                 size: 1,
                 facilities: 1,
                 work: None,

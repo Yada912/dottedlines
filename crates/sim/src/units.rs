@@ -4,9 +4,10 @@
 //! (`sense.rs`), fight (`combat.rs`). Units only act on what their nation can
 //! see, which is its list of contacts.
 
-use crate::content::{Class, Domain, Mode, Role, Trim, UnitKind};
+use crate::content::{Class, Domain, Mode, RoadLevel, Role, Trim, UnitKind};
 use crate::game::*;
 use crate::path;
+use crate::sense::Contact;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
 
@@ -32,13 +33,17 @@ pub struct Unit {
     /// The city that supports it, or [`NONE`].
     pub home: u32,
     pub order: Order,
+    /// The exact place the order is about.
+    pub spot: Vec3,
     /// Where it returns after acting on its own.
     pub post: u32,
+    pub(crate) post_at: Vec3,
     /// Acting on its own judgement instead of an order.
     pub on_own: bool,
+    /// Cells to steer for in straight lines, the last one first.
     pub path: Vec<u32>,
-    /// Share of the way to the next cell.
-    pub(crate) along: f64,
+    /// The exact point where the path ends.
+    pub(crate) end: Vec3,
     /// Aircraft on the ground, or on a carrier.
     pub based: Option<Host>,
     /// Where aircraft go back to while it is within reach.
@@ -61,6 +66,8 @@ pub struct Unit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Host {
     City(u32),
+    /// An outpost with room for aircraft, by its building's id.
+    Site(u32),
     Unit(u32),
 }
 
@@ -183,6 +190,7 @@ pub struct Job {
     pub city: u32,
     pub kind: usize,
     pub cell: u32,
+    pub pos: Vec3,
     pub done: f64,
 }
 
@@ -260,14 +268,18 @@ impl Game {
     /// How many units a city's building supports, and how many it has.
     pub fn support(&self, city: u32, building: usize) -> (u32, u32) {
         let c = &self.cities[city as usize];
-        let size = c.building(building).map_or(0, |b| b.size as u32);
+        let kinds = &self.content.buildings;
+        // Outposts of the city make room as well.
+        let room = |b: &Building| match b.kind == building {
+            true => b.size as u32 * kinds[building].supports,
+            _ if kinds[b.kind].serves.contains(&building) => b.size as u32 * kinds[b.kind].supports,
+            _ => 0,
+        };
+        let room = c.buildings.iter().map(room).sum();
         let from = |kind: usize| self.content.units[kind].from == building;
         let has = self.units.iter().filter(|u| u.home == city && from(u.kind));
         let coming = self.jobs.iter().filter(|j| j.city == city && from(j.kind));
-        (
-            size * self.content.buildings[building].supports,
-            (has.count() + coming.count()) as u32,
-        )
+        (room, (has.count() + coming.count()) as u32)
     }
 
     /// Units that don't move are placed on a cell; others appear at their base.
@@ -279,7 +291,11 @@ impl Game {
             .ok_or("That is not your city")?;
         let base = &self.content.buildings[k.from];
         if c.building(k.from).is_none_or(|b| b.size == 0) {
-            return Err(format!("{} needs a {}", c.name, base.name.to_lowercase()));
+            return Err(format!(
+                "{} needs {}",
+                c.name,
+                crate::economy::a(&base.name.to_lowercase())
+            ));
         }
         let (room, used) = self.support(city, k.from);
         if used >= room {
@@ -298,12 +314,21 @@ impl Game {
         Ok(())
     }
 
-    pub(crate) fn raise(&mut self, nation: u8, city: u32, kind: usize, cell: Option<u32>) -> Done {
+    pub(crate) fn raise(
+        &mut self,
+        nation: u8,
+        city: u32,
+        kind: usize,
+        cell: Option<u32>,
+        at: Option<Vec3>,
+    ) -> Done {
         self.can_raise(nation, city, kind, cell)?;
         let k = &self.content.units[kind];
         let c = &self.cities[city as usize];
         let base = c.building(k.from).map_or(c.cell, |b| b.cell);
-        let cell = cell.filter(|_| k.speed_kmh == 0.0).unwrap_or(base);
+        let placed = cell.filter(|_| k.speed_kmh == 0.0);
+        let cell = placed.unwrap_or(base);
+        let pos = self.spot_in(cell, at.filter(|_| placed.is_some()))?;
         let cost = k.cost;
         self.pay(nation, cost)?;
         self.nations[nation as usize].this_month.military -= cost;
@@ -311,6 +336,7 @@ impl Game {
             city,
             kind,
             cell,
+            pos,
             done: 0.0,
         });
         Ok(())
@@ -349,10 +375,10 @@ impl Game {
             let u = &self.units[i];
             let k = &self.content.units[u.kind];
             let mut cost = k.upkeep_per_year / DAYS_PER_YEAR;
-            let (supply, skill) = self.at_base(u);
+            let (_, skill) = self.at_base(u);
             let rules = &self.content.rules.war;
             let hurt = u.hp < k.hp;
-            let fix = if supply && hurt && k.repair_cost > 0.0 {
+            let fix = if skill > 0.0 && hurt && k.repair_cost > 0.0 {
                 let share = (1.0 - u.hp / k.hp).min(skill / rules.repair_days);
                 cost += share * k.repair_cost;
                 share * k.hp
@@ -374,7 +400,7 @@ impl Game {
                 }
             }
             let mut news = None;
-            if u.training > 0.0 && (supply || k.domain == Domain::Orbit) {
+            if u.training > 0.0 && (skill > 0.0 || k.domain == Domain::Orbit) {
                 u.training -= skill;
                 if u.training <= 0.0 {
                     u.training = 0.0;
@@ -401,6 +427,11 @@ impl Game {
     fn spawn(&mut self, job: Job) {
         let owner = self.cities[job.city as usize].owner;
         self.add_unit(owner, job.city, job.kind, job.cell);
+        if self.content.units[job.kind].domain == Domain::Land {
+            let u = self.units.last_mut().expect("just added");
+            (u.pos, u.was, u.spot) = (job.pos, job.pos, job.pos);
+            (u.post_at, u.end) = (job.pos, job.pos);
+        }
         if self.nations[owner as usize].ai {
             let crew = self.level(owner).crew;
             self.units.last_mut().expect("just added").tier = crew;
@@ -418,7 +449,7 @@ impl Game {
         let name = format!("{} {}", k.name, number[kind]);
         let id = self.new_id();
         let k = &self.content.units[kind];
-        let pos = self.world.grid.pos[cell as usize];
+        let pos = self.place_at(cell);
         let flies = k.domain == Domain::Air;
         let years = self.content.rules.war.satellite_years;
         self.units.push(Unit {
@@ -435,10 +466,12 @@ impl Game {
             cell,
             home,
             order: Order::Hold,
+            spot: pos,
             post: cell,
+            post_at: pos,
             on_own: false,
             path: Vec::new(),
-            along: 0.0,
+            end: pos,
             based: flies.then_some(Host::City(home)),
             base: flies.then_some(Host::City(home)),
             aboard: None,
@@ -460,43 +493,68 @@ impl Game {
         id
     }
 
-    /// Whether a unit is supplied, and how fast it is repaired.
-    fn at_base(&self, u: &Unit) -> (bool, f64) {
+    /// How fast a unit is refilled and repaired where it is. 0 is not at all.
+    fn at_base(&self, u: &Unit) -> (f64, f64) {
         let k = &self.content.units[u.kind];
+        let level = |b: &Building| 1.0 + 0.3 * (b.facilities as f64 - 1.0);
         let skill = |c: &City| {
             let level = c.building(k.from).map_or(1, |b| b.facilities);
             1.0 + 0.3 * (level as f64 - 1.0)
         };
         match (k.domain, u.based) {
-            (Domain::Orbit, _) => (true, 1.0),
-            (Domain::Air, Some(Host::City(c))) => (true, skill(&self.cities[c as usize])),
-            (Domain::Air, Some(Host::Unit(_))) => (true, 0.7),
-            (Domain::Air, None) => (false, 0.0),
-            _ if u.aboard.is_some() => (true, 0.5),
+            (Domain::Orbit, _) => (1.0, 1.0),
+            (Domain::Air, Some(Host::City(c))) => {
+                let s = skill(&self.cities[c as usize]);
+                (s, s)
+            }
+            (Domain::Air, Some(Host::Site(b))) => {
+                let s = self.building_by_id(b).map_or(0.0, level);
+                (s, s * 0.7)
+            }
+            (Domain::Air, Some(Host::Unit(_))) => (0.7, 0.7),
+            (Domain::Air, None) => (0.0, 0.0),
+            _ if u.aboard.is_some() => (0.5, 0.5),
             _ => {
                 let reach = self.content.rules.war.base_km.max(self.world.cell_km * 1.5);
-                self.cities
+                let city = self
+                    .cities
                     .iter()
                     .filter(|c| c.owner == u.owner)
                     .filter(|c| {
-                        let near = |at: u32| {
-                            self.km_between(self.world.grid.pos[at as usize], u.pos) < reach
-                        };
+                        let near = |at: Vec3| self.km_between(at, u.pos) < reach;
                         if k.domain == Domain::Land {
-                            near(c.cell)
+                            near(c.pos)
                         } else {
-                            c.docks(&self.content).any(near)
+                            c.docks(&self.content).any(|b| near(b.pos))
                         }
                     })
                     .map(skill)
-                    .max_by(f64::total_cmp)
-                    .map_or((false, 0.0), |s| (true, s))
+                    .fold(0.0, f64::max);
+                let mut care = (city, city);
+                let reach = self.outpost_reach();
+                let mine = self.cities.iter().filter(|c| c.owner == u.owner);
+                for b in mine.flat_map(|c| &c.buildings).filter(|b| b.size > 0) {
+                    let kind = &self.content.buildings[b.kind];
+                    let serves = kind.serves.contains(&k.from);
+                    if (serves || kind.supplies.contains(&k.from))
+                        && self.km_between(b.pos, u.pos) < reach
+                    {
+                        care.0 = care.0.max(level(b));
+                        care.1 = care.1.max(if serves { level(b) * 0.8 } else { 0.0 });
+                    }
+                }
+                care
             }
         }
     }
 
     pub fn is_supplied(&self, u: &Unit) -> bool {
-        self.at_base(u).0
+        self.at_base(u).0 > 0.0
+    }
+
+    pub fn outpost_reach(&self) -> f32 {
+        let km = self.content.rules.outposts.reach_km;
+        km.max(self.world.cell_km * 1.5)
     }
 
     /// The price and days of the next training tier.
@@ -561,21 +619,36 @@ impl Game {
     }
 
     /// Gives an order to several units. Succeeds if any of them can do it.
-    pub(crate) fn order(&mut self, nation: u8, ids: &[u32], order: Order) -> Done {
+    /// `at` is the exact place inside the order's cell.
+    pub(crate) fn order(
+        &mut self,
+        nation: u8,
+        ids: &[u32],
+        order: Order,
+        at: Option<Vec3>,
+    ) -> Done {
         let mut done = Err("Select a unit first".to_owned());
-        let mut taken = Vec::new();
+        let at = match order {
+            Order::Move(c) | Order::Strike(c) | Order::Patrol(c) | Order::Land(c) => {
+                self.valid(c)?;
+                self.spot_in(c, at)?
+            }
+            _ => Vec3::ZERO,
+        };
+        let mut placed = 0;
         for &id in ids {
             let i = self.own_unit(nation, id)?;
-            let r = self.order_one(i, order, &mut taken);
+            let r = self.order_one(i, order, at, placed);
             if r.is_ok() {
+                placed += 1;
                 let u = &mut self.units[i];
                 u.on_own = false;
                 u.dug = if order == Order::Hold { u.dug } else { 0.0 };
-                u.post = match order {
-                    Order::Move(_) | Order::Patrol(_) | Order::Land(_) => {
-                        u.path.last().copied().unwrap_or(u.cell)
+                (u.post, u.post_at) = match order {
+                    Order::Move(_) | Order::Land(_) => {
+                        (u.path.first().copied().unwrap_or(u.cell), u.end)
                     }
-                    _ => u.cell,
+                    _ => (u.cell, u.pos),
                 };
             }
             if done.is_err() {
@@ -585,13 +658,11 @@ impl Game {
         done
     }
 
-    fn order_one(&mut self, i: usize, order: Order, taken: &mut Vec<u32>) -> Done {
+    /// `place` is the unit's place in the formation, counted from 0.
+    fn order_one(&mut self, i: usize, order: Order, at: Vec3, place: usize) -> Done {
         let u = &self.units[i];
         let k = self.kind_of(u).clone();
         let id = u.id;
-        if let Order::Move(c) | Order::Strike(c) | Order::Patrol(c) | Order::Land(c) = order {
-            self.valid(c)?;
-        }
         if k.domain == Domain::Orbit {
             return Err("Satellites follow their orbit".into());
         }
@@ -605,6 +676,7 @@ impl Game {
         match order {
             Order::Hold => {
                 let air = u.based.is_none() && k.domain == Domain::Air;
+                self.units[i].spot = u.pos;
                 self.units[i].order = if air { Order::Return } else { Order::Hold };
                 self.units[i].path.clear();
                 return Ok(());
@@ -661,36 +733,89 @@ impl Game {
             }
             _ => None,
         };
-        let mut path = Vec::new();
+        let mut spot = at;
         if let Some(goal) = goal.filter(|_| k.domain != Domain::Air) {
-            // A group spreads out instead of stacking on one cell.
-            let exact = matches!(order, Order::Land(_) | Order::Board(_));
-            let spot = self.free_spot(&self.units[i], goal, if exact { &[] } else { taken })?;
-            path = self.way(&self.units[i], spot)?;
-            taken.push(spot);
+            let mut to = (goal, self.world.grid.pos[goal as usize]);
+            if matches!(order, Order::Move(_) | Order::Patrol(_)) {
+                self.can_stand(&self.units[i], goal)?;
+                // A group stands around the place instead of on one point.
+                let p = self.formation(at, place);
+                let cell = self.world.grid.nearest(p, goal);
+                to = match self.pace(&self.units[i], cell) {
+                    Some(_) => (cell, p),
+                    None => (goal, at),
+                };
+                spot = to.1;
+            }
+            let way = self.way(&self.units[i], to.0)?;
+            self.follow(i, way, to.1);
+        } else {
+            self.units[i].path.clear();
+            if matches!(order, Order::Move(_) | Order::Patrol(_)) {
+                spot = self.formation(at, place);
+            }
         }
         let u = &mut self.units[i];
         u.order = order;
-        u.path = path;
-        u.path.reverse(); // The next cell is last.
-        if u.path.last() == Some(&u.cell) {
-            u.path.pop();
-        }
-        u.along = 0.0;
+        u.spot = spot;
         Ok(())
     }
 
-    fn free_spot(&self, u: &Unit, goal: u32, taken: &[u32]) -> Result<u32, String> {
-        let near = self
-            .world
-            .grid
-            .within(goal, if taken.is_empty() { 0 } else { 2 });
-        let free = near
-            .into_iter()
-            .find(|&c| !taken.contains(&c) && self.pace(u, c).is_some());
-        match free {
-            Some(c) => Ok(c),
-            None if self.pace(u, goal).is_some() => Ok(goal),
+    /// Checks a place inside a cell, or gives the cell's middle.
+    pub(crate) fn spot_in(&self, cell: u32, at: Option<Vec3>) -> Result<Vec3, String> {
+        let grid = &self.world.grid;
+        let Some(p) = at else {
+            return Ok(self.place_at(cell));
+        };
+        let p = if grid.is_globe() {
+            p.normalize_or_zero()
+        } else {
+            p
+        };
+        if p.is_finite() && grid.nearest(p, cell) == cell {
+            Ok(p)
+        } else {
+            Err("That place is off the map".into())
+        }
+    }
+
+    /// Where things stand in a cell: at the city or structure there, or in the
+    /// middle.
+    pub fn place_at(&self, cell: u32) -> Vec3 {
+        let city = self.cities.iter().find(|c| c.cell == cell);
+        let all = || self.cities.iter().flat_map(|c| &c.buildings);
+        city.map(|c| c.pos)
+            .or_else(|| all().find(|b| b.cell == cell).map(|b| b.pos))
+            .unwrap_or(self.world.grid.pos[cell as usize])
+    }
+
+    /// The n-th place of a group standing around a point.
+    fn formation(&self, at: Vec3, n: usize) -> Vec3 {
+        if n == 0 {
+            return at;
+        }
+        let grid = &self.world.grid;
+        let (east, north) = if grid.is_globe() {
+            let east = Vec3::Y.cross(at).try_normalize().unwrap_or(Vec3::X);
+            (east, at.cross(east))
+        } else {
+            (Vec3::X, Vec3::Y)
+        };
+        // Rings of 6, 12, 18 and so on.
+        let (mut ring, mut k) = (1, n - 1);
+        while k >= ring * 6 {
+            k -= ring * 6;
+            ring += 1;
+        }
+        let turn = k as f32 / (ring * 6) as f32 * std::f32::consts::TAU;
+        let far = ring as f32 * grid.spacing * 0.4;
+        let p = at + (east * libm::cosf(turn) + north * libm::sinf(turn)) * far;
+        if grid.is_globe() { p.normalize() } else { p }
+    }
+
+    fn can_stand(&self, u: &Unit, goal: u32) -> Done {
+        match self.pace(u, goal) {
+            Some(_) => Ok(()),
             None => Err(match self.kind_of(u).domain {
                 Domain::Land if self.world.is_water(goal) => {
                     "Land units need a ship to cross water".into()
@@ -735,8 +860,8 @@ impl Game {
                 if water || (o != NOBODY && o != u.owner && !self.at_war(o, u.owner)) {
                     return None;
                 }
-                if self.on_road(c) {
-                    return Some(0.7);
+                if let Some(r) = self.road_at(c) {
+                    return Some(r.pace);
                 }
                 let t = &self.content.terrain[self.world.terrain[c as usize] as usize];
                 Some(1.0 + (t.road - 1.0).max(0.0) * self.content.rules.war.march_off_road)
@@ -744,7 +869,7 @@ impl Game {
             Domain::Sea | Domain::Sub => {
                 let port = |city: &City| {
                     let friend = !self.at_war(city.owner, u.owner);
-                    friend && city.docks(&self.content).any(|d| d == c)
+                    friend && city.docks(&self.content).any(|d| d.cell == c)
                 };
                 (water || self.cities.iter().any(port)).then_some(1.0)
             }
@@ -752,17 +877,27 @@ impl Game {
         }
     }
 
-    pub(crate) fn on_road(&self, c: u32) -> bool {
-        self.road_map.get(c as usize).copied().unwrap_or(false)
+    /// The best finished road on a cell.
+    pub fn road_at(&self, c: u32) -> Option<&RoadLevel> {
+        let n = *self.road_map.get(c as usize)?;
+        self.content
+            .rules
+            .road
+            .levels
+            .get((n as usize).checked_sub(1)?)
     }
 
     /// Marks the cells that finished roads run through.
     pub(crate) fn refresh_roads(&mut self) {
-        self.road_map = vec![false; self.owner.len()];
-        for l in &self.lanes {
-            if l.mode == Mode::Road && l.built >= 1.0 {
-                for &c in &l.path {
-                    self.road_map[c as usize] = true;
+        self.road_map = vec![0; self.owner.len()];
+        let lanes = self.lanes.iter().filter(|l| l.mode == Mode::Road);
+        let lanes = lanes.map(|l| (&l.path, l.built, l.level));
+        let tracks = self.tracks.iter().map(|t| (&t.path, t.built, t.level));
+        for (path, built, level) in lanes.chain(tracks) {
+            if built >= 1.0 {
+                for &c in path {
+                    let r = &mut self.road_map[c as usize];
+                    *r = (*r).max(level + 1);
                 }
             }
         }
@@ -826,6 +961,18 @@ impl Game {
                     return Err(format!("{}'s airbase is full", c.name));
                 }
             }
+            Host::Site(id) => {
+                let (c, slot) = self.find_building(id).ok_or("It is gone")?;
+                let c = &self.cities[c as usize];
+                let b = &c.buildings[slot];
+                let kind = &self.content.buildings[b.kind];
+                if c.owner != nation || b.size == 0 || !kind.serves.contains(&k.from) {
+                    return Err(format!("{} can't land there", k.name));
+                }
+                if count(host) >= b.size as usize * kind.supports as usize * 2 {
+                    return Err(format!("The {} is full", kind.name.to_lowercase()));
+                }
+            }
             Host::Unit(id) => {
                 let s = &self.units[self.own_unit(nation, id)?];
                 if !k.carrier_capable {
@@ -841,8 +988,24 @@ impl Game {
 
     fn host_pos(&self, h: Host) -> Option<Vec3> {
         match h {
-            Host::City(c) => Some(self.world.grid.pos[self.cities[c as usize].cell as usize]),
+            Host::City(c) => {
+                let c = &self.cities[c as usize];
+                let field = |b: &&Building| {
+                    let from = |k: &UnitKind| k.domain == Domain::Air && k.from == b.kind;
+                    self.content.units.iter().any(from)
+                };
+                Some(c.buildings.iter().find(field).map_or(c.pos, |b| b.pos))
+            }
+            Host::Site(id) => self.building_by_id(id).map(|b| b.pos),
             Host::Unit(id) => self.unit(id).map(|u| u.pos),
+        }
+    }
+
+    /// A base is gone or lost: its aircraft take off and look for another.
+    pub(crate) fn leave_host(&mut self, h: Host) {
+        for u in self.units.iter_mut().filter(|u| u.based == Some(h)) {
+            u.based = None;
+            u.order = Order::Return;
         }
     }
 
@@ -859,7 +1022,11 @@ impl Game {
         }
         let cities = (0..self.cities.len() as u32).map(Host::City);
         let ships = self.units.iter().filter(|s| self.kind_of(s).hangar > 0);
+        let all = self.cities.iter().filter(|c| c.owner == u.owner);
+        let sites = all.flat_map(|c| &c.buildings);
+        let sites = sites.filter(|b| self.content.buildings[b.kind].serves.contains(&k.from));
         cities
+            .chain(sites.map(|b| Host::Site(b.id)))
             .chain(ships.map(|s| Host::Unit(s.id)))
             .filter(|&h| self.can_host(u.owner, k, h, u.id).is_ok())
             .filter_map(|h| Some((h, self.km_between(self.host_pos(h)?, u.pos))))
@@ -939,59 +1106,71 @@ impl Game {
         {
             self.close_in(i, cell);
         }
-        let u = &self.units[i];
-        let k = &self.content.units[u.kind];
-        let Some(&next) = u.path.last() else {
+        if self.units[i].path.is_empty() {
             self.settle(i);
             return;
-        };
-        let Some(pace) = self.pace(u, next) else {
-            // The way closed, for example because of a peace.
-            let u = &mut self.units[i];
-            u.path.clear();
-            u.order = Order::Hold;
-            return;
-        };
-        // A visible enemy bars the way on land.
-        if k.domain == Domain::Land {
-            let barred = self.contacts[u.owner as usize].iter().any(|c| {
-                c.cell == next
-                    && c.seen == self.step.saturating_sub(1)
-                    && c.domain == Domain::Land
-                    && self.at_war(c.owner, u.owner)
-            });
-            if barred {
-                return;
-            }
         }
+        self.units[i].dug = 0.0;
+        let u = &self.units[i];
+        let land = self.kind_of(u).domain == Domain::Land;
         let mode = match u.plan.movement {
             Movement::Direct => 1.0,
             Movement::Covered => 0.7,
             Movement::Evasive => 0.8,
         };
-        let speed = self.group_speed(u) * mode / STEPS_PER_HOUR as f64;
-        let grid = &self.world.grid;
-        let (a, b) = (grid.pos[u.cell as usize], grid.pos[next as usize]);
-        let gap = (self.km_between(a, b) as f64 * pace).max(0.1);
-        let u = &mut self.units[i];
-        u.dug = 0.0;
-        u.along += speed / gap;
-        while u.along >= 1.0 {
-            u.along -= 1.0;
-            u.cell = u.path.pop().unwrap_or(u.cell);
-            if u.path.is_empty() {
-                u.along = 0.0;
+        let cell_km = self.world.cell_km;
+        // Km it could go on easy ground in this step.
+        let mut left = self.group_speed(u) * mode / STEPS_PER_HOUR as f64;
+        while left > 0.0 {
+            let u = &self.units[i];
+            let Some(&next) = u.path.last() else { break };
+            let aim = if u.path.len() == 1 {
+                u.end
+            } else {
+                self.world.grid.pos[next as usize]
+            };
+            let front = self.toward(u.pos, aim, cell_km * 0.5);
+            let ahead = self.world.grid.nearest(front, u.cell);
+            // A line may clip a corner the unit can't enter. The next turn
+            // decides whether the way is still open.
+            let Some(pace) = self.pace(u, ahead).or_else(|| self.pace(u, next)) else {
+                // The way closed, for example because of a peace.
+                let u = &mut self.units[i];
+                u.path.clear();
+                u.order = Order::Hold;
+                return;
+            };
+            // A visible enemy bars the way on land.
+            let bars = |c: &Contact| {
+                let gap = self.km_between(c.pos, front);
+                c.seen == self.step.saturating_sub(1)
+                    && c.domain == Domain::Land
+                    && gap < cell_km * 0.6
+                    && gap < self.km_between(c.pos, u.pos)
+                    && self.at_war(c.owner, u.owner)
+            };
+            if land && self.contacts[u.owner as usize].iter().any(bars) {
+                return;
+            }
+            let gap = self.km_between(u.pos, aim) as f64 * pace;
+            let there = gap <= left;
+            let pos = if there {
+                aim
+            } else {
+                self.toward(u.pos, aim, (left / pace) as f32)
+            };
+            left -= gap.max(1e-3);
+            let cell = self.world.grid.nearest(pos, u.cell);
+            let fits = self.pace(u, cell).is_some();
+            let u = &mut self.units[i];
+            u.pos = pos;
+            if fits {
+                u.cell = cell;
+            }
+            if there {
+                u.path.pop();
             }
         }
-        let grid = &self.world.grid;
-        let here = grid.pos[u.cell as usize];
-        u.pos = match u.path.last() {
-            Some(&n) => {
-                let p = here.lerp(grid.pos[n as usize], u.along as f32);
-                if grid.is_globe() { p.normalize() } else { p }
-            }
-            None => here,
-        };
     }
 
     /// Groups keep together by moving at the pace of the slowest.
@@ -1018,18 +1197,15 @@ impl Game {
             Order::Move(_) | Order::Return => self.units[i].order = Order::Hold,
             Order::Patrol(goal) => {
                 // Back and forth between the post and the goal.
-                let back = if self.units[i].post == cell {
-                    goal
+                let u = &self.units[i];
+                let there = self.km_between(u.pos, u.spot) < 1.0;
+                let (back, at) = if there {
+                    (u.post, u.post_at)
                 } else {
-                    self.units[i].post
+                    (self.world.grid.nearest(u.spot, goal), u.spot)
                 };
-                match self.way(&self.units[i], back) {
-                    Ok(mut p) if p.len() > 1 => {
-                        p.reverse();
-                        p.pop();
-                        self.units[i].path = p;
-                        self.units[i].post = cell;
-                    }
+                match self.way(u, back) {
+                    Ok(p) if self.km_between(u.pos, at) > 1.0 => self.follow(i, p, at),
                     _ => self.units[i].order = Order::Hold,
                 }
             }
@@ -1047,21 +1223,29 @@ impl Game {
             }
             Order::Land(shore) => {
                 let owner = self.units[i].owner;
-                let pos = self.world.grid.pos[shore as usize];
+                let spot = self.units[i].spot;
                 let mut n = 0;
-                for u in &mut self.units {
-                    if u.aboard == Some(id) {
-                        n += 1;
-                        u.aboard = None;
-                        (u.cell, u.post) = (shore, shore);
-                        (u.pos, u.was) = (pos, pos);
-                        // Ordinary troops need a day to get organised.
-                        let ready = self.content.units[u.kind].amphibious;
-                        u.shaken = if ready { 0 } else { DAY as u32 };
+                for t in 0..self.units.len() {
+                    if self.units[t].aboard != Some(id) {
+                        continue;
                     }
+                    let mut pos = self.formation(spot, n);
+                    let mut to = self.world.grid.nearest(pos, shore);
+                    if self.pace(&self.units[t], to).is_none() {
+                        (to, pos) = (shore, spot);
+                    }
+                    n += 1;
+                    let u = &mut self.units[t];
+                    u.aboard = None;
+                    (u.cell, u.post) = (to, to);
+                    (u.pos, u.was, u.post_at, u.spot) = (pos, pos, pos, pos);
+                    // Ordinary troops need a day to get organised.
+                    let ready = self.content.units[u.kind].amphibious;
+                    u.shaken = if ready { 0 } else { DAY as u32 };
                 }
                 self.units[i].order = Order::Hold;
                 self.units[i].post = cell;
+                self.units[i].post_at = self.units[i].pos;
                 let what = if n == 1 { "unit is" } else { "units are" };
                 self.tell(owner, Tone::Good, shore, format!("{n} {what} ashore"));
             }
@@ -1089,10 +1273,7 @@ impl Game {
         if reach <= 0.0 {
             self.stand_down(i);
         } else if self.km_between(u.pos, pos) < reach * 0.9 {
-            self.units[i].path.truncate(1);
-            if self.units[i].along == 0.0 {
-                self.units[i].path.clear();
-            }
+            self.units[i].path.clear();
         } else if self.units[i]
             .path
             .first()
@@ -1104,22 +1285,59 @@ impl Game {
                 .into_iter()
                 .find(|&c| c != cell && self.pace(&self.units[i], c).is_some());
             match spot.map(|s| self.way(&self.units[i], s)) {
-                Some(Ok(p)) => self.follow(i, p),
+                Some(Ok(p)) => self.follow_to(i, p),
                 _ => self.stand_down(i),
             }
         }
     }
 
-    fn follow(&mut self, i: usize, mut path: Vec<u32>) {
-        let u = &mut self.units[i];
-        let next = u.path.last().copied();
-        path.reverse();
-        path.pop();
-        // Finish the step it is in the middle of.
-        if u.along > 0.0 && path.last().copied() != next {
-            u.along = 0.0;
+    /// Takes a way to the middle of its last cell.
+    fn follow_to(&mut self, i: usize, way: Vec<u32>) {
+        let end = way.last().map_or(self.units[i].pos, |&c| self.place_at(c));
+        self.follow(i, way, end);
+    }
+
+    /// Takes a way that ends at an exact point. Cells only guide it: over open
+    /// ground the unit goes in straight lines.
+    fn follow(&mut self, i: usize, way: Vec<u32>, end: Vec3) {
+        let u = &self.units[i];
+        let grid = &self.world.grid;
+        let last = way.len() - 1;
+        let at = |k: usize| {
+            if k == last {
+                end
+            } else {
+                grid.pos[way[k] as usize]
+            }
+        };
+        let mut path = Vec::new();
+        let (mut from, mut from_cell) = (u.pos, u.cell);
+        let mut worst = 0.0f64;
+        for k in 1..last {
+            let pace = |c: u32| self.pace(u, c).unwrap_or(f64::MAX);
+            worst = worst.max(pace(way[k]));
+            let most = worst.max(pace(way[k + 1]));
+            let clear = u.plan.movement != Movement::Covered && {
+                let (a, b) = (from, at(k + 1));
+                let steps = (a.distance(b) / grid.spacing * 2.5) as usize + 1;
+                let mut c = from_cell;
+                steps < 60
+                    && (1..steps).all(|s| {
+                        let p = a.lerp(b, s as f32 / steps as f32);
+                        c = grid.nearest(if grid.is_globe() { p.normalize() } else { p }, c);
+                        pace(c) <= most
+                    })
+            };
+            if !clear {
+                path.push(way[k]);
+                (from, from_cell, worst) = (at(k), way[k], 0.0);
+            }
         }
+        path.push(way[last]);
+        path.reverse();
+        let u = &mut self.units[i];
         u.path = path;
+        u.end = end;
     }
 
     /// Gets near enough to fire at a place.
@@ -1136,14 +1354,13 @@ impl Game {
             .fold(0.0, f32::max);
         if reach == 0.0 {
             self.units[i].order = Order::Hold;
-        } else if self.km_between(u.pos, self.world.grid.pos[cell as usize]) < reach * 0.95 {
+        } else if self.km_between(u.pos, u.spot) < reach * 0.95 {
             self.units[i].path.clear();
-            self.units[i].along = 0.0;
         } else if u.path.is_empty() && k.speed_kmh > 0.0 {
             let spots = self.world.grid.within(cell, 2);
             let spot = spots.into_iter().find(|&c| self.pace(u, c).is_some());
             match spot.map(|s| self.way(u, s)) {
-                Some(Ok(p)) if p.len() > 1 => self.follow(i, p),
+                Some(Ok(p)) if p.len() > 1 => self.follow_to(i, p),
                 _ => self.units[i].order = Order::Hold,
             }
         }
@@ -1151,7 +1368,7 @@ impl Game {
 
     /// Ends a chase: back to the post if it left on its own.
     pub(crate) fn stand_down(&mut self, i: usize) {
-        let post = self.units[i].post;
+        let (post, at) = (self.units[i].post, self.units[i].post_at);
         let own = std::mem::take(&mut self.units[i].on_own);
         self.units[i].order = Order::Hold;
         self.units[i].path.clear();
@@ -1162,14 +1379,14 @@ impl Game {
             && let Ok(p) = self.way(&self.units[i], post)
         {
             self.units[i].order = Order::Move(post);
-            self.follow(i, p);
+            self.units[i].spot = at;
+            self.follow(i, p, at);
         }
     }
 
     fn fly(&mut self, i: usize) {
         let u = &self.units[i];
         let k = &self.content.units[u.kind];
-        let grid = &self.world.grid;
         let full = k
             .weapons
             .iter()
@@ -1177,7 +1394,7 @@ impl Game {
             .all(|(&w, &a)| a >= self.content.weapons[w].magazine as f32 * 0.9);
         let goal = match u.order {
             Order::Hold => None,
-            Order::Move(c) | Order::Patrol(c) | Order::Strike(c) => Some(grid.pos[c as usize]),
+            Order::Move(_) | Order::Patrol(_) | Order::Strike(_) => Some(u.spot),
             Order::Attack(t) => self.contacts[u.owner as usize]
                 .iter()
                 .find(|c| c.unit == t && self.at_war(c.owner, u.owner))
@@ -1324,7 +1541,7 @@ impl Game {
         u.fuel -= step as f64;
         if near <= step {
             u.based = Some(h);
-            u.post = cell;
+            (u.post, u.post_at) = (cell, pos);
             u.on_own = false;
             if u.order == Order::Base(h) {
                 u.base = Some(h);
@@ -1351,8 +1568,8 @@ impl Game {
             if !low && !k.weapons.iter().zip(&u.ammo).any(dry) {
                 continue;
             }
-            let (ok, skill) = self.at_base(u);
-            if !ok {
+            let (skill, _) = self.at_base(u);
+            if skill <= 0.0 {
                 continue;
             }
             // Aircraft turn around in hours, ships and batteries in days.
@@ -1473,7 +1690,6 @@ impl Game {
             }
             if let Some((_, target)) = best {
                 let patrol = matches!(u.order, Order::Patrol(_));
-                let post = u.post;
                 // Aircraft on patrol keep patrolling and shoot what comes near.
                 if patrol && k.domain == Domain::Air {
                     continue;
@@ -1481,7 +1697,6 @@ impl Game {
                 let u = &mut self.units[i];
                 u.order = Order::Attack(target);
                 u.on_own = true;
-                u.post = post;
             }
         }
     }
@@ -1518,7 +1733,7 @@ impl Game {
                 if land {
                     Some(c.cell)
                 } else {
-                    c.docks(&self.content).next()
+                    c.docks(&self.content).next().map(|b| b.cell)
                 }
             })
             .min_by(|&a, &b| {
@@ -1528,7 +1743,7 @@ impl Game {
         let way = goal.and_then(|g| self.way(u, g).ok());
         match way {
             Some(p) if p.len() > 1 => {
-                self.follow(i, p);
+                self.follow_to(i, p);
                 self.units[i].order = Order::Return;
             }
             _ => {
@@ -1536,9 +1751,11 @@ impl Game {
                 self.units[i].path.clear();
             }
         }
+        let at = goal.map(|g| self.place_at(g));
         let u = &mut self.units[i];
         u.on_own = false;
         u.post = goal.unwrap_or(u.cell);
+        u.post_at = at.unwrap_or(u.pos);
     }
 
     /// Removes destroyed units.
@@ -1568,10 +1785,14 @@ impl Game {
         }
     }
 
-    /// The route a unit has left, next cell first.
-    pub fn route_of(&self, u: &Unit) -> Vec<u32> {
-        let mut p = vec![u.cell];
-        p.extend(u.path.iter().rev());
+    /// The turning points of the route a unit has left, from where it is.
+    pub fn route_of(&self, u: &Unit) -> Vec<Vec3> {
+        let mut p = vec![u.pos];
+        let turns = u.path.iter().skip(1).rev();
+        p.extend(turns.map(|&c| self.world.grid.pos[c as usize]));
+        if !u.path.is_empty() {
+            p.push(u.end);
+        }
         p
     }
 
@@ -1581,7 +1802,7 @@ impl Game {
         for (i, c) in self.cities.iter().enumerate() {
             for b in &c.buildings {
                 let k = &self.content.buildings[b.kind];
-                if c.owner == nation && b.size > 0 && k.supports > 0 {
+                if c.owner == nation && b.size > 0 && k.role == Role::Military {
                     all.push((i as u32, b.kind));
                 }
             }

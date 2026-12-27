@@ -112,9 +112,10 @@ impl Game {
                     .find(|c| c.owner == u.owner)
                     .map(|c| c.cell);
                 if let Some(cell) = home {
-                    let pos = self.world.grid.pos[cell as usize];
+                    let pos = self.place_at(cell);
                     let u = &mut self.units[i];
-                    (u.cell, u.post, u.pos, u.was) = (cell, cell, pos, pos);
+                    (u.cell, u.post) = (cell, cell);
+                    (u.pos, u.was, u.post_at) = (pos, pos, pos);
                 }
                 self.units[i].path.clear();
                 self.units[i].order = Order::Hold;
@@ -236,6 +237,7 @@ impl Game {
                     city,
                     kind,
                     cell: None,
+                    at: None,
                 };
                 let _ = self.apply(me, build);
                 return;
@@ -284,6 +286,7 @@ impl Game {
                 city,
                 kind,
                 cell: None,
+                at: None,
             },
         );
         let green = self
@@ -356,7 +359,7 @@ impl Game {
     fn goals(&self, foes: &[u8]) -> Vec<(u32, Option<u32>)> {
         let theirs = self.cities.iter().filter(|c| foes.contains(&c.owner));
         theirs
-            .map(|c| (c.cell, c.docks(&self.content).next()))
+            .map(|c| (c.cell, c.docks(&self.content).next().map(|b| b.cell)))
             .collect()
     }
 
@@ -435,7 +438,14 @@ impl Game {
         // Finding ways over a big map takes time, so only a few go each day.
         for (id, order) in orders.into_iter().take(4) {
             let units = vec![id];
-            let _ = self.apply(me, Command::Order { units, order });
+            let _ = self.apply(
+                me,
+                Command::Order {
+                    units,
+                    order,
+                    at: None,
+                },
+            );
         }
     }
 
@@ -465,7 +475,14 @@ impl Game {
         }
         for (owner, id, order) in orders {
             let units = vec![id];
-            let _ = self.apply(owner, Command::Order { units, order });
+            let _ = self.apply(
+                owner,
+                Command::Order {
+                    units,
+                    order,
+                    at: None,
+                },
+            );
         }
     }
 

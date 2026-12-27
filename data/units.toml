@@ -154,6 +154,49 @@ esm_km = 350
 signature = 1.4
 ai_weight = 1
 
+# Defences that stay where they are put. They cost less than units on wheels.
+[sam_site]
+like = "air_defence"
+name = "Air defence site"
+cost = 1500
+build_days = 24
+upkeep_per_year = 170
+hp = 90
+speed_kmh = 0
+radar_air_km = 320
+ai_weight = 1
+
+[flak_site]
+like = "air_defence"
+name = "Close defence site"
+cost = 700
+build_days = 14
+upkeep_per_year = 90
+hp = 80
+speed_kmh = 0
+weapons = ["shoulder_sam", "close_in"]
+radar_air_km = 60
+esm_km = 0
+signature = 0.8
+ai_weight = 1
+
+[coastal_battery]
+name = "Coastal battery"
+domain = "land"
+class = "artillery"
+from = "barracks"
+cost = 1700
+build_days = 28
+upkeep_per_year = 180
+repair_cost = 800
+hp = 80
+speed_kmh = 0
+weapons = ["ship_missile"]
+sight_km = 40
+radar_sea_km = 180
+signature = 1.1
+ai_weight = 1
+
 [missile_battery]
 name = "Ballistic missile battery"
 domain = "land"

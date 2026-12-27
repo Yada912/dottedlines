@@ -133,6 +133,9 @@ impl World {
         for s in &spec.straits {
             carve(&grid, spec, *s, &mut height);
         }
+        if spec.heights.is_none() {
+            islands(&grid, spec, content.rules.world.islands, &mut height);
+        }
         fill_lakes(&grid, &mut height);
 
         let water: Vec<bool> = height.iter().map(|h| *h <= 0.0).collect();
@@ -164,7 +167,7 @@ impl World {
                 found.unwrap_or(content.terrain.len() - 1) as u8
             })
             .collect();
-        let deposit = deposits(&grid, spec.seed, content, &terrain);
+        let deposit = deposits(&grid, spec.seed, content, &terrain, &height);
         let (region, region_size) = regions(&grid, |c| water[c]);
         World {
             name: spec.name.clone(),
@@ -624,7 +627,43 @@ fn rivers(
     (size, to)
 }
 
-fn deposits(grid: &Grid, seed: u64, content: &Content, terrain: &[u8]) -> Vec<u8> {
+/// Scatters islands of one to a few cells over the open sea, in loose chains.
+fn islands(grid: &Grid, spec: &MapSpec, per_1000: f32, height: &mut [f32]) {
+    let mut rng = Rng::new(spec.seed ^ 0x15_1a9d);
+    let sea = height.iter().filter(|h| **h <= 0.0).count();
+    let mut left = (sea as f32 * per_1000 / 1000.0) as usize;
+    let mut tries = left * 30;
+    while left > 0 && tries > 0 {
+        let mut at = rng.below(grid.len()) as u32;
+        for _ in 0..1 + rng.below(5) {
+            tries = tries.saturating_sub(1);
+            // Room for ships on every side.
+            let open = grid
+                .within(at, 2)
+                .iter()
+                .all(|&c| height[c as usize] <= 0.0);
+            if open && left > 0 {
+                left -= 1;
+                height[at as usize] = rng.range(20.0, 420.0);
+                for n in grid.near(at).collect::<Vec<_>>() {
+                    let h = &mut height[n as usize];
+                    *h = if rng.f32() < 0.16 {
+                        rng.range(10.0, 160.0)
+                    } else {
+                        h.max(-90.0)
+                    };
+                }
+            }
+            let ring = grid.within(at, 4);
+            at = ring[rng.below(ring.len())];
+        }
+    }
+}
+
+/// How deep the sea may be for a deposit.
+const SHELF: f32 = -900.0;
+
+fn deposits(grid: &Grid, seed: u64, content: &Content, terrain: &[u8], height: &[f32]) -> Vec<u8> {
     let mut out = vec![255u8; grid.len()];
     for (g, good) in content.goods.iter().enumerate() {
         let Some(d) = &good.deposit else { continue };
@@ -639,6 +678,20 @@ fn deposits(grid: &Grid, seed: u64, content: &Content, terrain: &[u8]) -> Vec<u8
         let keep = ((1.0 - d.rarity.clamp(0.0, 1.0)) * spots.len() as f32) as usize;
         for &(_, c) in &spots[..keep] {
             out[c] = g as u8;
+        }
+        if d.sea_rarity < 1.0 {
+            let mut spots: Vec<(f32, usize)> = (0..grid.len())
+                .filter(|&c| terrain[c] == WATER && height[c] > SHELF)
+                .map(|c| {
+                    let p = grid.pos[c] / grid.spacing / 2.5;
+                    (value(seed ^ (700 + g as u64), p), c)
+                })
+                .collect();
+            spots.sort_by(|a, b| b.0.total_cmp(&a.0));
+            let keep = ((1.0 - d.sea_rarity.max(0.0)) * spots.len() as f32) as usize;
+            for &(_, c) in &spots[..keep] {
+                out[c] = g as u8;
+            }
         }
     }
     out

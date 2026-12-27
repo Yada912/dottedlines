@@ -3,10 +3,10 @@
 use crate::map_gl::MapGl;
 use crate::play::{Play, Select, Tool};
 use crate::style::*;
-use crate::symbols::{Marker, structure};
+use crate::symbols::{Marker, corners, icon, structure};
 use crate::view::{Camera, Projection};
-use dl_sim::content::{Domain, Mode};
-use dl_sim::game::{Lane, PLAYER, Place, Vehicle};
+use dl_sim::content::{Domain, Mode, Role};
+use dl_sim::game::{Building, Lane, PLAYER, Place, Vehicle};
 use dl_sim::units::{Host, Unit};
 use dl_sim::{Grid, NONE};
 use eframe::egui_glow::CallbackFn;
@@ -44,8 +44,15 @@ pub fn ground(ui: &Ui, map: &Arc<MapGl>, cam: &Camera, tint: f32, nations: Vec<f
     }
 }
 
-/// A point on a path with the corners of the cell grid smoothed away.
-fn smooth(grid: &Grid, path: &[u32], i: usize) -> Vec3 {
+/// A point on a path with the corners of the cell grid smoothed away. The path
+/// starts and ends at exact points.
+fn smooth(grid: &Grid, path: &[u32], ends: [Vec3; 2], i: usize) -> Vec3 {
+    if i == 0 {
+        return ends[0];
+    }
+    if i == path.len() - 1 {
+        return ends[1];
+    }
     let r = 3.min(i).min(path.len() - 1 - i);
     let sum: Vec3 = path[i - r..=i + r]
         .iter()
@@ -55,18 +62,23 @@ fn smooth(grid: &Grid, path: &[u32], i: usize) -> Vec3 {
     if grid.is_globe() { p.normalize() } else { p }
 }
 
-fn along(grid: &Grid, path: &[u32], at: f64) -> Vec3 {
+fn along(grid: &Grid, path: &[u32], ends: [Vec3; 2], at: f64) -> Vec3 {
     let last = path.len() - 1;
     let i = (at as usize).min(last);
     let t = (at - i as f64).clamp(0.0, 1.0) as f32;
-    smooth(grid, path, i).lerp(smooth(grid, path, (i + 1).min(last)), t)
+    smooth(grid, path, ends, i).lerp(smooth(grid, path, ends, (i + 1).min(last)), t)
 }
 
 /// A route on screen, in the pieces that are in view.
-pub fn route_lines(cam: &Camera, grid: &Grid, path: &[u32]) -> Vec<Vec<(Pos2, usize)>> {
+pub fn route_lines(
+    cam: &Camera,
+    grid: &Grid,
+    path: &[u32],
+    ends: [Vec3; 2],
+) -> Vec<Vec<(Pos2, usize)>> {
     let mut lines = vec![Vec::new()];
     for i in 0..path.len() {
-        let p = cam.project(smooth(grid, path, i));
+        let p = cam.project(smooth(grid, path, ends, i));
         let last = lines.last_mut().expect("never empty");
         match p {
             // A long jump is the seam of the unrolled map.
@@ -89,6 +101,7 @@ impl Play {
     /// Draws the overlay and notes where everything clickable is.
     pub fn draw_overlay(&mut self, painter: &Painter) {
         self.targets.clear();
+        self.snaps.clear();
         self.lane_lines.clear();
         let size = self.camera.cell_size();
         self.draw_deposits(painter, size);
@@ -102,15 +115,23 @@ impl Play {
         self.draw_vehicles(painter, size);
         self.draw_cities(painter, size);
         self.draw_forces(painter);
+        self.draw_ghost(painter, size);
         self.draw_payments(painter);
     }
 
     fn draw_deposits(&self, painter: &Painter, size: f32) {
+        let dig =
+            matches!(self.tool, Tool::Build(k) if self.game.content.buildings[k].harvest > 0.0);
         let show = matches!(self.tool, Tool::City | Tool::Expand | Tool::Land);
-        if size < if show { 6.0 } else { 13.0 } {
+        let least = match (dig, show) {
+            (true, _) => 3.0,
+            (_, true) => 6.0,
+            _ => 13.0,
+        };
+        if size < least {
             return;
         }
-        let r = (size * 0.17).clamp(2.2, 5.0);
+        let r = (size * 0.17).clamp(2.2, 5.0) * if dig { 1.4 } else { 1.0 };
         for &(cell, good) in &self.deposits {
             let Some(p) = self.on_screen(cell) else {
                 continue;
@@ -134,6 +155,7 @@ impl Play {
     }
 
     fn draw_lanes(&mut self, painter: &Painter) {
+        self.draw_tracks(painter, self.camera.cell_size());
         let g = &self.game;
         let grid = &g.world.grid;
         let mine = |c: u32| g.cities[c as usize].owner == PLAYER;
@@ -160,7 +182,7 @@ impl Play {
                 BAD.gamma_multiply(0.5)
             };
             let width = if strong { 1.8 } else { 1.2 };
-            for line in route_lines(&self.camera, grid, &l.path) {
+            for line in route_lines(&self.camera, grid, &l.path, self.ends(&l.path)) {
                 let points: Vec<Pos2> = line.iter().map(|p| p.0).collect();
                 let stroke = Stroke::new(width, color);
                 if l.built < 1.0 {
@@ -172,7 +194,7 @@ impl Play {
                     }
                     painter.extend(Shape::dashed_line(&points[split - 1..], stroke, 3.0, 5.0));
                 } else if road {
-                    painter.line(points, stroke);
+                    road_line(painter, points, l.level, color, strong, size);
                 } else {
                     painter.extend(Shape::dashed_line(&points, stroke, 5.0, 4.0));
                 }
@@ -197,10 +219,13 @@ impl Play {
             return None;
         };
         let grid = &self.game.world.grid;
-        let kind = &self.game.content.vehicles[v.kind];
-        let step = kind.speed_kmh / self.game.world.cell_km as f64;
+        let step = self.game.vehicle_speed(v) / self.game.world.cell_km as f64;
         let at = at + step * self.partial_tick.min(1.0);
-        Some((along(grid, path, at), along(grid, path, at + 0.7)))
+        let ends = self.ends(path);
+        Some((
+            along(grid, path, ends, at),
+            along(grid, path, ends, at + 0.7),
+        ))
     }
 
     pub fn vehicle_position(&self, v: &Vehicle) -> Option<Vec3> {
@@ -281,17 +306,17 @@ impl Play {
             let color = rgb(self.game.nations[c.owner as usize].color);
             let light = color.lerp_to_gamma(Color32::WHITE, 0.35);
             let picked = self.selected == Some(Select::City(i as u32));
-            let Some(p) = self.on_screen(c.cell) else {
+            let Some(p) = self.in_view(c.pos) else {
                 continue;
             };
             let level = c.buildings[0].size as f32;
+            let rank = self.game.city_rank(c);
+            if c.owner == PLAYER {
+                self.snaps.push((p, c.cell, c.pos));
+            }
             let r = city_radius(level, size);
             let body = Rect::from_center_size(p, Vec2::splat(r * 2.0));
-            painter.rect_filled(body.expand(1.6), 0.0, BACK);
-            painter.rect_filled(body, 0.0, light);
-            if r > 4.5 {
-                painter.rect_filled(body.shrink(r * 0.55), 0.0, color.gamma_multiply(0.55));
-            }
+            settlement(painter, body, rank, color, light);
             if c.buildings.iter().any(|b| b.work.is_some()) && size > 9.0 {
                 let ring = Stroke::new(1.0, WARN);
                 painter.rect_stroke(body.expand(3.5), 0.0, ring, StrokeKind::Middle);
@@ -335,36 +360,58 @@ impl Play {
         }
     }
 
-    /// A chip for every structure, side by side where they share a place. Returns
-    /// the height of the row under the city.
+    /// A chip for every structure, side by side where they stand close together.
+    /// Returns the height of the row under the city.
     fn draw_structures(&mut self, painter: &Painter, i: usize, size: f32) -> f32 {
-        if size < 8.5 {
-            return 0.0;
-        }
         let c = &self.game.cities[i];
         let own = c.owner == PLAYER;
         let color = rgb(self.game.nations[c.owner as usize].color);
         let light = color.lerp_to_gamma(Color32::WHITE, 0.45);
+        let outpost = |b: &Building| self.game.content.buildings[b.kind].role == Role::Outpost;
+        let seen = |b: &Building| own || !self.fog || self.seen[b.cell as usize];
+        if size < 8.5 {
+            // From afar only outposts show, as dots.
+            for b in c.buildings.iter().filter(|b| outpost(b) && seen(b)) {
+                if let Some(p) = self.in_view(b.pos).filter(|_| size > 3.0) {
+                    painter.circle(p, 2.4, light, Stroke::new(1.0, BACK));
+                }
+            }
+            return 0.0;
+        }
         let r = (size * 0.3).clamp(6.0, 9.5);
         let wide = r * 2.0 + 2.0;
         let mut under = 0.0;
-        let mut cells: Vec<u32> = c.buildings.iter().skip(1).map(|b| b.cell).collect();
-        cells.sort_unstable();
-        cells.dedup();
-        for cell in cells {
-            let Some(mut at) = self.on_screen(cell) else {
+        let home = self.in_view(c.pos);
+        // Rows of chips: where they are, and the buildings in them.
+        let mut rows: Vec<(Pos2, bool, Vec<usize>)> = Vec::new();
+        for (slot, b) in c.buildings.iter().enumerate().skip(1) {
+            if outpost(b) && !seen(b) {
+                continue;
+            }
+            let Some(at) = self.in_view(b.pos) else {
                 continue;
             };
-            let here: Vec<_> = (c.buildings.iter().skip(1))
-                .filter(|b| b.cell == cell)
-                .collect();
-            if cell == c.cell {
+            let town = home.is_some_and(|h| h.distance(at) < r * 1.8);
+            let row = rows.iter_mut().find(|q| match (q.1, town) {
+                (true, true) => true,
+                (false, false) => q.0.distance(at) < wide,
+                _ => false,
+            });
+            match row {
+                Some(q) => q.2.push(slot),
+                None => rows.push((at, town, vec![slot])),
+            }
+        }
+        for (mut at, town, slots) in rows {
+            if town {
                 let level = c.buildings[0].size as f32;
+                at = home.unwrap_or(at);
                 at.y += city_radius(level, size) + r + 5.0;
                 under = r * 2.0 + 4.0;
             }
-            at.x -= wide * (here.len() as f32 - 1.0) / 2.0;
-            for b in here {
+            at.x -= wide * (slots.len() as f32 - 1.0) / 2.0;
+            for slot in slots {
+                let b = &self.game.cities[i].buildings[slot];
                 let k = &self.game.content.buildings[b.kind];
                 let body = Rect::from_center_size(at, Vec2::splat(r * 2.0));
                 let open = b.size > 0;
@@ -374,18 +421,23 @@ impl Play {
                 };
                 let s = Stroke::new(1.0, edge);
                 painter.rect(body, 2.0, BACK.gamma_multiply(0.88), s, StrokeKind::Inside);
+                if self.selected == Some(Select::Site(b.id)) {
+                    let ring = Stroke::new(1.5, Color32::WHITE);
+                    painter.rect_stroke(body.expand(2.5), 2.0, ring, StrokeKind::Middle);
+                }
                 let color = if open { light } else { DIM };
                 structure(painter, at, r * 0.62, &k.icon, color);
                 if own {
                     // How many units wait inside.
-                    let n = self.waiting(i as u32, b.kind);
+                    let n = self.waiting(i as u32, b);
                     if n > 0 {
                         let q = body.right_top() + vec2(-1.0, 1.0);
                         painter.circle_filled(q, 5.5, ACCENT);
                         let font = FontId::new(9.0, bold());
                         painter.text(q, Align2::CENTER_CENTER, n, font, BACK);
                     }
-                    self.chips.push((at, r, i as u32, b.kind));
+                    self.chips.push((at, r, i as u32, slot));
+                    self.snaps.push((at, b.cell, b.pos));
                 }
                 at.x += wide;
             }
@@ -393,13 +445,113 @@ impl Play {
         under
     }
 
+    /// The exact ends of a route: the structures it links.
+    fn ends(&self, path: &[u32]) -> [Vec3; 2] {
+        [path[0], path[path.len() - 1]].map(|c| self.game.place_at(c))
+    }
+
+    /// Roads that don't link two cities.
+    fn draw_tracks(&mut self, painter: &Painter, size: f32) {
+        let grid = &self.game.world.grid;
+        for t in &self.game.tracks {
+            let strong = self.selected == Some(Select::Track(t.id));
+            if t.owner != PLAYER && size < 9.0 {
+                continue;
+            }
+            let color = if strong { WARN } else { ROAD };
+            for line in route_lines(&self.camera, grid, &t.path, t.ends) {
+                let points: Vec<Pos2> = line.iter().map(|p| p.0).collect();
+                if t.built < 1.0 {
+                    let s = Stroke::new(1.3, color);
+                    painter.extend(Shape::dashed_line(&points, s, 3.0, 5.0));
+                } else {
+                    road_line(painter, points, t.level, color, strong, size);
+                }
+                if t.owner == PLAYER {
+                    self.lane_lines.push((t.id, line));
+                }
+            }
+        }
+    }
+
+    /// What is about to be placed, under the pointer.
+    fn draw_ghost(&self, painter: &Painter, size: f32) {
+        let Some((cell, at, on)) = self.aim() else {
+            return;
+        };
+        let Some(p) = self.in_view(at) else { return };
+        let r = (size * 0.3).clamp(8.0, 11.0);
+        let body = Rect::from_center_size(p, Vec2::splat(r * 2.0));
+        let frame = |ok: bool| {
+            let color = if ok { GOOD } else { BAD };
+            let s = Stroke::new(1.5, color);
+            painter.rect(body, 2.0, BACK.gamma_multiply(0.8), s, StrokeKind::Inside);
+            if on {
+                corners(painter, body.expand(5.0), Stroke::new(1.5, color));
+            }
+        };
+        match self.tool {
+            Tool::Build(kind) => {
+                let site = self.build_at(kind);
+                frame(site.is_ok());
+                let k = &self.game.content.buildings[kind];
+                structure(painter, p, r * 0.62, &k.icon, Color32::WHITE);
+                if k.role == Role::Outpost
+                    && let Ok((_, _, city)) = site
+                {
+                    let c = &self.game.cities[city as usize];
+                    let s = Stroke::new(1.0, GOOD.gamma_multiply(0.6));
+                    self.trail(painter, c.pos, at, s, true);
+                }
+            }
+            Tool::City => {
+                let ok = self.game.can_found(PLAYER, cell).is_ok();
+                let color = if ok { GOOD } else { BAD };
+                painter.circle(p, 5.0, Color32::WHITE, Stroke::new(2.0, color));
+            }
+            Tool::Defend(kind) | Tool::Place { kind, .. } => {
+                let ok = match self.tool {
+                    Tool::Place { city, .. } => {
+                        let can = self.game.can_raise(PLAYER, city, kind, Some(cell));
+                        can.is_ok()
+                    }
+                    _ => self.defender(kind, cell).is_ok(),
+                };
+                frame(ok);
+                let k = &self.game.content.units[kind];
+                icon(painter, p, r * 0.6, Some(k.class), Color32::WHITE);
+                // How far it reaches from here.
+                let reach = |&w: &usize| self.game.content.weapons[w].range_km;
+                let km = k.weapons.iter().map(reach).fold(k.radar_air_km, f32::max);
+                self.ring(painter, at, km, Stroke::new(1.2, ACCENT), true);
+            }
+            Tool::Road(level) => {
+                painter.circle(p, 4.0, ROAD, Stroke::new(1.5, BACK));
+                let Some((_, start)) = self.road_from else {
+                    return;
+                };
+                if let Some(q) = self.in_view(start) {
+                    painter.circle(q, 4.0, ROAD, Stroke::new(1.5, Color32::WHITE));
+                }
+                if let Some((_, Ok((path, _)))) = &self.road_plan {
+                    let grid = &self.game.world.grid;
+                    for line in route_lines(&self.camera, grid, path, [start, at]) {
+                        let points: Vec<Pos2> = line.iter().map(|p| p.0).collect();
+                        road_line(painter, points, level, GOOD, true, size);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// Aircraft on the ground at one of the player's bases. Everything else is
     /// on the map itself.
-    fn waiting(&self, city: u32, building: usize) -> usize {
+    fn waiting(&self, city: u32, b: &Building) -> usize {
         let here = |u: &&Unit| {
             u.owner == PLAYER
-                && u.based == Some(Host::City(city))
-                && self.game.kind_of(u).from == building
+                && (u.based == Some(Host::Site(b.id))
+                    || u.based == Some(Host::City(city)) && self.game.kind_of(u).from == b.kind)
         };
         self.game.units.iter().filter(here).count()
     }
@@ -490,6 +642,67 @@ fn ship(painter: &Painter, p: Pos2, dir: Vec2, r: f32, color: Color32, settlers:
     }
 }
 
+const ROAD: Color32 = Color32::from_rgb(214, 202, 166);
+
+/// A road is a line, a highway a wide one, and a railway has sleepers.
+pub fn road_line(
+    p: &Painter,
+    points: Vec<Pos2>,
+    level: u8,
+    color: Color32,
+    strong: bool,
+    size: f32,
+) {
+    let wide = if strong { 0.8 } else { 0.0 };
+    if size < 6.0 || level == 0 {
+        p.line(points, Stroke::new(1.2 + wide + level as f32 * 0.3, color));
+        return;
+    }
+    if level == 1 {
+        p.line(points.clone(), Stroke::new(3.6 + wide, color));
+        p.line(points, Stroke::new(1.4, BACK));
+        return;
+    }
+    // Every few points along the line, whatever its corners.
+    let mut left = 4.0;
+    for w in points.windows(2) {
+        let (gap, d) = (w[0].distance(w[1]), (w[1] - w[0]).normalized());
+        while left < gap {
+            let c = w[0] + d * left;
+            let side = d.rot90() * 3.2;
+            p.line_segment([c - side, c + side], Stroke::new(1.1, color));
+            left += 7.0;
+        }
+        left -= gap;
+    }
+    p.line(points, Stroke::new(1.6 + wide, color));
+}
+
+/// A village is a dot, a town a square, and larger places get walls and suburbs.
+fn settlement(p: &Painter, body: Rect, rank: usize, color: Color32, light: Color32) {
+    let (c, r) = (body.center(), body.width() / 2.0);
+    let dark = color.gamma_multiply(0.55);
+    if rank == 0 {
+        p.circle(c, r, light, Stroke::new(1.6, BACK));
+        p.circle_filled(c, r * 0.4, dark);
+        return;
+    }
+    if rank >= 3 {
+        for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            let b = Rect::from_center_size(c + vec2(x, y) * r * 1.15, Vec2::splat(r * 0.8));
+            p.rect(b, 0.0, light, Stroke::new(1.2, BACK), StrokeKind::Outside);
+        }
+    }
+    p.rect_filled(body.expand(1.6), 0.0, BACK);
+    p.rect_filled(body, 0.0, light);
+    if rank == 1 {
+        p.rect_filled(body.shrink(r * 0.55), 0.0, dark);
+    } else {
+        p.rect_filled(body.shrink(r * 0.25), 0.0, dark);
+        p.rect_filled(body.shrink(r * 0.55), 0.0, light);
+    }
+}
+
 fn city_radius(level: f32, size: f32) -> f32 {
-    ((3.0 + level * 0.8) * (size / 14.0).clamp(0.6, 1.25)).clamp(2.6, 11.0)
+    ((2.8 + level) * (size / 14.0).clamp(0.6, 1.35)).clamp(2.6, 13.0)
 }

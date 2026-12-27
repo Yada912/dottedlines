@@ -2,10 +2,11 @@
 
 use crate::forces::Change;
 use crate::hud::{SIDE, facilities_hint, right, size_hint};
+use crate::overlay::road_line;
 use crate::play::{Play, Select, Tool};
 use crate::style::*;
 use crate::symbols::{icon, structure};
-use dl_sim::content::{Domain, Role, UnitKind};
+use dl_sim::content::{Domain, Role, Stands, UnitKind};
 use dl_sim::game::{Command, PLAYER, Upgrade};
 use dl_sim::units::{Behaviour, Fire, Height, Host, Order, Radar, Throttle, Unit};
 use egui::{
@@ -19,7 +20,18 @@ pub enum Bar {
     Build,
     /// Units at one building of the selected city.
     Base(usize),
+    /// The selected outpost.
+    Site(u32),
     Orders,
+}
+
+/// Groups of things to build.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Page {
+    City,
+    Outposts,
+    Defences,
+    Roads,
 }
 
 const CARD: Vec2 = vec2(170.0, 44.0);
@@ -32,6 +44,7 @@ const CHOSEN: Color32 = Color32::from_rgb(24, 66, 92);
 #[derive(Clone, Copy, PartialEq)]
 enum Inside {
     City(u32, usize),
+    Site(u32),
     Ship(u32),
 }
 
@@ -109,6 +122,9 @@ impl Play {
         if self.selected == Some(Select::Units) {
             tabs.push(Bar::Orders);
         }
+        if let Some(Select::Site(id)) = self.selected {
+            tabs.push(Bar::Site(id));
+        }
         // A new selection opens what belongs to it.
         if self.bar_for != self.selected {
             self.bar_for = self.selected;
@@ -135,7 +151,12 @@ impl Play {
             });
             ui.separator();
             egui::ScrollArea::horizontal()
-                .id_salt(("bar", self.bar == Bar::Orders, self.bar == Bar::Build))
+                .id_salt((
+                    "bar",
+                    self.bar == Bar::Orders,
+                    self.bar == Bar::Build,
+                    self.page as u8,
+                ))
                 .auto_shrink([false, false])
                 .max_height(ROOM)
                 .min_scrolled_height(ROOM)
@@ -144,6 +165,7 @@ impl Play {
                     match self.bar {
                         Bar::Build => self.build_cards(ui, city),
                         Bar::Base(b) => self.base_cards(ui, city.unwrap_or(0), b),
+                        Bar::Site(id) => self.site_cards(ui, id),
                         Bar::Orders => self.order_cards(ui),
                     }
                 });
@@ -155,6 +177,12 @@ impl Play {
             Bar::Build => "Build".to_owned(),
             Bar::Orders if self.picked.len() == 1 => "Unit".to_owned(),
             Bar::Orders => format!("{} units", self.picked.len()),
+            Bar::Site(id) => {
+                let b = self.game.building_by_id(id);
+                b.map_or(String::new(), |b| {
+                    self.game.content.buildings[b.kind].name.clone()
+                })
+            }
             Bar::Base(b) => {
                 let (room, used) = self.game.support(city.unwrap_or(0), b);
                 format!("{} {used}/{room}", self.game.content.buildings[b].name)
@@ -178,6 +206,30 @@ impl Play {
         let say = |ui: &mut Ui, text: &str| {
             ui.label(RichText::new(text).color(DIM));
         };
+        if self.bar == Bar::Build {
+            for (page, name) in [
+                (Page::City, "City"),
+                (Page::Outposts, "Outposts"),
+                (Page::Defences, "Defences"),
+                (Page::Roads, "Roads and rails"),
+            ] {
+                let on = self.page == page;
+                let text = RichText::new(name).color(if on { ACCENT } else { TEXT });
+                let b = Button::new(text).frame(false).min_size(vec2(0.0, 24.0));
+                let r = ui.add(b);
+                if on {
+                    let y = r.rect.bottom() - 1.0;
+                    ui.painter()
+                        .hline(r.rect.x_range(), y, Stroke::new(1.5, ACCENT));
+                }
+                if r.clicked() && !on {
+                    self.page = page;
+                    self.tool = Tool::Select;
+                }
+                ui.add_space(6.0);
+            }
+            ui.add_space(8.0);
+        }
         match self.tool {
             Tool::Expand => {
                 say(ui, "Click free land. Spend up to");
@@ -202,10 +254,32 @@ impl Play {
             Tool::Build(kind) => {
                 let k = &self.game.content.buildings[kind];
                 let name = &k.name;
-                let on = if k.water > 0 { "a coast in " } else { "" };
-                say(ui, &format!("{name}: click {on}one of your provinces"));
+                let place = match (k.role, k.stands, k.harvest > 0.0) {
+                    (Role::Outpost, Stands::Sea, true) => "a diamond at sea",
+                    (Role::Outpost, _, true) => "a diamond on your land",
+                    (Role::Outpost, Stands::Sea, _) => "a place at sea",
+                    (Role::Outpost, Stands::Abroad, _) => "your land or free land",
+                    _ if k.water > 0 => "a coast in one of your provinces",
+                    _ => "a place in one of your provinces",
+                };
+                say(ui, &format!("{name}: click {place}. Shift keeps placing"));
             }
             Tool::City => say(ui, "Click a place on your land for the new city"),
+            Tool::Defend(kind) => {
+                let name = &self.game.content.units[kind].name;
+                say(
+                    ui,
+                    &format!("{name}: click a place on your land. Shift keeps placing"),
+                );
+            }
+            Tool::Road(level) => {
+                let name = &self.game.content.rules.road.levels[level as usize].name;
+                let text = match self.road_from {
+                    None => "click where it starts",
+                    Some(_) => "click where it goes next, right-click to finish",
+                };
+                say(ui, &format!("{name}: {text}"));
+            }
             Tool::Strike => say(ui, "Click a target on enemy land"),
             Tool::Patrol => say(ui, "Click where to patrol"),
             _ => match (self.bar, city) {
@@ -280,6 +354,19 @@ impl Play {
         let have = self.game.nations[PLAYER as usize].money;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
+            match self.page {
+                Page::City => {}
+                Page::Outposts => {
+                    for kind in 0..self.game.content.buildings.len() {
+                        if self.game.content.buildings[kind].role == Role::Outpost {
+                            self.any_building(ui, kind, have);
+                        }
+                    }
+                    return;
+                }
+                Page::Defences => return self.defence_cards(ui, have),
+                Page::Roads => return self.road_cards(ui),
+            }
             if city.is_none() {
                 let cost = self.game.city_cost(PLAYER);
                 for (tool, name, key, cost, hint) in [
@@ -292,10 +379,10 @@ impl Play {
                     ),
                     (
                         Tool::City,
-                        "New city",
+                        "New village",
                         "C",
                         Some(cost),
-                        "Found a city on your land",
+                        "Found a village on your land. It grows into a town and a city",
                     ),
                 ] {
                     let on = self.tool == tool;
@@ -321,6 +408,9 @@ impl Play {
                 }
             }
             for kind in 0..self.game.content.buildings.len() {
+                if self.game.content.buildings[kind].role == Role::Outpost {
+                    continue;
+                }
                 match city {
                     Some(c) => self.city_building(ui, c, kind, have),
                     None => self.any_building(ui, kind, have),
@@ -361,7 +451,8 @@ impl Play {
         let key = if k.role == Role::Port { "P" } else { "" };
         self.card_text(ui, rect, &k.name, Some(cost), have, key);
         let hint = format!(
-            "{}. Takes {days:.0} days. On a city that has one already, it adds a size level",
+            "{}. Takes {days:.0} days. Placed on one of its kind it adds a size level, and on \
+             other structures it joins them",
             size_hint(&k)
         );
         if r.on_hover_text(hint).clicked() {
@@ -396,7 +487,14 @@ impl Play {
             }
             return;
         };
-        let b = slots[slot].clone();
+        self.structure_card(ui, city, slot, have);
+    }
+
+    /// One structure with its two upgrades, or the work on it.
+    fn structure_card(&mut self, ui: &mut Ui, city: u32, slot: usize, have: f64) {
+        let b = self.game.cities[city as usize].buildings[slot].clone();
+        let kind = b.kind;
+        let k = self.game.content.buildings[kind].clone();
         let size = vec2(168.0, ROOM - 10.0);
         let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
         let edge = Stroke::new(1.0, EDGE);
@@ -474,12 +572,115 @@ impl Play {
         ui.add_space(6.0);
     }
 
+    /// Defences that stand where they are put.
+    fn defence_cards(&mut self, ui: &mut Ui, have: f64) {
+        for kind in 0..self.game.content.units.len() {
+            let k = self.game.content.units[kind].clone();
+            if k.speed_kmh > 0.0 || k.domain != Domain::Land {
+                continue;
+            }
+            let on = self.tool == Tool::Defend(kind);
+            let ok = on || k.cost <= have;
+            let (rect, r) = card(ui, vec2(118.0, ROOM - 10.0), on, ok);
+            let c = rect.center_top() + vec2(0.0, 26.0);
+            let color = if ok { TEXT } else { DIM };
+            icon(ui.painter(), c, 12.0, Some(k.class), color);
+            self.card_text(ui, rect, &k.name, Some(k.cost), have, "");
+            let r = r.on_hover_ui(|ui| {
+                ui.set_max_width(260.0);
+                let base = self.game.content.buildings[k.from].name.to_lowercase();
+                ui.label(format!("Raised by the nearest {base} with room"));
+                self.kind_facts(ui, &k);
+            });
+            if r.clicked() {
+                self.tool = if on { Tool::Select } else { Tool::Defend(kind) };
+            }
+        }
+    }
+
+    fn road_cards(&mut self, ui: &mut Ui) {
+        for (i, l) in self
+            .game
+            .content
+            .rules
+            .road
+            .levels
+            .clone()
+            .iter()
+            .enumerate()
+        {
+            let tool = Tool::Road(i as u8);
+            let on = self.tool == tool;
+            let (rect, r) = card(ui, vec2(118.0, ROOM - 10.0), on, true);
+            let c = rect.center_top() + vec2(0.0, 26.0);
+            let line = vec![
+                c + vec2(-30.0, 8.0),
+                c + vec2(-6.0, 2.0),
+                c + vec2(30.0, -8.0),
+            ];
+            road_line(ui.painter(), line, i as u8, TEXT, false, 14.0);
+            self.card_text(ui, rect, &l.name, None, 0.0, "");
+            let km = self.game.content.rules.road.cost_per_cell * l.cost;
+            let km = km / self.game.world.cell_km as f64 * 100.0;
+            let font = FontId::monospace(11.5);
+            let at = rect.center_top() + vec2(0.0, 73.0);
+            let text = format!("{} / 100 km", money(km));
+            ui.painter()
+                .text(at, Align2::CENTER_CENTER, text, font, DIM);
+            let hint = format!(
+                "Units go {:.1} times as fast as over open ground, trucks {:.1} times as fast \
+                 as on a plain road. Rough ground costs more. Between two cities it carries \
+                 trade as well",
+                1.0 / l.pace,
+                l.speed
+            );
+            if r.on_hover_text(hint).clicked() {
+                self.tool = if on { Tool::Select } else { tool };
+                self.road_from = None;
+            }
+        }
+    }
+
+    /// An outpost: its upgrades and the units that use it.
+    fn site_cards(&mut self, ui: &mut Ui, id: u32) {
+        let Some((city, slot)) = self.game.find_building(id) else {
+            self.selected = None;
+            return;
+        };
+        let have = self.game.nations[PLAYER as usize].money;
+        let inside = self.units_in(Inside::Site(id));
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            self.structure_card(ui, city, slot, have);
+            self.row_head(ui, "Here", inside.len(), |me| {
+                let ids: Vec<u32> = inside.iter().map(|u| u.id).collect();
+                me.pick_units(&ids, false);
+            });
+            for u in &inside {
+                self.unit_card(ui, u);
+            }
+        });
+    }
+
     // Units inside things.
 
     /// The units at one of a city's buildings, or in a ship.
     fn units_in(&self, place: Inside) -> Vec<Unit> {
         let inside = |u: &&Unit| match place {
             Inside::Ship(s) => u.aboard == Some(s) || u.based == Some(Host::Unit(s)),
+            Inside::Site(id) => {
+                let k = self.game.kind_of(u);
+                match k.domain {
+                    Domain::Air => u.based == Some(Host::Site(id)),
+                    Domain::Orbit => false,
+                    _ => self.game.building_by_id(id).is_some_and(|b| {
+                        let reach = self.game.outpost_reach();
+                        u.aboard.is_none()
+                            && u.path.is_empty()
+                            && self.game.km_between(b.pos, u.pos) < reach
+                    }),
+                }
+            }
             Inside::City(c, b) => {
                 let city = &self.game.cities[c as usize];
                 let k = self.game.kind_of(u);
@@ -503,6 +704,7 @@ impl Play {
     fn place_of(&self, u: &Unit) -> Option<Inside> {
         match (u.aboard, u.based) {
             (Some(s), _) | (_, Some(Host::Unit(s))) => Some(Inside::Ship(s)),
+            (_, Some(Host::Site(b))) => Some(Inside::Site(b)),
             (_, Some(Host::City(c))) => Some(Inside::City(c, self.game.kind_of(u).from)),
             _ => None,
         }
@@ -559,6 +761,11 @@ impl Play {
                 let base = &self.game.content.buildings[b].name;
                 (format!("{base}, {name}"), None)
             }
+            Inside::Site(id) => {
+                let b = self.game.building_by_id(id);
+                let name = b.map_or("", |b| &self.game.content.buildings[b.kind].name);
+                (name.to_owned(), None)
+            }
             Inside::Ship(s) => {
                 let Some(ship) = self.game.unit(s).cloned() else {
                     return;
@@ -584,6 +791,10 @@ impl Play {
                         let link = ui.link(head).on_hover_text("Open this base");
                         if link.clicked() {
                             self.open_base(c, b);
+                        }
+                    } else if let Inside::Site(id) = place {
+                        if ui.link(head).on_hover_text("Open this outpost").clicked() {
+                            self.selected = Some(Select::Site(id));
                         }
                     } else {
                         ui.label(head);
@@ -714,6 +925,7 @@ impl Play {
                             city,
                             kind,
                             cell: None,
+                            at: None,
                         });
                     }
                 }
@@ -1006,6 +1218,30 @@ impl Play {
             if open {
                 self.open_base(city, b);
                 self.go_to(self.game.cities[city as usize].cell, 14.0);
+            }
+        }
+        // Outposts that units can use.
+        let mine = self.game.cities.iter().filter(|c| c.owner == PLAYER);
+        let posts: Vec<_> = mine
+            .flat_map(|c| c.buildings.iter().map(move |b| (b.clone(), c.name.clone())))
+            .filter(|(b, _)| {
+                let k = &self.game.content.buildings[b.kind];
+                b.size > 0 && !(k.serves.is_empty() && k.supplies.is_empty())
+            })
+            .collect();
+        for (b, city) in posts {
+            let k = &self.game.content.buildings[b.kind];
+            let text = RichText::new(format!("{}, {city}", k.name)).color(TEXT);
+            let mut open = false;
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(20.0, 18.0), Sense::hover());
+                structure(ui.painter(), r.center(), 7.0, &k.icon, TEXT);
+                let hint = "Show it on the map and in the bar below";
+                open = ui.link(text).on_hover_text(hint).clicked();
+            });
+            if open {
+                self.selected = Some(Select::Site(b.id));
+                self.go_to(b.cell, 14.0);
             }
         }
     }

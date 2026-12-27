@@ -18,6 +18,13 @@ growth_per_month = 0.075
 cells_per_1000 = 1.6           # land worked by every 1,000 people
 tax_base = 1.5                 # daily income per 1,000 people at 100% tax
 security_cost = 0.16           # daily cost per 1,000 people at 100% security
+# What a settlement is called, by the size of its centre.
+ranks = [
+  { name = "Village", size = 1 },
+  { name = "Town", size = 2 },
+  { name = "City", size = 4 },
+  { name = "Metropolis", size = 7 },
+]
 
 [trade]
 min_profit = 12.0              # vehicles wait instead of sailing for less
@@ -29,7 +36,14 @@ own_partners = 6
 [road]
 cost_per_cell = 26.0
 days_per_cell = 1.6
-max_cells = 34
+max_cells = 34                 # longest road built automatically
+# Each level multiplies the numbers above. `pace` is the time units need for a
+# km, with 1 for open ground. `speed` multiplies the speed of trucks and trains.
+levels = [
+  { name = "Road", cost = 1.0, days = 1.0, pace = 0.7, speed = 1.0 },
+  { name = "Highway", cost = 2.2, days = 1.4, pace = 0.5, speed = 1.5 },
+  { name = "Railway", cost = 3.6, days = 1.8, pace = 0.32, speed = 2.3 },
+]
 
 [ai]
 
@@ -179,3 +193,13 @@ half = 6.0
 linked = 0.6
 near = 0.25
 near_km = 500
+
+# How far from the nearest city structures at sea and on unclaimed land may be,
+# and how close units must be to one to use it.
+[outposts]
+sea_km = 900
+abroad_km = 3500
+reach_km = 90
+
+[world]
+islands = 5.0                  # small islands per 1,000 cells of open sea

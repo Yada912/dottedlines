@@ -4,6 +4,8 @@ use crate::content::{Mode, Role};
 use crate::game::*;
 use crate::grid::NONE;
 use crate::path;
+use glam::Vec3;
+use std::collections::HashMap;
 
 impl Game {
     /// Water costs more next to land, so ships keep a little off the coast.
@@ -110,40 +112,268 @@ impl Game {
                 via: Vec::new(),
                 open: true,
                 built: 1.0,
+                level: 0,
+                rise: None,
             });
         }
     }
 
-    fn road_cost(&self, path: &[u32], have: &std::collections::HashSet<u32>) -> f64 {
+    /// The price of a road of some level, less what already lies there.
+    pub fn road_cost(&self, path: &[u32], level: u8, have: &HashMap<u32, u8>) -> f64 {
+        let r = &self.content.rules.road;
+        let of = |n: u8| r.levels[n as usize].cost;
         path.iter()
-            .filter(|c| !have.contains(c))
-            .map(|&c| {
-                let t = self.world.terrain[c as usize] as usize;
-                self.content.terrain[t].road * self.content.rules.road.cost_per_cell
+            .map(|c| {
+                let share = match have.get(c) {
+                    Some(&l) => (of(level) - of(l)).max(0.0),
+                    None => of(level),
+                };
+                let t = self.world.terrain[*c as usize] as usize;
+                self.content.terrain[t].road * r.cost_per_cell * share
             })
             .sum()
     }
 
-    fn road_cells(&self, nation: u8) -> std::collections::HashSet<u32> {
-        self.lanes
-            .iter()
-            .filter(|l| l.mode == Mode::Road && self.cities[l.a as usize].owner == nation)
-            .flat_map(|l| l.path.iter().copied())
-            .collect()
+    /// The best road of a nation's own on every cell that has one.
+    pub fn road_cells(&self, nation: u8) -> HashMap<u32, u8> {
+        let mut all = HashMap::new();
+        let mine = |l: &&Lane| l.mode == Mode::Road && self.cities[l.a as usize].owner == nation;
+        let lanes = self.lanes.iter().filter(mine).map(|l| (&l.path, l.level));
+        let tracks = self.tracks.iter().filter(|t| t.owner == nation);
+        for (path, level) in lanes.chain(tracks.map(|t| (&t.path, t.level))) {
+            for &c in path {
+                let l = all.entry(c).or_insert(level);
+                *l = level.max(*l);
+            }
+        }
+        all
     }
 
-    fn road_way(&self, nation: u8, stops: &[u32]) -> Option<Vec<u32>> {
+    pub fn road_way(&self, nation: u8, stops: &[u32]) -> Option<Vec<u32>> {
         let have = self.road_cells(nation);
         let step = |c: u32| {
-            if self.owner[c as usize] != nation {
+            if self.owner[c as usize] != nation || self.world.is_water(c) {
                 return None;
             }
             let t = self.world.terrain[c as usize] as usize;
             let cost = (self.content.terrain[t].road * 100.0) as u32;
             // Following an existing road is nearly free.
-            Some(if have.contains(&c) { 25 } else { cost })
+            Some(if have.contains_key(&c) { 25 } else { cost })
         };
         self.join(stops, step)
+    }
+
+    fn city_on(&self, nation: u8, cell: u32) -> Option<u32> {
+        let here = |c: &City| c.cell == cell && c.owner == nation;
+        self.cities.iter().position(here).map(|c| c as u32)
+    }
+
+    /// The way and price of a road, for the interface to show beforehand.
+    pub fn plan_road(
+        &self,
+        nation: u8,
+        from: u32,
+        to: u32,
+        level: u8,
+    ) -> Result<(Vec<u32>, f64), String> {
+        self.valid(from)?;
+        self.valid(to)?;
+        if level as usize >= self.content.rules.road.levels.len() {
+            return Err("No such road".into());
+        }
+        if from == to {
+            return Err("A road needs two ends".into());
+        }
+        if [from, to].iter().any(|&c| self.owner[c as usize] != nation) {
+            return Err("Roads must stay on your land".into());
+        }
+        let path = self
+            .road_way(nation, &[from, to])
+            .ok_or("A road can't get there over your own land")?;
+        let cost = self.road_cost(&path, level, &self.road_cells(nation));
+        if cost <= 0.0 && self.lane_between(nation, from, to).is_none() {
+            let linked = self.city_on(nation, from).zip(self.city_on(nation, to));
+            if linked.is_none() {
+                return Err("There is a road like that already".into());
+            }
+        }
+        Ok((path, cost))
+    }
+
+    fn lane_between(&self, nation: u8, from: u32, to: u32) -> Option<usize> {
+        let (a, b) = self.city_on(nation, from).zip(self.city_on(nation, to))?;
+        self.lanes
+            .iter()
+            .position(|l| l.mode == Mode::Road && [(l.a, l.b), (l.b, l.a)].contains(&(a, b)))
+    }
+
+    pub(crate) fn build_road(
+        &mut self,
+        nation: u8,
+        from: u32,
+        to: u32,
+        ends: [Option<Vec3>; 2],
+        level: u8,
+    ) -> Done {
+        let (path, cost) = self.plan_road(nation, from, to, level)?;
+        if let Some(l) = self.lane_between(nation, from, to) {
+            let l = &self.lanes[l];
+            if level <= l.level {
+                return Err("These cities have a road like that already".into());
+            }
+            return self.upgrade_road(nation, l.id);
+        }
+        let ends = [self.spot_in(from, ends[0])?, self.spot_in(to, ends[1])?];
+        self.pay(nation, cost)?;
+        self.nations[nation as usize].this_month.building -= cost;
+        let id = self.new_id();
+        if let Some((a, b)) = self.city_on(nation, from).zip(self.city_on(nation, to)) {
+            self.lanes.push(Lane {
+                id,
+                mode: Mode::Road,
+                a,
+                b,
+                path,
+                via: Vec::new(),
+                open: true,
+                built: 0.0,
+                level,
+                rise: None,
+            });
+        } else {
+            self.tracks.push(Track {
+                id,
+                owner: nation,
+                path,
+                ends,
+                built: 0.0,
+                level,
+                rise: None,
+            });
+        }
+        Ok(())
+    }
+
+    /// What the next level of a road costs, by the id of its route or track.
+    pub fn road_upgrade(&self, id: u32) -> Option<(u8, f64)> {
+        let lane = self.lane(id).filter(|l| l.mode == Mode::Road);
+        let (path, level) = match self.tracks.iter().find(|t| t.id == id) {
+            Some(t) => (&t.path, t.level),
+            None => lane.map(|l| (&l.path, l.level))?,
+        };
+        let next = level + 1;
+        if next as usize >= self.content.rules.road.levels.len() {
+            return None;
+        }
+        let have = path.iter().map(|&c| (c, level)).collect();
+        Some((next, self.road_cost(path, next, &have)))
+    }
+
+    pub(crate) fn upgrade_road(&mut self, nation: u8, id: u32) -> Done {
+        let track = self.tracks.iter().position(|t| t.id == id);
+        let lane = match track {
+            Some(t) if self.tracks[t].owner != nation => {
+                return Err("That is not your road".into());
+            }
+            Some(_) => 0,
+            None => self.own_lane(nation, id)?,
+        };
+        let (_, cost) = self.road_upgrade(id).ok_or("It is as good as it gets")?;
+        let (built, rise) = match track {
+            Some(t) => (self.tracks[t].built, self.tracks[t].rise),
+            None => (self.lanes[lane].built, self.lanes[lane].rise),
+        };
+        if built < 1.0 || rise.is_some() {
+            return Err("It is being worked on".into());
+        }
+        self.pay(nation, cost)?;
+        self.nations[nation as usize].this_month.building -= cost;
+        match track {
+            Some(t) => self.tracks[t].rise = Some(0.0),
+            None => self.lanes[lane].rise = Some(0.0),
+        }
+        Ok(())
+    }
+
+    pub(crate) fn remove_road(&mut self, nation: u8, id: u32) -> Done {
+        let mine = |t: &Track| t.id == id && t.owner == nation;
+        let i = self.tracks.iter().position(mine);
+        self.tracks.remove(i.ok_or("That is not your road")?);
+        self.refresh_roads();
+        Ok(())
+    }
+
+    /// Five days of road work.
+    fn work_on_roads(&mut self) {
+        let r = &self.content.rules.road;
+        let step = |built: &mut f64, level: &mut u8, rise: &mut Option<f64>, cells: usize| {
+            let pace = |l: u8| {
+                let days = r.levels[l as usize].days * r.days_per_cell;
+                5.0 / (days * cells as f64).max(0.1)
+            };
+            if *built < 1.0 {
+                *built = (*built + pace(*level)).min(1.0);
+            } else if let Some(p) = rise {
+                *p += pace(*level + 1);
+                if *p >= 1.0 {
+                    *level += 1;
+                    *rise = None;
+                }
+            }
+        };
+        for l in self.lanes.iter_mut().filter(|l| l.mode == Mode::Road) {
+            step(&mut l.built, &mut l.level, &mut l.rise, l.path.len());
+        }
+        for t in &mut self.tracks {
+            step(&mut t.built, &mut t.level, &mut t.rise, t.path.len());
+            // Land that changes hands takes its roads along.
+            let o = self.owner[t.path[t.path.len() / 2] as usize];
+            t.owner = if o == NOBODY { t.owner } else { o };
+        }
+        self.refresh_roads();
+    }
+
+    /// Computer nations improve the road their trucks use most.
+    fn improve_roads(&mut self) {
+        for i in 1..self.nations.len() {
+            let n = &self.nations[i];
+            if !n.ai || n.fallen || n.money < 6000.0 {
+                continue;
+            }
+            let limit = n.money * 0.15;
+            let busy = |l: &&Lane| l.rise.is_some() || l.built < 1.0;
+            let mine =
+                |l: &&Lane| l.mode == Mode::Road && self.cities[l.a as usize].owner == i as u8;
+            if self.lanes.iter().filter(mine).any(|l| busy(&l)) {
+                continue;
+            }
+            let people = |l: &Lane| {
+                self.cities[l.a as usize].population + self.cities[l.b as usize].population
+            };
+            let pick = self
+                .lanes
+                .iter()
+                .filter(mine)
+                .filter(|l| self.road_upgrade(l.id).is_some_and(|u| u.1 < limit))
+                .max_by(|a, b| people(a).total_cmp(&people(b)))
+                .map(|l| l.id);
+            if let Some(id) = pick {
+                let _ = self.apply(i as u8, Command::UpgradeRoad { id });
+            }
+        }
+    }
+
+    /// How fast a vehicle goes where it is, in km/h.
+    pub fn vehicle_speed(&self, v: &Vehicle) -> f64 {
+        let k = &self.content.vehicles[v.kind];
+        let better = match &v.place {
+            Place::Moving { path, at, .. } if k.mode == Mode::Road => {
+                let c = path[(*at as usize).min(path.len() - 1)];
+                self.road_at(c).map_or(1.0, |r| r.speed)
+            }
+            _ => 1.0,
+        };
+        k.speed_kmh * better
     }
 
     fn join(&self, stops: &[u32], step: impl Fn(u32) -> Option<u32>) -> Option<Vec<u32>> {
@@ -157,11 +387,9 @@ impl Game {
 
     /// Joins cities that no road reaches yet, one road at a time per nation.
     pub(crate) fn connect_roads(&mut self) {
-        let days = self.content.rules.road.days_per_cell;
-        for l in &mut self.lanes {
-            if l.built < 1.0 {
-                l.built = (l.built + 5.0 / (days * l.path.len() as f64)).min(1.0);
-            }
+        self.work_on_roads();
+        if self.day().is_multiple_of(30) {
+            self.improve_roads();
         }
         for nation in 0..self.nations.len() as u8 {
             let n = &self.nations[nation as usize];
@@ -195,7 +423,7 @@ impl Game {
                 let Some(path) = self.road_way(nation, &[x, y]) else {
                     continue;
                 };
-                let cost = self.road_cost(&path, &self.road_cells(nation));
+                let cost = self.road_cost(&path, 0, &self.road_cells(nation));
                 if path.len() > max || cost > budget || self.pay(nation, cost).is_err() {
                     continue;
                 }
@@ -210,6 +438,8 @@ impl Game {
                     via: Vec::new(),
                     open: true,
                     built: 0.0,
+                    level: 0,
+                    rise: None,
                 });
                 let (from, to) = (&self.cities[a as usize].name, &self.cities[b as usize].name);
                 let text = format!("Building a road from {from} to {to}");
@@ -252,7 +482,7 @@ impl Game {
                 let path = self
                     .road_way(nation, &stops)
                     .ok_or("A road can't get there")?;
-                let cost = self.road_cost(&path, &self.road_cells(nation));
+                let cost = self.road_cost(&path, l.level, &self.road_cells(nation));
                 let new = path.iter().filter(|c| !old.contains(c)).count();
                 let built = l.built.min(1.0 - new as f64 / path.len() as f64);
                 self.pay(nation, cost)?;
@@ -299,8 +529,7 @@ impl Game {
     pub(crate) fn move_vehicles(&mut self) {
         let mut landed = Vec::new();
         for i in 0..self.vehicles.len() {
-            let kind = &self.content.vehicles[self.vehicles[i].kind];
-            let step = kind.speed_kmh / self.world.cell_km as f64;
+            let step = self.vehicle_speed(&self.vehicles[i]) / self.world.cell_km as f64;
             match &mut self.vehicles[i].place {
                 Place::Docked { city, until } => {
                     if self.tick >= *until {
@@ -450,7 +679,11 @@ impl Game {
                 way_home = Some((l, to));
             }
             let km = lane.path.len() as f64 * self.world.cell_km as f64;
-            let days = km / kind.speed_kmh / 24.0 + 2.0 * kind.load_days;
+            let speed = match lane.mode {
+                Mode::Road => self.content.rules.road.levels[lane.level as usize].speed,
+                Mode::Sea => 1.0,
+            };
+            let days = km / (kind.speed_kmh * speed) / 24.0 + 2.0 * kind.load_days;
             let running = trade.cost_per_1000km * km / 1000.0;
             let out = self.best_load(city, to, v.owner, kind.capacity, 0.0);
             let others = fetching[to as usize];

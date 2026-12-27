@@ -2,7 +2,8 @@
 #   price       base price per unit; the local price moves around it with supply
 #   demand      units used per day by every 1,000 people
 #   need        how that demand affects people: "food" (growth), "comfort" (happiness) or "none"
-#   deposit     optional: where natural deposits of this good can appear
+#   deposit     optional: where natural deposits of this good can appear. `rarity`
+#               goes from 0, everywhere, to 1; `sea_rarity` is for shallow sea
 
 [food]
 name = "Food"
@@ -32,7 +33,7 @@ price = 30.0
 demand = 0.045
 need = "comfort"
 color = "#8E86C9"
-deposit = { terrains = ["desert", "steppe", "tundra", "taiga", "rainforest"], rarity = 0.92, yield = 2.6 }
+deposit = { terrains = ["desert", "steppe", "tundra", "taiga", "rainforest"], rarity = 0.92, yield = 2.6, sea_rarity = 0.97 }
 
 [luxuries]
 name = "Luxuries"

@@ -441,6 +441,7 @@ impl Play {
         let doing = self.doing(u);
         let place = match (u.based, u.aboard) {
             (Some(Host::City(c)), _) => format!("{doing}, {}", self.game.cities[c as usize].name),
+            (Some(Host::Site(_)), _) => format!("{doing} at an outpost"),
             (Some(Host::Unit(s)), _) | (_, Some(s)) => {
                 let ship = self.game.unit(s).map_or("", |s| s.name.as_str());
                 format!("{doing}, {ship}")

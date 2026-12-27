@@ -39,6 +39,8 @@ pub struct Deposit {
     /// 0 is everywhere, 1 is nowhere.
     pub rarity: f32,
     pub amount: f64,
+    /// The same for shallow sea near a coast. 1 is none.
+    pub sea_rarity: f32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -63,6 +65,20 @@ pub enum Role {
     Industry,
     /// Raises and supports units.
     Military,
+    /// Stands on its own away from a city: mines, rigs, depots, forward bases.
+    Outpost,
+}
+
+/// Where a building may stand.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Stands {
+    /// Own land.
+    #[default]
+    Land,
+    /// Own land or land nobody owns, which it then claims.
+    Abroad,
+    Sea,
 }
 
 /// A drawing made of lines and convex shapes, from -1 to 1.
@@ -92,6 +108,15 @@ pub struct BuildingKind {
     pub facilities_comfort: f64,
     /// Units per size level.
     pub supports: u32,
+    pub stands: Stands,
+    /// Times a deposit's yield it adds per size level. Needs a deposit.
+    pub harvest: f64,
+    /// Buildings it stands in for: their units use it for repairs and as a base.
+    pub serves: Vec<usize>,
+    /// Buildings whose units only refill here.
+    pub supplies: Vec<usize>,
+    pub sight_km: f32,
+    pub about: String,
     /// Goods per day and size level.
     pub inputs: Vec<(usize, f64)>,
     pub outputs: Vec<(usize, f64)>,
@@ -140,6 +165,21 @@ pub struct Rules {
     pub ai: AiRules,
     pub war: WarRules,
     pub industry: Industry,
+    pub outposts: Outposts,
+    pub world: WorldRules,
+}
+/// How far from their city structures may stand.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Outposts {
+    pub sea_km: f32,
+    pub abroad_km: f32,
+    /// How close units must be to use one.
+    pub reach_km: f32,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct WorldRules {
+    /// Small islands per 1000 cells of sea.
+    pub islands: f32,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LandRules {
@@ -157,6 +197,13 @@ pub struct CityRules {
     pub cells_per_1000: f64,
     pub tax_base: f64,
     pub security_cost: f64,
+    /// What a settlement is called from which size of its centre.
+    pub ranks: Vec<Rank>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Rank {
+    pub name: String,
+    pub size: u8,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TradeRules {
@@ -171,6 +218,18 @@ pub struct RoadRules {
     pub cost_per_cell: f64,
     pub days_per_cell: f64,
     pub max_cells: usize,
+    /// From a plain road up to a railway.
+    pub levels: Vec<RoadLevel>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RoadLevel {
+    pub name: String,
+    pub cost: f64,
+    pub days: f64,
+    /// Hours multiplier for units. Open ground is 1.
+    pub pace: f64,
+    /// Speed multiplier for trucks.
+    pub speed: f64,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AiRules {
@@ -472,6 +531,8 @@ struct RawDeposit {
     rarity: f32,
     #[serde(rename = "yield")]
     amount: f64,
+    #[serde(default = "one")]
+    sea_rarity: f32,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -517,6 +578,18 @@ struct RawBuilding {
     facilities_comfort: f64,
     #[serde(default)]
     supports: u32,
+    #[serde(default)]
+    stands: Stands,
+    #[serde(default)]
+    harvest: f64,
+    #[serde(default)]
+    serves: Vec<String>,
+    #[serde(default)]
+    supplies: Vec<String>,
+    #[serde(default)]
+    sight_km: f32,
+    #[serde(default)]
+    about: String,
     #[serde(default)]
     inputs: BTreeMap<String, f64>,
     #[serde(default)]
@@ -724,6 +797,7 @@ impl Content {
                     terrains,
                     rarity: d.rarity,
                     amount: d.amount,
+                    sea_rarity: d.sea_rarity,
                 });
             }
             goods.push(Good {
@@ -746,7 +820,22 @@ impl Content {
                     format!("buildings.toml: there is no vehicle called \"{v}\"")
                 })?),
             };
+            let ids = |list: &[String]| {
+                let find = |x: &String| {
+                    let at = raw_buildings.iter().position(|r| r.0 == *x);
+                    at.ok_or_else(|| {
+                        format!("buildings.toml, [{id}]: there is no building called \"{x}\"")
+                    })
+                };
+                list.iter().map(find).collect::<Result<Vec<_>, _>>()
+            };
             buildings.push(BuildingKind {
+                stands: b.stands,
+                harvest: b.harvest,
+                serves: ids(&b.serves)?,
+                supplies: ids(&b.supplies)?,
+                sight_km: b.sight_km,
+                about: b.about.clone(),
                 id: id.clone(),
                 name: b.name.clone(),
                 icon: icons.get(&b.icon).cloned().ok_or_else(|| {

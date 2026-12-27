@@ -60,6 +60,13 @@ province, or turn off automatic roads.
 - **Buildings:** each has a size (how much it supports) and facilities (how well).
   Factories speed up all work in their city, in linked cities and in nearby ones.
   Attacks slow it down.
+- **Building anywhere:** structures and units stand exactly where you click. Put a
+  structure on the same kind to enlarge it, or on a city to attach it. Mines,
+  offshore rigs and platforms, forward bases, airstrips, depots and fixed defences
+  stand on their own. A forward base claims land, even on a tiny island.
+- **Settlements:** a village grows into a town, a city and a metropolis.
+- **Roads:** lay roads, highways and railways from any place to any other, and
+  upgrade them. Units and trade use them to go faster.
 - **Control:** the bottom bar builds, shows what is inside each base and ship, and
   gives orders: weapons free, tight or hold, EMCON, speed, height and depth. Groups
   can attack, defend or hunt by themselves, against a nation you choose.
@@ -78,7 +85,7 @@ province, or turn off automatic roads.
   nations and their cities belong together.
 
 Not in yet: the tech tree, a designer for unit variants inside the game, cargo
-aircraft, railways, trading provinces, landings by computer nations, and
+aircraft, trading provinces, landings by computer nations, and
 multiplayer.
 
 ## Modding

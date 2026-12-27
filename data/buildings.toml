@@ -4,9 +4,17 @@
 # `icon` names a drawing in icons.toml. `water` is for buildings on a coast: the
 # smallest sea or lake that will do, in map cells. They can't be built elsewhere.
 # The price of an upgrade is cost * level ^ 1.5.
+#
+# Outposts (role = "outpost") stand on their own, as many as you like:
+#   stands    "land" you own (the default), "abroad" for free land too, or "sea"
+#   harvest   times a deposit's yield it adds per size level; needs a deposit
+#   serves    buildings whose units can use it as a base: repairs, aircraft, room
+#   supplies  buildings whose units refill weapons here
+#   sight_km  how far it sees
+#   about     what it is for, shown in the game
 
 [center]
-name = "City centre"
+name = "Town centre"
 icon = "town"
 role = "center"              # every city starts with one
 cost = 700
@@ -87,3 +95,81 @@ upkeep_per_year = 1600
 build_days = 120
 max_level = 4
 supports = 3
+
+[mine]
+name = "Mine"
+icon = "mine"
+role = "outpost"
+harvest = 1.0
+cost = 900
+upkeep_per_year = 260
+build_days = 25
+max_level = 5
+about = "Digs up the deposit it stands on"
+
+[oil_rig]
+name = "Offshore rig"
+icon = "rig"
+role = "outpost"
+stands = "sea"
+harvest = 1.5
+sight_km = 40
+cost = 1900
+upkeep_per_year = 520
+build_days = 45
+max_level = 5
+about = "Pumps up a deposit under the sea"
+
+[platform]
+name = "Offshore base"
+icon = "platform"
+role = "outpost"
+stands = "sea"
+serves = ["airbase"]
+supplies = ["naval_yard"]
+supports = 1
+sight_km = 110
+cost = 2600
+upkeep_per_year = 600
+build_days = 50
+max_level = 4
+about = "A platform at sea. Aircraft can land on it and ships refill weapons"
+
+[fob]
+name = "Forward base"
+icon = "fob"
+role = "outpost"
+stands = "abroad"
+serves = ["barracks"]
+supports = 2
+sight_km = 70
+cost = 1100
+upkeep_per_year = 300
+build_days = 18
+max_level = 4
+about = "Repairs and refills army units far from a city. Also on land nobody owns"
+
+[airstrip]
+name = "Airstrip"
+icon = "airstrip"
+role = "outpost"
+stands = "abroad"
+serves = ["airbase"]
+supports = 2
+cost = 1500
+upkeep_per_year = 340
+build_days = 25
+max_level = 4
+about = "A small airbase. Put it on a forward base to join them"
+
+[depot]
+name = "Supply depot"
+icon = "depot"
+role = "outpost"
+stands = "abroad"
+supplies = ["barracks", "naval_yard"]
+cost = 500
+upkeep_per_year = 120
+build_days = 10
+max_level = 3
+about = "Units nearby refill their weapons here, but it can't repair them"

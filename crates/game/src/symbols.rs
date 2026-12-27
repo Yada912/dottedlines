@@ -207,13 +207,13 @@ impl Play {
         self.blend(u.was, u.pos)
     }
 
-    fn in_view(&self, p: Vec3) -> Option<Pos2> {
+    pub fn in_view(&self, p: Vec3) -> Option<Pos2> {
         let p = self.camera.project(p)?;
         self.camera.rect.expand(30.0).contains(p).then_some(p)
     }
 
     /// A circle on the ground, `km` around a place.
-    fn ring(&self, p: &Painter, at: Vec3, km: f32, stroke: Stroke, dashed: bool) {
+    pub fn ring(&self, p: &Painter, at: Vec3, km: f32, stroke: Stroke, dashed: bool) {
         let grid = &self.game.world.grid;
         let r = km / self.game.world.cell_km * grid.spacing;
         let (x, y) = if grid.is_globe() {
@@ -259,7 +259,7 @@ impl Play {
     }
 
     /// The straight way between two places, as aircraft and missiles go.
-    fn trail(&self, p: &Painter, a: Vec3, b: Vec3, stroke: Stroke, dashed: bool) {
+    pub fn trail(&self, p: &Painter, a: Vec3, b: Vec3, stroke: Stroke, dashed: bool) {
         let globe = self.game.world.grid.is_globe();
         let points: Vec<Pos2> = (0..=16)
             .filter_map(|i| {
@@ -541,13 +541,12 @@ impl Play {
         if self.selected != Some(Select::Units) {
             return;
         }
-        let grid = &self.game.world.grid;
         for u in self.picked.iter().filter_map(|&id| self.game.unit(id)) {
             let here = self.unit_pos(u);
             let (goal, color) = match u.order {
-                Order::Move(c) | Order::Land(c) => (Some(grid.pos[c as usize]), ACCENT),
-                Order::Patrol(c) => (Some(grid.pos[c as usize]), GOOD),
-                Order::Strike(c) => (Some(grid.pos[c as usize]), BAD),
+                Order::Move(_) | Order::Land(_) => (Some(u.spot), ACCENT),
+                Order::Patrol(_) => (Some(u.spot), GOOD),
+                Order::Strike(_) => (Some(u.spot), BAD),
                 Order::Attack(id) => {
                     let find = |c: &&Contact| c.unit == id;
                     let c = self.game.contacts[PLAYER as usize].iter().find(find);
@@ -556,11 +555,11 @@ impl Play {
                 _ => (None, ACCENT),
             };
             let s = Stroke::new(1.4, color.gamma_multiply(0.8));
-            let route = self.game.route_of(u);
+            let mut route = self.game.route_of(u);
+            route[0] = here;
             if route.len() > 1 {
-                for line in crate::overlay::route_lines(&self.camera, grid, &route) {
-                    let points: Vec<Pos2> = line.iter().map(|q| q.0).collect();
-                    p.extend(Shape::dashed_line(&points, s, 6.0, 4.0));
+                for w in route.windows(2) {
+                    self.trail(p, w[0], w[1], s, true);
                 }
             } else if let Some(goal) = goal {
                 self.trail(p, here, goal, s, true);
@@ -571,12 +570,12 @@ impl Play {
             }
         }
         if let Tool::Strike | Tool::Patrol = self.tool
-            && let Some(cell) = self.hover
+            && let Some(at) = self.hover_at
             && let Some(u) = self.picked.first().and_then(|&id| self.game.unit(id))
         {
             let color = if self.tool == Tool::Strike { BAD } else { GOOD };
             let s = Stroke::new(1.2, color);
-            self.trail(p, self.unit_pos(u), grid.pos[cell as usize], s, true);
+            self.trail(p, self.unit_pos(u), at, s, true);
         }
     }
 
@@ -686,7 +685,7 @@ pub fn structure(p: &Painter, c: Pos2, r: f32, art: &Icon, color: Color32) {
     }
 }
 
-fn corners(p: &Painter, r: Rect, s: Stroke) {
+pub fn corners(p: &Painter, r: Rect, s: Stroke) {
     let l = r.width() * 0.22;
     for (c, x, y) in [
         (r.left_top(), 1.0, 1.0),

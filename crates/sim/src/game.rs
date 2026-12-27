@@ -36,6 +36,8 @@ pub struct Game {
     pub painted: Vec<bool>,
     pub cities: Vec<City>,
     pub lanes: Vec<Lane>,
+    /// Roads that don't link two cities.
+    pub tracks: Vec<Track>,
     pub vehicles: Vec<Vehicle>,
     pub fronts: Vec<Front>,
     pub events: Vec<Event>,
@@ -60,7 +62,7 @@ pub struct Game {
     #[serde(skip)]
     pub jammers: Vec<(u8, Vec3, f32)>,
     #[serde(skip)]
-    pub(crate) road_map: Vec<bool>,
+    pub(crate) road_map: Vec<u8>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -117,6 +119,8 @@ pub struct City {
     pub name: String,
     pub owner: u8,
     pub cell: u32,
+    /// The exact place inside the cell.
+    pub pos: Vec3,
     /// Thousands of people.
     pub population: f64,
     /// All of these are 0 to 1.
@@ -160,9 +164,9 @@ impl City {
         self.building(c.building(Role::Port)).filter(|b| b.size > 0)
     }
     /// Where its ships can tie up: every finished building on the water.
-    pub fn docks<'a>(&'a self, c: &'a Content) -> impl Iterator<Item = u32> + 'a {
+    pub fn docks<'a>(&'a self, c: &'a Content) -> impl Iterator<Item = &'a Building> + 'a {
         let wet = |b: &&Building| b.size > 0 && c.buildings[b.kind].water > 0;
-        self.buildings.iter().filter(wet).map(|b| b.cell)
+        self.buildings.iter().filter(wet)
     }
     fn sum(&self, c: &Content, f: impl Fn(&BuildingKind) -> f64) -> f64 {
         let of = |b: &Building| f(&c.buildings[b.kind]) * b.size as f64;
@@ -178,8 +182,11 @@ impl City {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Building {
+    pub id: u32,
     pub kind: usize,
     pub cell: u32,
+    /// The exact place inside the cell.
+    pub pos: Vec3,
     /// 0 until first built.
     pub size: u8,
     pub facilities: u8,
@@ -213,6 +220,23 @@ pub struct Lane {
     pub open: bool,
     /// 0 to 1. Sea routes are always finished.
     pub built: f64,
+    /// Which of the road levels it is, counted from 0.
+    pub level: u8,
+    /// Progress on the next level, 0 to 1.
+    pub rise: Option<f64>,
+}
+
+/// A road to somewhere that is not a city.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Track {
+    pub id: u32,
+    pub owner: u8,
+    pub path: Vec<u32>,
+    /// The exact points where it starts and ends.
+    pub ends: [Vec3; 2],
+    pub built: f64,
+    pub level: u8,
+    pub rise: Option<f64>,
 }
 
 impl Lane {
@@ -315,14 +339,35 @@ pub enum Command {
         target: u32,
         budget: f64,
     },
+    /// `at` is the exact place inside the cell. Without it, the middle.
     FoundCity {
         cell: u32,
+        at: Option<Vec3>,
     },
     /// Without a cell, a good place is chosen.
     Build {
         city: u32,
         kind: usize,
         cell: Option<u32>,
+        at: Option<Vec3>,
+    },
+    /// Sells an outpost for part of its price.
+    Remove {
+        building: u32,
+    },
+    /// Between two cities this is a trade route, else a track for units.
+    BuildRoad {
+        from: u32,
+        to: u32,
+        ends: [Option<Vec3>; 2],
+        level: u8,
+    },
+    /// Raises a road, by the id of its route or track, to the next level.
+    UpgradeRoad {
+        id: u32,
+    },
+    RemoveRoad {
+        id: u32,
     },
     Upgrade {
         city: u32,
@@ -370,6 +415,7 @@ pub enum Command {
         city: u32,
         kind: usize,
         cell: Option<u32>,
+        at: Option<Vec3>,
     },
     CancelRaise {
         job: usize,
@@ -377,6 +423,8 @@ pub enum Command {
     Order {
         units: Vec<u32>,
         order: Order,
+        /// The exact place inside the order's cell.
+        at: Option<Vec3>,
     },
     Behave {
         units: Vec<u32>,
@@ -457,7 +505,7 @@ impl Game {
             wars: Vec::new(),
             shots: Vec::new(),
             jammers: Vec::new(),
-            road_map: vec![false; n],
+            road_map: vec![0; n],
             step: 0,
             world,
             tick: 0,
@@ -468,6 +516,7 @@ impl Game {
             painted: vec![false; n],
             cities: Vec::new(),
             lanes: Vec::new(),
+            tracks: Vec::new(),
             vehicles: Vec::new(),
             fronts: Vec::new(),
             events: Vec::new(),
@@ -500,8 +549,22 @@ impl Game {
         match command {
             Command::Start { cell } => self.start(nation, cell),
             Command::Expand { target, budget } => self.expand(nation, target, budget),
-            Command::FoundCity { cell } => self.found_city(nation, cell),
-            Command::Build { city, kind, cell } => self.build(nation, city, kind, cell),
+            Command::FoundCity { cell, at } => self.found_city(nation, cell, at),
+            Command::Build {
+                city,
+                kind,
+                cell,
+                at,
+            } => self.build(nation, city, kind, cell, at),
+            Command::Remove { building } => self.remove(nation, building),
+            Command::BuildRoad {
+                from,
+                to,
+                ends,
+                level,
+            } => self.build_road(nation, from, to, ends, level),
+            Command::UpgradeRoad { id } => self.upgrade_road(nation, id),
+            Command::RemoveRoad { id } => self.remove_road(nation, id),
             Command::Upgrade {
                 city,
                 slot,
@@ -543,7 +606,12 @@ impl Game {
                 self.nations[nation as usize].auto_roads = on;
                 Ok(())
             }
-            Command::Raise { city, kind, cell } => self.raise(nation, city, kind, cell),
+            Command::Raise {
+                city,
+                kind,
+                cell,
+                at,
+            } => self.raise(nation, city, kind, cell, at),
             Command::CancelRaise { job } => {
                 let city = self.jobs.get(job).ok_or("No such order")?.city;
                 self.own_city(nation, city)?;
@@ -556,7 +624,7 @@ impl Game {
                 n.this_month.military += back;
                 Ok(())
             }
-            Command::Order { units, order } => self.order(nation, &units, order),
+            Command::Order { units, order, at } => self.order(nation, &units, order, at),
             Command::Behave { units, plan } => self.behave(nation, &units, plan),
             Command::Drill { units } => self.drill(nation, &units),
             Command::Group { units, on } => self.group(nation, &units, on),

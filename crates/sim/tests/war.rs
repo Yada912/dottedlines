@@ -2,7 +2,7 @@
 
 use dl_sim::combat::ShotKind;
 use dl_sim::content::Role;
-use dl_sim::game::{Building, NOBODY, PLAYER};
+use dl_sim::game::{NOBODY, PLAYER};
 use dl_sim::units::{Behaviour, Host, Mission, Movement, Order, Radar, Throttle, WhenLow};
 use dl_sim::worldgen::MapSpec;
 use dl_sim::{Command, Content, Game, Shape, World};
@@ -59,18 +59,13 @@ fn setup(gap: f32) -> War {
         g.nations[0].ai = true;
         g.apply(nation, Command::Start { cell }).unwrap();
         g.nations[0].ai = false;
-        g.apply(nation, Command::FoundCity { cell }).unwrap();
+        g.apply(nation, Command::FoundCity { cell, at: None })
+            .unwrap();
         let city = g.cities.len() - 1;
         for kind in 0..g.content.buildings.len() {
             let k = &g.content.buildings[kind];
             if k.role == Role::Military || k.role == Role::Port {
-                g.cities[city].buildings.push(Building {
-                    kind,
-                    cell,
-                    size: 4,
-                    facilities: 2,
-                    work: None,
-                });
+                g.add_building(city as u32, kind, cell, 4, 2);
             }
         }
     }
@@ -101,6 +96,7 @@ impl War {
                 Command::Order {
                     units: vec![unit],
                     order,
+                    at: None,
                 },
             )
             .unwrap();
@@ -147,6 +143,7 @@ fn units_are_raised_trained_and_grouped() {
                 city: 0,
                 kind,
                 cell: None,
+                at: None,
             },
         )
         .unwrap();
@@ -198,6 +195,7 @@ fn rough_ground_is_slower_and_peace_closes_borders() {
     let go = Command::Order {
         units: vec![u],
         order,
+        at: None,
     };
     assert!(w.g.apply(PLAYER, go.clone()).is_err());
     w.fight();
@@ -283,7 +281,8 @@ fn troops_board_a_ship_and_land() {
             PLAYER,
             Command::Order {
                 units: vec![ship],
-                order: Order::Land(w.enemy)
+                order: Order::Land(w.enemy),
+                at: None
             }
         )
         .is_err()
@@ -354,7 +353,8 @@ fn aircraft_strike_from_a_carrier_and_return() {
             PLAYER,
             Command::Order {
                 units: vec![jet],
-                order: Order::Base(host)
+                order: Order::Base(host),
+                at: None
             }
         )
         .is_err()
@@ -433,8 +433,15 @@ fn an_army_takes_a_city_and_the_nation_falls() {
     let army: Vec<u32> = (0..4).map(|_| w.put(0, "tanks", w.home)).collect();
     w.put(1, "infantry", w.enemy);
     let order = Order::Move(w.enemy);
-    w.g.apply(PLAYER, Command::Order { units: army, order })
-        .unwrap();
+    w.g.apply(
+        PLAYER,
+        Command::Order {
+            units: army,
+            order,
+            at: None,
+        },
+    )
+    .unwrap();
     for _ in 0..60 {
         w.hours(24);
         if w.g.nations[1].fallen {
@@ -446,7 +453,14 @@ fn an_army_takes_a_city_and_the_nation_falls() {
                 .filter(|u| u.owner == 0)
                 .map(|u| u.id)
                 .collect();
-        let _ = w.g.apply(PLAYER, Command::Order { units: ids, order });
+        let _ = w.g.apply(
+            PLAYER,
+            Command::Order {
+                units: ids,
+                order,
+                at: None,
+            },
+        );
     }
     assert!(w.g.nations[1].fallen);
     assert_eq!(w.g.cities[1].owner, 0);
@@ -518,13 +532,7 @@ fn factories_speed_up_work_and_attacks_slow_it() {
     let mut kinds = w.g.content.buildings.iter();
     let kind = kinds.position(|b| b.role == Role::Industry).unwrap();
     let cell = w.home;
-    w.g.cities[0].buildings.push(Building {
-        kind,
-        cell,
-        size: 3,
-        facilities: 1,
-        work: None,
-    });
+    w.g.add_building(0, kind, cell, 3, 1);
     w.hours(24);
     let fast = w.g.cities[0].work_speed();
     assert!(fast > 1.3, "{fast}");
@@ -570,4 +578,111 @@ fn slow_units_are_harder_to_see() {
     w.plan(0, tanks, slow);
     let trim = w.g.trim(w.g.unit(tanks).unwrap());
     assert!(trim.speed < cruise.speed && trim.seen < cruise.seen);
+}
+
+#[test]
+fn units_stop_exactly_where_they_are_sent() {
+    let mut w = setup(9.0);
+    let ids: Vec<u32> = (0..3).map(|_| w.put(0, "tanks", w.home)).collect();
+    let goal = w.land_near(w.home, 4.0);
+    let grid = &w.g.world.grid;
+    let next = grid.near(goal).next().unwrap();
+    // A third of the way to the next cell, so off every middle.
+    let spot = grid.pos[goal as usize].lerp(grid.pos[next as usize], 0.3);
+    let spot = spot.normalize();
+    let go = Command::Order {
+        units: ids.clone(),
+        order: Order::Move(goal),
+        at: Some(spot),
+    };
+    w.g.apply(PLAYER, go).unwrap();
+    w.hours(24 * 6);
+    let at: Vec<_> = ids.iter().map(|&u| w.g.unit(u).unwrap().pos).collect();
+    assert!(at[0].distance(spot) < 1e-5, "the first stands on the point");
+    for (i, a) in at.iter().enumerate() {
+        assert!(w.g.km_between(*a, spot) < w.g.world.cell_km);
+        assert!(
+            at[..i].iter().all(|b| b.distance(*a) > 1e-4),
+            "side by side"
+        );
+        let u = w.g.unit(ids[i]).unwrap();
+        assert_eq!(w.g.world.grid.nearest(*a, u.cell), u.cell);
+    }
+    // A point outside the cell is refused.
+    let order = Order::Move(goal);
+    let at = Some(-spot);
+    let bad = Command::Order {
+        units: ids,
+        order,
+        at,
+    };
+    assert!(w.g.apply(PLAYER, bad).is_err());
+}
+
+#[test]
+fn a_patrol_goes_back_and_forth() {
+    let mut w = setup(9.0);
+    let u = w.put(0, "frigate", w.home);
+    let sea = w.g.world.sea_at(w.home).unwrap();
+    let ring = w.g.world.grid.within(w.home, 6);
+    let goal = ring
+        .into_iter()
+        .rev()
+        .find(|&c| w.g.world.region[c as usize] == sea && w.g.world.is_water(c))
+        .unwrap();
+    w.order(u, Order::Patrol(goal));
+    let (mut there, mut back) = (0, 0);
+    for _ in 0..24 * 12 {
+        w.hours(1);
+        let c = w.g.unit(u).unwrap().cell;
+        there += (c == goal) as u32;
+        back += (there > 0 && w.g.world.grid.dist(c, w.home) < 1.6) as u32;
+    }
+    assert!(there > 0 && back > 0, "{there} {back}");
+    assert_eq!(w.g.unit(u).unwrap().order, Order::Patrol(goal));
+}
+
+#[test]
+fn a_forward_base_repairs_and_a_depot_only_refills() {
+    let mut w = setup(12.0);
+    let far = w.land_near(w.home, 6.0);
+    let far = if w.g.owner[far as usize] == 1 {
+        w.home
+    } else {
+        far
+    };
+    let kind = |w: &War, id: &str| {
+        let mut all = w.g.content.buildings.iter();
+        all.position(|b| b.id == id).unwrap()
+    };
+    let (fob, depot, strip) = (kind(&w, "fob"), kind(&w, "depot"), kind(&w, "airstrip"));
+    let u = w.put(0, "air_defence", far);
+    let hurt = |w: &mut War| {
+        let i = w.g.units.iter().position(|x| x.id == u).unwrap();
+        w.g.units[i].hp *= 0.9;
+        w.g.units[i].ammo.fill(0.0);
+        w.g.units[i].hp
+    };
+    let lonely = !w.g.is_supplied(w.g.unit(u).unwrap());
+    assert!(lonely, "the test needs a place far from any city");
+    w.g.add_building(0, depot, far, 1, 1);
+    let hp = hurt(&mut w);
+    w.hours(48);
+    let t = w.g.unit(u).unwrap();
+    assert!(t.hp == hp && t.ammo.iter().any(|&a| a > 0.0));
+    w.g.add_building(0, fob, far, 1, 1);
+    w.hours(48);
+    assert!(w.g.unit(u).unwrap().hp > hp);
+
+    w.g.add_building(0, strip, far, 1, 1);
+    let site = w.g.cities[0].buildings.last().unwrap().id;
+    let jet = w.put(0, "fighter", w.home);
+    w.order(jet, Order::Base(Host::Site(site)));
+    w.hours(24);
+    assert_eq!(w.g.unit(jet).unwrap().based, Some(Host::Site(site)));
+    // Sold: the fighter finds its way back to the city.
+    let sell = Command::Remove { building: site };
+    w.g.apply(PLAYER, sell).unwrap();
+    w.hours(24);
+    assert_eq!(w.g.unit(jet).unwrap().based, Some(Host::City(0)));
 }

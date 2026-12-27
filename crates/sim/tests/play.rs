@@ -47,8 +47,14 @@ fn found(g: &mut Game) -> u32 {
     let cells = 0..g.owner.len() as u32;
     let mut spots: Vec<u32> = cells.filter(|&c| g.can_found(PLAYER, c).is_ok()).collect();
     spots.sort_by_key(|&c| !g.world.is_coast(c));
-    g.apply(PLAYER, Command::FoundCity { cell: spots[0] })
-        .unwrap();
+    g.apply(
+        PLAYER,
+        Command::FoundCity {
+            cell: spots[0],
+            at: None,
+        },
+    )
+    .unwrap();
     g.cities.len() as u32 - 1
 }
 
@@ -60,6 +66,7 @@ fn build_port(g: &mut Game, city: u32) {
             city,
             kind,
             cell: None,
+            at: None,
         },
     )
     .unwrap();
@@ -152,7 +159,15 @@ fn two_ports_trade_and_earn_money() {
         };
         g.apply(PLAYER, expand).unwrap();
         days(&mut g, 60);
-        if g.apply(PLAYER, Command::FoundCity { cell: target }).is_ok() {
+        if g.apply(
+            PLAYER,
+            Command::FoundCity {
+                cell: target,
+                at: None,
+            },
+        )
+        .is_ok()
+        {
             break g.cities.len() as u32 - 1;
         }
     };
@@ -281,8 +296,14 @@ fn nations_can_only_order_their_own() {
     };
     assert!(g.apply(PLAYER, tax).is_err());
     assert!(
-        g.apply(PLAYER, Command::FoundCity { cell: u32::MAX })
-            .is_err()
+        g.apply(
+            PLAYER,
+            Command::FoundCity {
+                cell: u32::MAX,
+                at: None
+            }
+        )
+        .is_err()
     );
 }
 
@@ -334,4 +355,102 @@ fn the_war_mod_adds_units_that_work() {
     for _ in 0..24 * 5 {
         g.step();
     }
+}
+
+fn kind(g: &Game, id: &str) -> usize {
+    g.content.buildings.iter().position(|b| b.id == id).unwrap()
+}
+
+#[test]
+fn small_islands_hold_cities_and_bases() {
+    let mut g = game(5, 0);
+    let w = &g.world;
+    let small = (0..w.region.len() as u32)
+        .filter(|&c| !w.is_water(c) && w.region_size[w.region[c as usize] as usize] <= 3)
+        .collect::<Vec<_>>();
+    assert!(small.len() > 10, "only {} island cells", small.len());
+
+    // A forward base claims an island nobody owns.
+    g.nations[0].money = 1e6;
+    let city = found(&mut g);
+    let fob = kind(&g, "fob");
+    let near = |c: &&u32| g.building_site(PLAYER, city, fob, Some(**c)).is_ok();
+    let island = *small.iter().find(near).expect("an island in reach");
+    let build = Command::Build {
+        city,
+        kind: fob,
+        cell: Some(island),
+        at: None,
+    };
+    g.apply(PLAYER, build).unwrap();
+    days(&mut g, 40);
+    assert_eq!(g.owner[island as usize], PLAYER);
+    g.apply(
+        PLAYER,
+        Command::FoundCity {
+            cell: island,
+            at: None,
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn mines_and_rigs_work_their_deposits() {
+    let mut g = game(3, 0);
+    g.nations[0].money = 1e6;
+    let city = found(&mut g);
+    let w = &g.world;
+    let wet = |c: &u32| w.deposit[*c as usize] != 255 && w.is_water(*c);
+    let rig = kind(&g, "oil_rig");
+    let all = 0..g.owner.len() as u32;
+    let fits = |c: &u32| g.building_site(PLAYER, city, rig, Some(*c)).is_ok();
+    let spot = all.clone().filter(wet).find(fits).expect("oil at sea");
+    let good = w.deposit[spot as usize] as usize;
+    let dry = all
+        .clone()
+        .find(|c| w.is_water(*c) && w.deposit[*c as usize] == 255);
+    assert!(g.building_site(PLAYER, city, rig, dry).is_err(), "no oil");
+    days(&mut g, 2);
+    let before = g.cities[0].made[good];
+    g.add_building(city, rig, spot, 2, 1);
+    days(&mut g, 1);
+    assert!(g.cities[0].made[good] > before + 3.0);
+    let twice = g.building_site(PLAYER, city, rig, Some(spot));
+    assert!(twice.is_err(), "one rig on a deposit");
+}
+
+#[test]
+fn roads_reach_anywhere_and_grow_into_railways() {
+    let mut g = game(3, 0);
+    g.nations[0].money = 1e6;
+    g.nations[0].auto_roads = false;
+    let city = found(&mut g);
+    let from = g.cities[city as usize].cell;
+    let far = |c: &u32| g.world.grid.dist(from, *c);
+    let own = (0..g.owner.len() as u32).filter(|&c| g.owner[c as usize] == PLAYER);
+    let to = own
+        .filter(|&c| g.plan_road(PLAYER, from, c, 0).is_ok())
+        .max_by(|a, b| far(a).total_cmp(&far(b)))
+        .unwrap();
+    let road = Command::BuildRoad {
+        from,
+        to,
+        ends: [None; 2],
+        level: 0,
+    };
+    g.apply(PLAYER, road.clone()).unwrap();
+    assert!(g.apply(PLAYER, road).is_err(), "it is there already");
+    assert!(g.road_at(to).is_none(), "not finished yet");
+    days(&mut g, 40);
+    assert_eq!(g.road_at(to).unwrap().pace, 0.7);
+    let id = g.tracks[0].id;
+    for _ in 0..2 {
+        g.apply(PLAYER, Command::UpgradeRoad { id }).unwrap();
+        days(&mut g, 60);
+    }
+    assert_eq!(g.road_at(to).unwrap().name, "Railway");
+    assert!(g.apply(PLAYER, Command::UpgradeRoad { id }).is_err());
+    g.apply(PLAYER, Command::RemoveRoad { id }).unwrap();
+    assert!(g.road_at(to).is_none());
 }

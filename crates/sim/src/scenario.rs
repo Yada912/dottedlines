@@ -28,10 +28,16 @@ impl Game {
                     self.seize(c, nation);
                 }
             }
-            self.apply(nation, Command::FoundCity { cell: seat })?;
+            self.apply(
+                nation,
+                Command::FoundCity {
+                    cell: seat,
+                    at: None,
+                },
+            )?;
             for _ in 0..2 {
                 if let Some(cell) = self.best_site(nation) {
-                    self.apply(nation, Command::FoundCity { cell })?;
+                    self.apply(nation, Command::FoundCity { cell, at: None })?;
                 }
             }
             self.equip(nation);
@@ -97,13 +103,8 @@ impl Game {
                     water => self.best_harbour(i as u32, water),
                 };
                 let Some(cell) = cell else { continue };
-                self.cities[i].buildings.push(Building {
-                    kind,
-                    cell,
-                    size: if i == city { 4 } else { 1 },
-                    facilities: 2,
-                    work: None,
-                });
+                let size = if i == city { 4 } else { 1 };
+                self.add_building(i as u32, kind, cell, size, 2);
             }
         }
         let seat = self.cities[city].cell;
@@ -153,7 +154,14 @@ impl Game {
                 if id == "radar_plane" {
                     let order = Order::Patrol(seat);
                     let units = vec![unit];
-                    let _ = self.apply(nation, Command::Order { units, order });
+                    let _ = self.apply(
+                        nation,
+                        Command::Order {
+                            units,
+                            order,
+                            at: None,
+                        },
+                    );
                 }
             }
         }

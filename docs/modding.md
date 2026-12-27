@@ -106,7 +106,11 @@ This is `mods/coastal-war`, which is included and turned off.
 | Training levels, jamming strength, repairs, when computer nations go to war | `[war]` in `rules.toml` |
 | What factories make and need | `buildings.toml` |
 | Prices, demand and where goods are found | `goods.toml` |
-| Speed of roads, climate, farm output | `terrain.toml` |
+| Speed on open ground, climate, farm output | `terrain.toml` |
+| Kinds of road and rail, their price and speed | `[[road.levels]]` in `rules.toml` |
+| Village, town, city and metropolis sizes | `[[city.ranks]]` in `rules.toml` |
+| Mines, rigs, forward bases, airstrips, depots | `buildings.toml`, `role = "outpost"` |
+| How many small islands a world has | `[world]` in `rules.toml` |
 | Growth, crime, taxes, tariffs, game speeds | `rules.toml` |
 | Nation and city names | `names.toml` |
 

@@ -129,7 +129,17 @@ impl Game {
                 me != them && (hourly || me == PLAYER || self.at_war(me, them))
             })
             .collect();
-        let city_limit = (near.max(120.0) * 2.0 * unit).powi(2);
+        // Cities and some structures keep watch too.
+        let mut lookouts: Vec<(Vec3, u8, f32)> = Vec::new();
+        for c in &self.cities {
+            lookouts.push((c.pos, c.owner, near.max(120.0)));
+            for b in &c.buildings {
+                let km = self.content.buildings[b.kind].sight_km;
+                if km > 0.0 && b.size > 0 {
+                    lookouts.push((b.pos, c.owner, km.max(near)));
+                }
+            }
+        }
         let mut found: Vec<Vec<Contact>> = vec![Vec::new(); self.nations.len()];
         for (t, target) in self.units.iter().enumerate() {
             let tk = self.kind_of(target);
@@ -189,14 +199,14 @@ impl Game {
                     heard[me] = true;
                 }
             }
-            for c in &self.cities {
-                let at = self.world.grid.pos[c.cell as usize];
+            for (at, owner, km) in &lookouts {
+                let (at, owner) = (*at, *owner);
                 if tk.domain != Domain::Sub
-                    && watch[c.owner as usize * n + target.owner as usize]
-                    && at.distance_squared(target.pos) < city_limit
+                    && watch[owner as usize * n + target.owner as usize]
+                    && at.distance_squared(target.pos) < (*km * 2.0 * unit).powi(2)
                 {
-                    let reach = near.max(120.0) * shape.max(0.6);
-                    let b = &mut best[c.owner as usize];
+                    let reach = *km * shape.max(0.6);
+                    let b = &mut best[owner as usize];
                     *b = b.min(self.km_between(at, target.pos) / reach);
                 }
             }

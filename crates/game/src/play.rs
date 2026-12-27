@@ -1,6 +1,6 @@
 //! A running game: time, tools and what a click does.
 
-use crate::bar::Bar;
+use crate::bar::{Bar, Page};
 use crate::forces::Tab;
 use crate::map_gl::{MAX_NATIONS, MapGl};
 use crate::menu::{Save, list_saves};
@@ -9,12 +9,13 @@ use crate::style::*;
 use crate::symbols::{Effect, Marker};
 use crate::view::Camera;
 use dl_sim::Game;
-use dl_sim::content::Mode;
+use dl_sim::content::{Mode, Role};
 use dl_sim::game::{Command, PLAYER, Tone, Upgrade};
 use dl_sim::land::ExpandPlan;
 use dl_sim::units::{Fire, Host, Order, Radar, STEPS_PER_HOUR};
 use eframe::glow;
 use egui::{Key, PointerButton, Pos2, Response, Sense, Ui, vec2};
+use glam::Vec3;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -28,6 +29,10 @@ pub enum Tool {
     City,
     /// Choosing a province, or a coast in it, for a building.
     Build(usize),
+    /// A defence that can't move, for the nearest base with room.
+    Defend(usize),
+    /// Drawing a road of this level, from `Play::road_from`.
+    Road(u8),
     /// Painting cells into this city's province.
     Province(u32),
     /// Choosing where a unit that can't move goes.
@@ -44,12 +49,19 @@ pub enum Tool {
 pub enum Select {
     City(u32),
     Lane(u32),
+    /// A road that links no two cities.
+    Track(u32),
+    /// An outpost, by its building's id.
+    Site(u32),
     Vehicle(u32),
     /// The player's units in `Play::picked`.
     Units,
     /// A foreign unit.
     Contact(u32),
 }
+
+type RoadKey = (u32, u32, u8, u32);
+type RoadPlan = Result<(Vec<u32>, f64), String>;
 
 pub enum Exit {
     Menu,
@@ -98,6 +110,15 @@ pub struct Play {
     pub floats: Vec<(u32, f64, f64)>,
     pub delivered: bool,
     pub targets: Vec<(Pos2, f32, Select)>,
+    /// The player's cities and structures on screen, to place things on.
+    pub snaps: Vec<(Pos2, u32, Vec3)>,
+    /// The exact point under the pointer.
+    pub hover_at: Option<Vec3>,
+    /// Where the road being drawn starts.
+    pub road_from: Option<(u32, Vec3)>,
+    /// The road to the pointer, and what it was worked out for.
+    pub road_plan: Option<(RoadKey, RoadPlan)>,
+    pub page: Page,
     pub lane_lines: Vec<(u32, Vec<(Pos2, usize)>)>,
     pub moving_via: Option<MovingVia>,
     painting: Vec<u32>,
@@ -166,6 +187,11 @@ impl Play {
             floats: Vec::new(),
             delivered: started && game.tick > 0,
             targets: Vec::new(),
+            snaps: Vec::new(),
+            hover_at: None,
+            road_from: None,
+            road_plan: None,
+            page: Page::City,
             lane_lines: Vec::new(),
             moving_via: None,
             painting: Vec::new(),
@@ -336,9 +362,18 @@ impl Play {
 
     /// Gives the selected units an order.
     pub fn give(&mut self, order: Order) -> bool {
+        // Orders about a place go to the exact point under the pointer.
+        let cell = match order {
+            Order::Move(c) | Order::Patrol(c) | Order::Strike(c) | Order::Land(c) => Some(c),
+            _ => None,
+        };
+        let at = self
+            .hover_at
+            .filter(|_| cell.is_some() && cell == self.hover);
         self.send(Command::Order {
             units: self.picked.clone(),
             order,
+            at,
         })
     }
 
@@ -418,15 +453,7 @@ impl Play {
             }
         }
         if flying {
-            let city = self
-                .game
-                .cities
-                .iter()
-                .position(|c| c.cell == cell && c.owner == PLAYER);
-            let order = match city {
-                Some(c) => Order::Base(Host::City(c as u32)),
-                None => Order::Patrol(cell),
-            };
+            let order = self.airfield_at(p).map_or(Order::Patrol(cell), Order::Base);
             self.give(order);
             return;
         }
@@ -436,6 +463,108 @@ impl Play {
             return;
         }
         self.give(Order::Move(cell));
+    }
+
+    /// The base for aircraft under a screen position.
+    fn airfield_at(&self, p: Pos2) -> Option<Host> {
+        let chip = self.chips.iter().find(|c| c.0.distance(p) <= c.1 + 2.0);
+        if let Some(&(_, _, city, slot)) = chip {
+            let b = &self.game.cities[city as usize].buildings[slot];
+            let k = &self.game.content.buildings[b.kind];
+            let from = |id: &u32| self.game.unit(*id).map(|u| self.game.kind_of(u).from);
+            let from = self.picked.iter().find_map(from)?;
+            return match k.serves.contains(&from) {
+                true => Some(Host::Site(b.id)),
+                false => (b.kind == from).then_some(Host::City(city)),
+            };
+        }
+        self.targets.iter().find_map(|t| match t.2 {
+            Select::City(c)
+                if t.0.distance(p) <= t.1 && self.game.cities[c as usize].owner == PLAYER =>
+            {
+                Some(Host::City(c))
+            }
+            _ => None,
+        })
+    }
+
+    /// The place under the pointer: on one of the player's own structures if one
+    /// is close, or else the exact point.
+    pub fn aim(&self) -> Option<(u32, Vec3, bool)> {
+        let (cell, at) = (self.hover?, self.hover_at?);
+        let p = self.camera.project(at)?;
+        let near = |s: &&(Pos2, u32, Vec3)| s.0.distance(p) < 15.0;
+        let on = self
+            .snaps
+            .iter()
+            .filter(near)
+            .min_by(|a, b| a.0.distance(p).total_cmp(&b.0.distance(p)));
+        Some(on.map_or((cell, at, false), |s| (s.1, s.2, true)))
+    }
+
+    /// The city whose base would raise a defence at a place.
+    pub fn defender(&self, kind: usize, cell: u32) -> Result<u32, String> {
+        let mine = |c: &u32| self.game.cities[*c as usize].owner == PLAYER;
+        let far = |c: &u32| {
+            let at = self.game.cities[*c as usize].cell;
+            self.game.world.grid.dist(at, cell)
+        };
+        let mut all: Vec<u32> = (0..self.game.cities.len() as u32).filter(mine).collect();
+        all.sort_by(|a, b| far(a).total_cmp(&far(b)));
+        let mut why = "Found a city first".to_owned();
+        for (i, &c) in all.iter().enumerate() {
+            match self.game.can_raise(PLAYER, c, kind, Some(cell)) {
+                Ok(()) => return Ok(c),
+                Err(e) if i == 0 => why = e,
+                Err(_) => {}
+            }
+        }
+        Err(why)
+    }
+
+    /// Works out the road to the pointer when it moves to another cell.
+    fn plan_road(&mut self) {
+        let (Tool::Road(level), Some((from, _))) = (self.tool, self.road_from) else {
+            self.road_plan = None;
+            if !matches!(self.tool, Tool::Road(_)) {
+                self.road_from = None;
+            }
+            return;
+        };
+        let Some((to, _, _)) = self.aim() else {
+            self.road_plan = None;
+            return;
+        };
+        let key = (from, to, level, self.game.land_version);
+        if self.road_plan.as_ref().is_none_or(|p| p.0 != key) {
+            let plan = self.game.plan_road(PLAYER, from, to, level);
+            self.road_plan = Some((key, plan));
+        }
+    }
+
+    fn road_click(&mut self, level: u8) {
+        let Some((cell, at, _)) = self.aim() else {
+            return;
+        };
+        let Some((from, start)) = self.road_from else {
+            if self.game.owner[cell as usize] == PLAYER {
+                self.road_from = Some((cell, at));
+            } else {
+                self.say("Roads start on your own land", Tone::Bad);
+            }
+            return;
+        };
+        let road = Command::BuildRoad {
+            from,
+            to: cell,
+            ends: [Some(start), Some(at)],
+            level,
+        };
+        if self.send(road) {
+            // Go on from here, so that a long road can take many clicks.
+            self.road_from = Some((cell, at));
+            self.road_plan = None;
+        }
     }
 
     pub fn set_speed(&mut self, speed: usize) {
@@ -476,7 +605,7 @@ impl Play {
             }
         }
         if self.tool != Tool::Land {
-            let port = self.game.content.building(dl_sim::content::Role::Port);
+            let port = self.game.content.building(Role::Port);
             for (k, tool) in [
                 (Key::E, Tool::Expand),
                 (Key::C, Tool::City),
@@ -554,6 +683,8 @@ impl Play {
         let at = map.hover_pos().or(map.interact_pointer_pos());
         let under = at.and_then(|p| self.camera.unproject(p));
         self.hover = under.map(|p| grid.nearest(p, self.hover.unwrap_or(0)));
+        self.hover_at = under;
+        self.plan_road();
 
         if map.hovered()
             && let Some(at) = at
@@ -633,6 +764,7 @@ impl Play {
                     }
                 }
                 Tool::Select => self.selected = None,
+                Tool::Road(_) if self.road_from.is_some() => self.road_from = None,
                 _ => self.tool = Tool::Select,
             }
         }
@@ -652,19 +784,23 @@ impl Play {
                 self.send(Command::Expand { target, budget });
             }
             (Tool::City, Some(cell)) => {
-                if self.send(Command::FoundCity { cell }) {
+                if self.send(Command::FoundCity {
+                    cell,
+                    at: self.hover_at,
+                }) {
                     self.tool = Tool::Select;
                     self.selected = Some(Select::City(self.game.cities.len() as u32 - 1));
                 }
             }
-            (Tool::Build(kind), Some(cell)) => match self.build_at(cell, kind) {
-                Ok((command, _)) => {
-                    let city = self.game.province[cell as usize];
+            (Tool::Road(level), Some(_)) => self.road_click(level),
+            (Tool::Build(kind), Some(_)) => match self.build_at(kind) {
+                Ok((command, _, city)) => {
                     if self.send(command) {
                         // With Shift you go on placing the same thing.
-                        if !add {
-                            self.tool = Tool::Select;
+                        if add {
+                            return;
                         }
+                        self.tool = Tool::Select;
                         self.selected = Some(Select::City(city));
                         self.bar_for = self.selected;
                         self.bar = Bar::Build;
@@ -682,26 +818,65 @@ impl Play {
                     self.tool = Tool::Select;
                 }
             }
-            (Tool::Place { city, kind }, Some(cell)) => {
-                let cell = Some(cell);
-                if self.send(Command::Raise { city, kind, cell }) {
-                    self.tool = Tool::Select;
+            (Tool::Place { .. } | Tool::Defend(_), Some(_)) => {
+                let Some((cell, at, _)) = self.aim() else {
+                    return;
+                };
+                let (city, kind) = match self.tool {
+                    Tool::Place { city, kind } => (Ok(city), kind),
+                    Tool::Defend(kind) => (self.defender(kind, cell), kind),
+                    _ => return,
+                };
+                match city {
+                    Ok(city) => {
+                        let raise = Command::Raise {
+                            city,
+                            kind,
+                            cell: Some(cell),
+                            at: Some(at),
+                        };
+                        if self.send(raise) && !add {
+                            self.tool = Tool::Select;
+                        }
+                    }
+                    Err(e) => self.say(&e, Tone::Bad),
                 }
             }
             _ => self.pick(p, add),
         }
     }
 
-    /// What building here would do: a new building for the province's city, or
-    /// one more size level if it has one.
-    pub fn build_at(&self, cell: u32, kind: usize) -> Result<(Command, String), String> {
-        let city = self.game.province[cell as usize];
+    /// What building at the pointer would do: a new structure there, or one more
+    /// size level for the one that is there. Also gives the city it belongs to.
+    pub fn build_at(&self, kind: usize) -> Result<(Command, String, u32), String> {
+        let (cell, at, on) = self.aim().ok_or("Point at the map")?;
+        let k = &self.game.content.buildings[kind];
+        let name = k.name.to_lowercase();
+        let outpost = k.role == Role::Outpost;
+        let city = if outpost {
+            self.game.keeper(PLAYER, cell).ok_or("Found a city first")?
+        } else {
+            self.game.province[cell as usize]
+        };
         let c = self.game.cities.get(city as usize);
         let c = c.filter(|c| c.owner == PLAYER);
         let c = c.ok_or("Choose a place in one of your provinces")?;
-        let k = &self.game.content.buildings[kind];
-        let name = k.name.to_lowercase();
-        if let Some(slot) = c.buildings.iter().position(|b| b.kind == kind) {
+        let here = if outpost {
+            let mine = |c: &&dl_sim::game::City| c.owner == PLAYER;
+            let mut all = self
+                .game
+                .cities
+                .iter()
+                .filter(mine)
+                .flat_map(|c| &c.buildings);
+            let same = all.find(|b| b.kind == kind && b.cell == cell);
+            same.and_then(|b| self.game.find_building(b.id))
+        } else {
+            let slot = c.buildings.iter().position(|b| b.kind == kind);
+            slot.map(|s| (city, s))
+        };
+        if let Some((city, slot)) = here {
+            let c = &self.game.cities[city as usize];
             let b = &c.buildings[slot];
             if b.work.is_some() {
                 return Err(format!("{}'s {name} is being worked on", c.name));
@@ -717,21 +892,32 @@ impl Play {
                 money(cost)
             );
             let upgrade = Upgrade::Size;
-            return Ok((
-                Command::Upgrade {
-                    city,
-                    slot,
-                    upgrade,
-                },
-                text,
-            ));
+            let command = Command::Upgrade {
+                city,
+                slot,
+                upgrade,
+            };
+            return Ok((command, text, city));
         }
-        // Clicking the city itself lets the game choose the spot.
-        let cell = (c.cell != cell && k.water > 0).then_some(cell);
+        // On an inland city the game finds the nearest harbour by itself.
+        let find = on && k.water > 0;
+        let cell = (!find).then_some(cell);
         self.game.building_site(PLAYER, city, kind, cell)?;
         let (cost, _) = self.game.upgrade_cost(kind, 1, Upgrade::Size);
-        let text = format!("Build {}'s {name} for {}", c.name, money(cost));
-        Ok((Command::Build { city, kind, cell }, text))
+        let how = if on && !find { "Attach" } else { "Build" };
+        let text = format!(
+            "{how} {} for {}, run from {}",
+            dl_sim::economy::a(&name),
+            money(cost),
+            c.name
+        );
+        let command = Command::Build {
+            city,
+            kind,
+            cell,
+            at: (!find).then_some(at),
+        };
+        Ok((command, text, city))
     }
 
     pub fn land(&mut self, cell: u32) {
@@ -768,8 +954,14 @@ impl Play {
             return;
         }
         let chip = self.chips.iter().find(|c| c.0.distance(p) <= c.1);
-        if let Some(&(_, _, city, kind)) = chip {
-            self.open_base(city, kind);
+        if let Some(&(_, _, city, slot)) = chip {
+            let b = &self.game.cities[city as usize].buildings[slot];
+            let outpost = self.game.content.buildings[b.kind].role == Role::Outpost;
+            if outpost {
+                self.selected = Some(Select::Site(b.id));
+            } else {
+                self.open_base(city, b.kind);
+            }
             return;
         }
         let near = |t: &&(Pos2, f32, Select)| t.0.distance(p) <= t.1;
@@ -780,7 +972,10 @@ impl Play {
             .min_by(|a, b| a.0.distance(p).total_cmp(&b.0.distance(p)));
         self.selected = match closest {
             Some(t) => Some(t.2),
-            None => self.lane_near(p).map(|(id, _)| Select::Lane(id)),
+            None => self.lane_near(p).map(|(id, _)| match self.game.lane(id) {
+                Some(_) => Select::Lane(id),
+                None => Select::Track(id),
+            }),
         };
     }
 
@@ -971,6 +1166,7 @@ impl Play {
             city,
             kind,
             cell: None,
+            at: None,
         });
     }
 

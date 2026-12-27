@@ -9,7 +9,7 @@
 mod ai;
 pub mod combat;
 pub mod content;
-mod economy;
+pub mod economy;
 pub mod game;
 pub mod grid;
 pub mod land;

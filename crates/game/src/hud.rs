@@ -209,6 +209,8 @@ impl Play {
                     match self.selected {
                         Some(Select::City(c)) => self.city(ui, c),
                         Some(Select::Lane(l)) => self.route(ui, l),
+                        Some(Select::Track(t)) => self.track(ui, t),
+                        Some(Select::Site(b)) => self.site(ui, b),
                         Some(Select::Vehicle(v)) => self.vehicle(ui, v),
                         Some(Select::Units) => self.units_panel(ui),
                         Some(Select::Contact(c)) => self.contact(ui, c),
@@ -308,14 +310,29 @@ impl Play {
             }
         });
         let n = &self.game.nations[c.owner as usize];
-        ui.label(RichText::new(&n.name).color(rgb(n.color)));
+        let ranks = &self.game.content.rules.city.ranks;
+        let rank = self.game.city_rank(&c);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let what = format!("{} of", ranks[rank].name);
+            let next = match ranks.get(rank + 1) {
+                Some(r) => format!(
+                    "Its centre makes it a {} at size {}",
+                    r.name.to_lowercase(),
+                    r.size
+                ),
+                None => "It can't get any grander".into(),
+            };
+            ui.label(what).on_hover_text(next);
+            ui.label(RichText::new(&n.name).color(rgb(n.color)));
+        });
         let room = c.housing(&self.game.content);
         row(
             ui,
             "People",
             format!("{} of {}", people(c.population), people(room)),
         )
-        .on_hover_text("Raise the city centre's size to house more");
+        .on_hover_text("Raise the size of its centre to house more");
         row(ui, "Province", format!("{} cells", c.cells));
         meter(
             ui,
@@ -483,6 +500,8 @@ impl Play {
         row(ui, "Length", format!("{km:.0} km"));
         if l.built < 1.0 {
             meter(ui, "Built", l.built, WARN, "Vehicles start once it is done");
+        } else if l.mode == dl_sim::content::Mode::Road {
+            self.road_upgrade(ui, id, l.level, l.rise);
         }
         let ends = |a: u32, b: u32| (a == l.a && b == l.b) || (a == l.b && b == l.a);
         let traffic = self
@@ -526,6 +545,127 @@ impl Play {
                 });
             }
         });
+    }
+
+    /// What kind of road it is, and the button for a better one.
+    fn road_upgrade(&mut self, ui: &mut Ui, id: u32, level: u8, rise: Option<f64>) {
+        let levels = &self.game.content.rules.road.levels;
+        let name = |l: usize| levels.get(l).map_or(String::new(), |l| l.name.clone());
+        row(ui, "Kind", name(level as usize));
+        let better = name(level as usize + 1);
+        if let Some(p) = rise {
+            meter(
+                ui,
+                &better,
+                p,
+                WARN,
+                "The old road stays in use until it is done",
+            );
+        } else if let Some((_, cost)) = self.game.road_upgrade(id) {
+            let have = self.game.nations[PLAYER as usize].money;
+            let text = format!("Upgrade to {} for {}", better.to_lowercase(), money(cost));
+            if ui
+                .add_enabled(have >= cost, egui::Button::new(text))
+                .clicked()
+            {
+                self.send(Command::UpgradeRoad { id });
+            }
+        }
+    }
+
+    fn track(&mut self, ui: &mut Ui, id: u32) {
+        let Some(t) = self.game.tracks.iter().find(|t| t.id == id).cloned() else {
+            self.selected = None;
+            return;
+        };
+        let name = &self.game.content.rules.road.levels[t.level as usize].name;
+        title(ui, name);
+        let km = (t.path.len() - 1) as f64 * self.game.world.cell_km as f64;
+        row(ui, "Length", format!("{km:.0} km"));
+        if t.built < 1.0 {
+            meter(ui, "Built", t.built, WARN, "Units use it once it is done");
+        } else {
+            self.road_upgrade(ui, id, t.level, t.rise);
+        }
+        ui.add_space(4.0);
+        let text = "Units take it by themselves where it saves time. It carries no trade, since \
+                    it doesn't link two cities.";
+        ui.label(RichText::new(text).color(DIM));
+        if ui.button("Remove").clicked() {
+            self.send(Command::RemoveRoad { id });
+            self.selected = None;
+        }
+    }
+
+    /// An outpost: what it does, and for whom.
+    fn site(&mut self, ui: &mut Ui, id: u32) {
+        let Some((city, slot)) = self.game.find_building(id) else {
+            self.selected = None;
+            return;
+        };
+        let c = &self.game.cities[city as usize];
+        let b = c.buildings[slot].clone();
+        let (keeper, owner) = (c.name.clone(), c.owner);
+        if owner != PLAYER {
+            self.selected = None;
+            return;
+        }
+        let k = self.game.content.buildings[b.kind].clone();
+        title(ui, &k.name);
+        ui.label(RichText::new(format!("{}.", k.about)).color(DIM));
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            label(ui, 92.0, "Run from");
+            if ui.link(keeper).clicked() {
+                self.selected = Some(Select::City(city));
+            }
+        });
+        if let Some(w) = &b.work {
+            let text = if b.size == 0 { "Building" } else { "Upgrading" };
+            let left =
+                (w.days - w.done).max(0.0) / self.game.cities[city as usize].work_speed().max(0.01);
+            let hint = format!("{left:.0} days left");
+            meter(ui, text, w.done / w.days, WARN, &hint);
+        }
+        if b.size == 0 {
+            return;
+        }
+        row(
+            ui,
+            "Size / facilities",
+            format!("{} / {}", b.size, b.facilities),
+        );
+        let deposit = self.game.world.deposit[b.cell as usize] as usize;
+        if k.harvest > 0.0
+            && let Some(g) = self.game.content.goods.get(deposit)
+            && let Some(d) = &g.deposit
+        {
+            let skill = 1.0 + 0.15 * (b.facilities as f64 - 1.0);
+            let day = d.amount * k.harvest * b.size as f64 * skill;
+            row(ui, &g.name, format!("{day:.1} a day"));
+        }
+        if !k.serves.is_empty() {
+            row(
+                ui,
+                "Room for",
+                format!("{} units", k.supports * b.size as u32),
+            );
+        }
+        if !k.serves.is_empty() || !k.supplies.is_empty() {
+            let km = self.game.outpost_reach();
+            row(ui, "Reach", format!("{km:.0} km"));
+        }
+        let levels = b.size as f64 + 0.5 * (b.facilities as f64 - 1.0).max(0.0);
+        row(ui, "Upkeep a year", money(k.upkeep_per_year * levels));
+        ui.add_space(6.0);
+        if b.size > 0 {
+            let back = 0.4 * k.cost * b.size as f64;
+            let text = format!("Remove, for {} back", money(back));
+            if ui.button(text).clicked() {
+                self.send(Command::Remove { building: id });
+                self.selected = None;
+            }
+        }
     }
 
     fn vehicle(&mut self, ui: &mut Ui, id: u32) {
@@ -782,10 +922,50 @@ impl Play {
                 Some(Err(e)) => vec![(e.clone(), WARN)],
                 None => return,
             },
-            Tool::Build(kind) => match self.build_at(cell, kind) {
-                Ok((_, text)) => vec![(text, Color32::WHITE)],
+            Tool::Build(kind) => match self.build_at(kind) {
+                Ok((_, text, _)) => vec![(text, Color32::WHITE)],
                 Err(e) => vec![(e, WARN)],
             },
+            Tool::Defend(kind) => match self.aim().map(|a| self.defender(kind, a.0)) {
+                Some(Ok(c)) => {
+                    let k = &self.game.content.units[kind];
+                    let from = &self.game.cities[c as usize].name;
+                    let text = format!("{} for {}, raised in {from}", k.name, money(k.cost));
+                    vec![(text, Color32::WHITE)]
+                }
+                Some(Err(e)) => vec![(e, WARN)],
+                None => return,
+            },
+            Tool::Road(_) => match (&self.road_plan, self.road_from) {
+                (Some((_, Ok((path, cost)))), _) => {
+                    let km = (path.len() - 1) as f32 * self.game.world.cell_km;
+                    let text = format!("{km:.0} km for {}", money(*cost));
+                    vec![(text, Color32::WHITE)]
+                }
+                (Some((_, Err(e))), _) => vec![(e.clone(), WARN)],
+                (None, None) => vec![("Start the road here".into(), Color32::WHITE)],
+                _ => return,
+            },
+            Tool::Select => {
+                // Says what an icon on the map stands for.
+                let p = self.hover_at.and_then(|a| self.camera.project(a));
+                let on =
+                    |c: &&(egui::Pos2, f32, u32, usize)| p.is_some_and(|p| c.0.distance(p) <= c.1);
+                let Some(&(_, _, city, slot)) = self.chips.iter().find(on) else {
+                    return;
+                };
+                let c = &self.game.cities[city as usize];
+                let b = &c.buildings[slot];
+                let name = &self.game.content.buildings[b.kind].name;
+                let state = match b.size {
+                    0 => "Being built".into(),
+                    s => format!("Size {s}, facilities {}", b.facilities),
+                };
+                vec![
+                    (format!("{name}, {}", c.name), Color32::WHITE),
+                    (state, DIM),
+                ]
+            }
             _ => return,
         };
         map.clone().on_hover_ui_at_pointer(|ui| {
@@ -949,6 +1129,7 @@ pub fn size_hint(k: &dl_sim::content::BuildingKind) -> String {
         Role::Port => format!("Adds {} trading ships", k.vehicles_per_size),
         Role::Industry => "Adds a production line".into(),
         Role::Military => format!("Supports {} more units", k.supports),
+        Role::Outpost => k.about.clone(),
     }
 }
 
@@ -958,6 +1139,8 @@ pub fn facilities_hint(k: &dl_sim::content::BuildingKind) -> String {
         Role::Port => "Loads and unloads ships faster".into(),
         Role::Industry => "Makes more from the same inputs".into(),
         Role::Military => "Raises, trains and repairs units faster".into(),
+        Role::Outpost if k.harvest > 0.0 => "Gets more out of the ground".into(),
+        Role::Outpost => "Works on units faster".into(),
     }
 }
 

@@ -26,6 +26,8 @@ Don't read whole source files, `Cargo.lock` or `data/maps`.
 ## Recipes
 
 - **Unit, weapon, building or good:** only `data`. `like = "id"` makes a variant.
+- **Outpost (mine, forward base, rig):** `role = "outpost"` in `data/buildings.toml`;
+  its header explains `stands`, `serves`, `supplies` and `harvest`.
 - **Unit ability:** field in `RawUnit` and `UnitKind` (`content.rs`), use it in
   `units.rs`, `sense.rs` or `combat.rs`, show it in `forces.rs`, explain it in the
   header of `data/units.toml`.

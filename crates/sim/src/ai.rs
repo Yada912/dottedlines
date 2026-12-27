@@ -98,7 +98,7 @@ impl Game {
         if money > self.city_cost(me) + if mine.is_empty() { 0.0 } else { 500.0 }
             && let Some(cell) = self.best_site(me)
         {
-            let _ = self.apply(me, Command::FoundCity { cell });
+            let _ = self.apply(me, Command::FoundCity { cell, at: None });
             return;
         }
         for &c in &mine {
@@ -112,6 +112,7 @@ impl Game {
                     city: c,
                     kind: port,
                     cell: None,
+                    at: None,
                 };
                 let _ = self.apply(me, build);
                 return;
@@ -150,7 +151,14 @@ impl Game {
                 city,
                 kind,
                 cell: None,
+                at: None,
             };
+            let _ = self.apply(me, build);
+            return;
+        }
+        if spare > 2500.0
+            && let Some(build) = self.pick_deposit(me, city)
+        {
             let _ = self.apply(me, build);
             return;
         }
@@ -179,6 +187,30 @@ impl Game {
                 },
             );
         }
+    }
+
+    /// A mine or rig on the nearest deposit nobody works yet.
+    fn pick_deposit(&self, me: u8, city: u32) -> Option<Command> {
+        let c = &self.cities[city as usize];
+        let far = |x: u32| self.world.grid.dist(c.cell, x);
+        let kinds = &self.content.buildings;
+        let kinds: Vec<usize> = (0..kinds.len())
+            .filter(|&k| kinds[k].harvest > 0.0)
+            .collect();
+        let near = (0..self.owner.len() as u32)
+            .filter(|&x| self.world.deposit[x as usize] != 255)
+            .filter(|&x| self.province[x as usize] == city || self.world.is_water(x))
+            .filter_map(|x| {
+                let fits = |&&k: &&usize| self.building_site(me, city, k, Some(x)).is_ok();
+                Some((x, *kinds.iter().find(fits)?))
+            })
+            .min_by(|a, b| far(a.0).total_cmp(&far(b.0)))?;
+        Some(Command::Build {
+            city,
+            kind: near.1,
+            cell: Some(near.0),
+            at: None,
+        })
     }
 
     pub(crate) fn best_site(&self, me: u8) -> Option<u32> {
