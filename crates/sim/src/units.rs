@@ -388,6 +388,9 @@ impl Game {
             let Some(b) = c.building(k.from) else {
                 continue;
             };
+            if b.broken > 0.0 {
+                continue;
+            }
             // Each size level raises one unit at a time.
             let line = busy.iter().position(|l| l.0 == j.city && l.1 == k.from);
             let line = line.unwrap_or_else(|| {
@@ -1194,7 +1197,13 @@ impl Game {
         };
         let cell_km = self.world.cell_km;
         // Km it could go on easy ground in this step.
-        let mut left = self.group_speed(u) * mode / STEPS_PER_HOUR as f64;
+        // Submarines don't notice the weather.
+        let slowed = match self.kind_of(u).domain {
+            Domain::Land => self.sky_effect(u.pos, |k| k.march),
+            Domain::Sea => self.sky_effect(u.pos, |k| k.sail),
+            _ => 1.0,
+        };
+        let mut left = self.group_speed(u) * mode * slowed as f64 / STEPS_PER_HOUR as f64;
         while left > 0.0 {
             let u = &self.units[i];
             let Some(&next) = u.path.last() else { break };

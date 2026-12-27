@@ -30,7 +30,11 @@ fn new_game(seed: u64) -> Game {
         straits: Vec::new(),
     };
     let world = World::generate(&spec, &content);
-    Game::new(content, world, seed, 1)
+    let mut g = Game::new(content, world, seed, 1);
+    // Always fair weather, which has tests of its own.
+    g.content.skies.clear();
+    g.skies.clear();
+    g
 }
 
 /// Finds two coastal places on one landmass, `gap` cells apart.

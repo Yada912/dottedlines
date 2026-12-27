@@ -48,13 +48,15 @@ impl Game {
         let worked = (c.population * rules.cells_per_1000 / c.cells.max(1) as f64).min(1.0);
         let science = self.science(c.owner);
         let effort = (0.6 + 0.4 * c.happiness) * science.bonus(Bonus::Farms);
-        for (made, y) in c.made.iter_mut().zip(&c.yields) {
-            *made = y * worked * effort;
+        let sky = self.sky_effect(c.pos, |k| k.farms) as f64;
+        for ((made, y), good) in c.made.iter_mut().zip(&c.yields).zip(&content.goods) {
+            let sky = if good.need == Need::Food { sky } else { 1.0 };
+            *made = y * worked * effort * sky;
         }
         for b in &c.buildings {
             let k = &content.buildings[b.kind];
             let good = self.world.deposit[b.cell as usize] as usize;
-            if k.harvest > 0.0 && good < c.made.len() {
+            if k.harvest > 0.0 && b.broken <= 0.0 && good < c.made.len() {
                 c.made[good] += self.output(b);
             }
         }
@@ -66,7 +68,7 @@ impl Game {
         let mut wants = vec![0.0; content.goods.len()];
         for b in &c.buildings {
             let kind = &content.buildings[b.kind];
-            if kind.outputs.is_empty() || b.size == 0 {
+            if kind.outputs.is_empty() || b.size == 0 || b.broken > 0.0 {
                 continue;
             }
             let lines = b.size as f64;
@@ -335,6 +337,7 @@ impl Game {
             size,
             facilities,
             work: None,
+            broken: 0.0,
         });
     }
 
@@ -393,6 +396,7 @@ impl Game {
             cell,
             pos,
             size: 0,
+            broken: 0.0,
             facilities: 1,
             work: Some(Work {
                 upgrade: Upgrade::Size,
@@ -474,7 +478,8 @@ impl Game {
             .iter()
             .map(|c| {
                 let of = |b: &Building| {
-                    let made = self.content.buildings[b.kind].role == Role::Industry;
+                    let made =
+                        self.content.buildings[b.kind].role == Role::Industry && b.broken <= 0.0;
                     made as u8 as f64 * b.size as f64 * (1.0 + 0.2 * (b.facilities as f64 - 1.0))
                 };
                 c.buildings.iter().map(of).sum::<f64>() * (1.0 - c.damage)

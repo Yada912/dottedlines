@@ -7,7 +7,9 @@
 use crate::division::Preset;
 use crate::maps::MapFile;
 use crate::names::Culture;
+use crate::spies::{OpKind, SpyRules};
 use crate::tech::{ARM_STATS, Branch, NATION_STATS, Tech, UNIT_STATS};
+use crate::weather::{SkyKind, WeatherRules};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -160,6 +162,8 @@ pub struct VehicleKind {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Rules {
     pub tech: TechRules,
+    pub weather: WeatherRules,
+    pub spies: SpyRules,
     pub division: DivisionRules,
     pub start_money: f64,
     pub start_radius: u32,
@@ -577,7 +581,7 @@ fn de_colors<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Rgb>, D::Erro
 }
 
 /// Colours are `"#RRGGBB"` in the data files and three bytes in a save.
-fn de_color<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Rgb, D::Error> {
+pub(crate) fn de_color<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Rgb, D::Error> {
     if d.is_human_readable() {
         let s = String::deserialize(d)?;
         parse_color(&s).map_err(serde::de::Error::custom)
@@ -605,6 +609,9 @@ pub struct Content {
     pub techs: Vec<Tech>,
     /// The technologies each kind of unit can carry.
     pub fits: Vec<Vec<usize>>,
+    pub skies: Vec<SkyKind>,
+    /// What spies can do.
+    pub operations: Vec<OpKind>,
     /// The divisions everybody starts with.
     pub presets: Vec<Preset>,
     pub rules: Rules,
@@ -797,7 +804,9 @@ struct RawTech {
     nation: BTreeMap<String, f64>,
 }
 
-const FILES: [&str; 11] = [
+const FILES: [&str; 13] = [
+    "spies",
+    "weather",
     "divisions",
     "tech",
     "icons",
@@ -1139,6 +1148,10 @@ impl Content {
         if let Some(t) = techs.iter().find(|t| in_circle(&techs, t)) {
             return Err(format!("tech.toml, [{}]: it needs itself", t.id));
         }
+        let operations = entries::<OpKind>("spies", variants("spies", take("spies"))?)?;
+        let operations = operations.into_iter().map(|o| o.1).collect();
+        let skies = entries::<SkyKind>("weather", variants("weather", take("weather"))?)?;
+        let skies = skies.into_iter().map(|s| s.1).collect();
         let mut presets = Vec::new();
         for (id, p) in entries::<RawPreset>("divisions", take("divisions"))? {
             let mut parts = Vec::new();
@@ -1227,6 +1240,8 @@ impl Content {
             techs,
             fits,
             presets,
+            skies,
+            operations,
             rules,
             names,
             maps: Vec::new(),

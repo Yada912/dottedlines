@@ -41,7 +41,7 @@ const CARD: Vec2 = vec2(170.0, 44.0);
 const ROOM: f32 = 106.0;
 /// Height of the whole bar and its gaps, for the panels above it.
 pub const BAR: f32 = 188.0;
-const CHOSEN: Color32 = Color32::from_rgb(24, 66, 92);
+pub const CHOSEN: Color32 = Color32::from_rgb(24, 66, 92);
 
 /// The place units are inside of.
 #[derive(Clone, Copy, PartialEq)]
@@ -616,10 +616,13 @@ impl Play {
         line(ui, at, size.x - 44.0, &k.name, 13.0, Color32::WHITE);
         let text = if b.size == 0 {
             "Not open yet".into()
+        } else if b.broken > 0.0 {
+            format!("Broken for {:.0} days", b.broken.ceil())
         } else {
             format!("Size {}, facilities {}", b.size, b.facilities)
         };
-        line(ui, at + vec2(0.0, 17.0), size.x - 44.0, &text, 11.0, DIM);
+        let color = if b.broken > 0.0 { BAD } else { DIM };
+        line(ui, at + vec2(0.0, 17.0), size.x - 44.0, &text, 11.0, color);
         let low = Rect::from_min_max(
             pos2(rect.left() + 7.0, rect.top() + 46.0),
             rect.right_bottom() - vec2(7.0, 6.0),

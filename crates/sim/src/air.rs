@@ -283,6 +283,7 @@ impl Game {
         let goal = self.goal_of(u);
         let trim = self.trim(u);
         let step = (k.speed_kmh * trim.speed / STEPS_PER_HOUR as f64) as f32;
+        let step = step * self.sky_effect(u.pos, |k| k.fly);
         let burn = step as f64 * trim.fuel;
         let home = self.nearest_host(u);
         let home_km = home
@@ -431,6 +432,16 @@ impl Game {
             }
             return false;
         };
+        let broken = match at {
+            Host::City(c) => self.cities[c as usize]
+                .building(k.from)
+                .is_some_and(|b| b.broken > 0.0),
+            Host::Site(id) => self.building_by_id(id).is_some_and(|b| b.broken > 0.0),
+            Host::Unit(_) => false,
+        };
+        if broken || self.grounded_by(u.pos).is_some() {
+            return false;
+        }
         let moving = matches!(u.order, Order::Base(_));
         let far = self.km_between(u.pos, goal) as f64;
         let out = if moving { far } else { far * 2.1 };

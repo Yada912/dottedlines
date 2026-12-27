@@ -14,6 +14,38 @@ use std::f32::consts::{PI, TAU};
 /// Cells per texture row. The shader relies on this being 1024.
 const ROW: usize = 1024;
 pub const MAX_NATIONS: usize = 32;
+/// Weather systems the shader can draw.
+pub const MAX_SKIES: usize = 48;
+
+/// What the ground shows besides itself.
+pub struct Land<'a> {
+    pub owner: &'a [u8],
+    /// The province of each cell, by its seat.
+    pub province: &'a [u32],
+    pub marked: &'a [u32],
+    pub seen: &'a [bool],
+    pub chosen: Option<u32>,
+    /// 0 to 31.
+    pub snow: &'a [u8],
+}
+
+/// Colours and weather for one frame.
+pub struct Paint {
+    /// How strongly nations colour their land.
+    pub tint: f32,
+    pub nations: Vec<f32>,
+    pub skies: Skies,
+}
+
+/// The weather in view, as the shader takes it.
+#[derive(Default)]
+pub struct Skies {
+    /// Place in map units and radius in cells.
+    pub at: Vec<[f32; 4]>,
+    /// Colour, and the look plus the force as a fraction.
+    pub look: Vec<[f32; 4]>,
+    pub time: f32,
+}
 
 pub struct MapGl {
     program: glow::Program,
@@ -64,7 +96,7 @@ impl MapGl {
             let mut ground = vec![0u8; rows * ROW * 4];
             for (i, t) in world.terrain.iter().enumerate() {
                 if let Some(t) = content.terrain.get(*t as usize) {
-                    ground[i * 4..i * 4 + 3].copy_from_slice(&t.color);
+                    ground[i * 4..i * 4 + 3].copy_from_slice(&tone(t.color, world, i));
                 }
             }
             let height = texture(
@@ -107,27 +139,23 @@ impl MapGl {
     }
 
     /// Uploads who owns what, and which cells to highlight.
-    pub fn set_land(
-        &self,
-        gl: &glow::Context,
-        owner: &[u8],
-        province: &[u32], // by its seat
-        marked: &[u32],
-        seen: &[bool],
-        chosen: Option<u32>,
-    ) {
+    pub fn set_land(&self, gl: &glow::Context, land: &Land) {
         let mut data = vec![0u8; self.rows * ROW * 4];
-        for (i, (o, p)) in owner.iter().zip(province).enumerate() {
+        for (i, (o, p)) in land.owner.iter().zip(land.province).enumerate() {
             let p = if *p == NONE { 65535 } else { *p % 65535 };
             data[i * 4..i * 4 + 3].copy_from_slice(&[*o, p as u8, (p >> 8) as u8]);
-            data[i * 4 + 3] = if chosen == Some(p) { 4 } else { 0 };
+            data[i * 4 + 3] = if land.chosen == Some(p) { 4 } else { 0 };
         }
-        for &c in marked {
+        for &c in land.marked {
             data[c as usize * 4 + 3] |= 1;
         }
         // The second bit is the fog.
-        for (i, seen) in seen.iter().enumerate() {
+        for (i, seen) in land.seen.iter().enumerate() {
             data[i * 4 + 3] |= if *seen { 0 } else { 2 };
+        }
+        // The upper bits are snow, 0 to 31.
+        for (i, snow) in land.snow.iter().enumerate() {
+            data[i * 4 + 3] |= snow.min(&31) << 3;
         }
         // SAFETY: `data` holds exactly `ROW * rows` texels of 4 bytes.
         unsafe {
@@ -154,9 +182,9 @@ impl MapGl {
         view: &Uniforms,
         cell: f32,
         pixels: f32,
-        tint: f32,
-        nations: &[f32],
+        paint: &Paint,
     ) {
+        let skies = &paint.skies;
         // SAFETY: plain OpenGL calls on objects this struct owns.
         unsafe {
             gl.use_program(Some(self.program));
@@ -189,8 +217,17 @@ impl MapGl {
             gl.uniform_1_f32(at("u_cell").as_ref(), cell);
             gl.uniform_1_f32(at("u_cell_size").as_ref(), view.cell_size);
             gl.uniform_1_f32(at("u_pixels").as_ref(), pixels);
-            gl.uniform_1_f32(at("u_tint").as_ref(), tint);
-            gl.uniform_3_f32_slice(at("u_nations").as_ref(), nations);
+            gl.uniform_1_f32(at("u_tint").as_ref(), paint.tint);
+            gl.uniform_3_f32_slice(at("u_nations").as_ref(), &paint.nations);
+            let n = skies.at.len().min(MAX_SKIES);
+            gl.uniform_1_i32(at("u_skies").as_ref(), n as i32);
+            gl.uniform_1_f32(at("u_time").as_ref(), skies.time);
+            if n > 0 {
+                let (places, looks) =
+                    (skies.at[..n].as_flattened(), skies.look[..n].as_flattened());
+                gl.uniform_4_f32_slice(at("u_sky_at").as_ref(), places);
+                gl.uniform_4_f32_slice(at("u_sky_look").as_ref(), looks);
+            }
             gl.disable(glow::BLEND);
             if projection == 0 {
                 gl.enable(glow::CULL_FACE);
@@ -228,6 +265,19 @@ impl MapGl {
             }
         }
     }
+}
+
+/// The colour of the ground: drier places a little sandier, wetter ones greener.
+fn tone(color: [u8; 3], world: &World, cell: usize) -> [u8; 3] {
+    let rain = world.rain[cell] as f32 / 100.0;
+    let cold = (-(world.temp[cell] as f32) / 10.0).clamp(0.0, 1.0);
+    let (to, much) = if rain < 0.4 {
+        ([150.0, 132.0, 92.0], (0.4 - rain) * 0.9)
+    } else {
+        ([44.0, 98.0, 60.0], (rain - 0.4).min(0.8) * 0.45)
+    };
+    let much = much * (1.0 - cold);
+    std::array::from_fn(|i| (color[i] as f32 * (1.0 - much) + to[i] * much) as u8)
 }
 
 fn mesh(world: &World) -> Vec<Vertex> {

@@ -23,10 +23,12 @@ pub mod province;
 mod save;
 mod scenario;
 pub mod sense;
+pub mod spies;
 pub mod tech;
 mod trade;
 pub mod units;
 pub mod war;
+pub mod weather;
 pub mod worldgen;
 
 pub use content::Content;

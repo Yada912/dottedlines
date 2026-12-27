@@ -254,6 +254,9 @@ impl Game {
         if u.shaken > 0 {
             p *= 0.5;
         }
+        if self.kind_of(t).domain != Domain::Sub {
+            p *= self.sky_effect(t.pos, |k| k.aim) as f64;
+        }
         if w.guidance == Guidance::Radar {
             p *= self
                 .clear_air(u.owner, t.pos)

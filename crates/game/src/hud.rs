@@ -53,8 +53,12 @@ impl Play {
         self.top_bar(ctx);
         if self.tool == Tool::Land {
             self.landing(ctx);
-        } else if self.lab.open {
-            self.lab(ctx);
+        } else if self.lab.open || self.desk.open {
+            if self.lab.open {
+                self.lab(ctx);
+            } else {
+                self.desk(ctx);
+            }
             self.show_notice(ctx);
             if self.menu_open {
                 self.game_menu(ctx);
@@ -123,11 +127,19 @@ impl Play {
                 }
                 if self.tool != Tool::Land {
                     self.lab_button(ui);
+                    let mut open = self.desk.open;
+                    let hint = "Networks, espionage and sabotage (I)";
+                    let r = ui.toggle_value(&mut open, "Spies").on_hover_text(hint);
+                    if r.clicked() {
+                        self.open_desk(open);
+                    }
                 }
                 ui.toggle_value(&mut self.political, "Nations")
                     .on_hover_text("Colour land by nation (N)");
                 ui.toggle_value(&mut self.coverage, "Radar")
                     .on_hover_text("Show the reach of all your radars and jammers (B)");
+                ui.toggle_value(&mut self.clouds, "Weather")
+                    .on_hover_text("Show clouds and storms (K)");
             });
         });
     }
@@ -234,7 +246,7 @@ impl Play {
 
     fn side(&mut self, ctx: &Context) {
         let at = Align2::RIGHT_TOP;
-        let height = ctx.content_rect().height() - 190.0;
+        let height = ctx.content_rect().height() - 210.0;
         panel(ctx, "side", at, vec2(-12.0, 70.0), |ui| {
             ui.set_width(SIDE);
             egui::ScrollArea::vertical()
@@ -278,6 +290,7 @@ impl Play {
             ("Security", l.security),
             ("Military", l.military),
             ("Research", l.research),
+            ("Spies", l.spies),
             ("New building", l.building),
             ("Expansion", l.expansion),
         ] {
@@ -1012,6 +1025,25 @@ impl Play {
         });
     }
 
+    /// Temperature and weather on a cell, with what matters most about it.
+    fn sky_line(&self, cell: u32) -> String {
+        let warm = self.game.temperature(cell);
+        let at = self.game.world.grid.pos[cell as usize];
+        let Some((s, depth)) = self.game.sky_at(at).filter(|s| s.1 > 0.25) else {
+            return format!("{warm:.0} °C, fair");
+        };
+        let k = &self.game.content.skies[s.kind];
+        let less = (1.0 - k.sight) * depth * 100.0;
+        let mut text = format!("{warm:.0} °C, {}", k.name.to_lowercase());
+        if less >= 10.0 {
+            text += &format!(", sight -{less:.0}%");
+        }
+        if k.grounds && depth > 0.5 {
+            text += ", no take-off";
+        }
+        text
+    }
+
     /// What is under the pointer, and the scale of the map.
     fn readout(&mut self, ctx: &Context) {
         let at = Align2::RIGHT_BOTTOM;
@@ -1030,6 +1062,7 @@ impl Play {
             let Some(cell) = self.hover else {
                 ui.label(RichText::new(" ").small());
                 ui.label(RichText::new(" ").small());
+                ui.label(RichText::new(" ").small());
                 return;
             };
             let w = &self.game.world;
@@ -1044,6 +1077,7 @@ impl Play {
                 what += &format!(", {} deposit", g.name.to_lowercase());
             }
             ui.label(RichText::new(what).small());
+            ui.label(RichText::new(self.sky_line(cell)).small());
             let mut place = self.place_name(cell);
             let owner = self.game.owner[i];
             if owner != NOBODY {

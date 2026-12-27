@@ -33,6 +33,8 @@ On Linux you also need the usual X11 or Wayland libraries and OpenGL.
 | F | Weapons free, tight or hold |
 | V, T | Patrol, strike a place |
 | L | Technology, unit designs and divisions |
+| I | Spies: networks, espionage and sabotage |
+| K | Show or hide the weather |
 | R, B | Radar and jammers on or off, show radar reach |
 | F5, F9 | Quick save, quick load |
 | Esc | Cancel |
@@ -99,16 +101,26 @@ province, or turn off automatic roads.
   A patrol keeps to a zone, meets enemies in it and can fly in turns. With air
   refuelling on, tankers go along. You can also place refuelling points yourself.
 - **Landings:** ships carry troops to a coast, and carriers bring aircraft.
+- **Weather:** rain, cyclones, gales, snow, sandstorms and fog follow the climate of
+  the world and the season, so deserts are dry and green land is wet. They slow
+  units and trade, hide them from eyes and radar, change harvests, and storms keep
+  aircraft on the ground.
+- **Spies:** pay for a network in another nation, then steal technology or money,
+  watch its forces, or sabotage a structure, a city, its bases or its research.
+  Train your agency to do better and your guard to stop others. Spies who are
+  caught cost you trust, and that can mean war.
+- **Relations:** trade builds trust, war and caught spies destroy it, and nations
+  attack those they don't trust.
 - **Rivals:** up to eleven computer nations, each with its own difficulty. Names of
   nations and their cities belong together.
 
-Not in yet: weather, espionage and sabotage, cargo aircraft, trading provinces, landings by computer nations, and
+Not in yet: cargo aircraft, trading provinces, landings by computer nations, and
 multiplayer.
 
 ## Modding
 
-Goods, terrain, buildings, vehicles, units, weapons, technology, divisions, rules, names and maps are all
-text files. Mods switch on and off on the start screen. See [docs/modding.md](docs/modding.md).
+Goods, terrain, buildings, vehicles, units, weapons, technology, divisions,
+weather, spy operations, rules, names and maps are all text files. Mods switch on and off on the start screen. See [docs/modding.md](docs/modding.md).
 
 ## Code
 

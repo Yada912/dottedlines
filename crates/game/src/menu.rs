@@ -1,6 +1,6 @@
 //! The first screen: choose a world, see it turn, and start or load a game.
 
-use crate::map_gl::{MAX_NATIONS, MapGl};
+use crate::map_gl::{MAX_NATIONS, MapGl, Paint, Skies};
 use crate::overlay;
 use crate::style::*;
 use crate::view::Camera;
@@ -236,7 +236,16 @@ impl Menu {
                 p.camera.center.x += dt * 0.06;
             }
             p.camera.update(rect, dt);
-            overlay::ground(ui, &p.map, &p.camera, 0.0, vec![0.0; MAX_NATIONS * 3]);
+            overlay::ground(
+                ui,
+                &p.map,
+                &p.camera,
+                Paint {
+                    tint: 0.0,
+                    nations: vec![0.0; MAX_NATIONS * 3],
+                    skies: Skies::default(),
+                },
+            );
             let on_map = r.hover_pos().and_then(|at| p.camera.unproject(at));
             let text = match on_map {
                 Some(at) if !r.dragged() => {

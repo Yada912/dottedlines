@@ -70,7 +70,7 @@ fn main() -> Result<(), String> {
                 .count();
             let l = n.last_month;
             println!(
-                "{:18} ${:7.0} {:4} cells {:2} cities {people:5.0}k mood {mood:.2} fleet {:3} moving {sailing:3} laden {busy:3} | tax {:5.0} trade {:5.0} tariff {:4.0} upkeep {:5.0} guard {:4.0} army {:5.0} | {} units, {} killed, {} lost, {} known, {}/{} fitted, science {:4.0}{}",
+                "{:18} ${:7.0} {:4} cells {:2} cities {people:5.0}k mood {mood:.2} fleet {:3} moving {sailing:3} laden {busy:3} | tax {:5.0} trade {:5.0} tariff {:4.0} upkeep {:5.0} guard {:4.0} army {:5.0} | {} units, {} killed, {} lost, {} known, {}/{} fitted, science {:4.0}, spies {:4.0} level {}/{}, liked {:.0}{}",
                 n.name,
                 n.money,
                 n.cells,
@@ -89,10 +89,24 @@ fn main() -> Result<(), String> {
                 game.fitted(i as u8).0,
                 game.fitted(i as u8).1,
                 l.research,
+                l.spies,
+                n.agency.skill,
+                n.agency.guard,
+                (0..game.nations.len() as u8)
+                    .map(|o| game.trust(o, i as u8))
+                    .sum::<f64>(),
                 if n.fallen { ", fallen" } else { "" },
             );
         }
         println!("{} models", game.models.len());
+        let news = |w: &str| game.events.iter().filter(|e| e.text.contains(w)).count();
+        println!(
+            "news: {} caught, {} brought home, {} sabotage, {} storms",
+            news("were caught"),
+            news("brought home"),
+            news("abotage"),
+            news(" over ")
+        );
         for w in &game.wars {
             let name = |n: u8| &game.nations[n as usize].name;
             println!(

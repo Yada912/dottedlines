@@ -99,6 +99,16 @@ impl Game {
         let hidden = |u: &Unit| u.based.is_some() || u.aboard.is_some();
         let near = self.world.cell_km * 1.6;
         let keen = |u: &Unit| self.trim(u).sense;
+        // What the weather leaves of eyes, radar and a look from orbit.
+        let clear: Vec<[f32; 3]> = (self.units.iter())
+            .map(|u| match self.sky_at(u.pos) {
+                Some((s, depth)) if self.kind_of(u).domain != Domain::Orbit => {
+                    let k = &self.content.skies[s.kind];
+                    [k.sight, k.radar, k.orbit].map(|x| 1.0 + (x - 1.0) * depth)
+                }
+                _ => [1.0; 3],
+            })
+            .collect();
         // The square of each sensor's best possible reach, in map units, rules
         // out most pairs cheaply. A chord is never longer than its arc.
         let unit = self.world.grid.spacing / self.world.cell_km;
@@ -167,7 +177,7 @@ impl Game {
                 };
                 if sk.domain == Domain::Orbit {
                     if matches!(tk.domain, Domain::Land | Domain::Sea) {
-                        look(sk.sight_km * self.cover(target));
+                        look(sk.sight_km * self.cover(target) * clear[t][2]);
                     }
                 } else if tk.domain == Domain::Sub {
                     look(
@@ -178,7 +188,7 @@ impl Game {
                     );
                 } else {
                     // Neighbours always notice each other.
-                    look((sk.sight_km * shape).max(near));
+                    look((sk.sight_km * shape * clear[t][0].min(clear[s][0])).max(near));
                     if emits[s] {
                         let reach = sharp
                             * match tk.domain {
@@ -187,10 +197,11 @@ impl Game {
                                 _ => sk.radar_land_km,
                             };
                         if far < reach * shape.max(1.0) {
+                            let sky = clear[t][1].min(clear[s][1]);
                             let clear = self
                                 .clear_air(sensor.owner, target.pos)
                                 .min(self.clear_air(sensor.owner, sensor.pos));
-                            look(reach * shape * clear);
+                            look(reach * shape * clear * sky);
                         }
                     }
                 }
@@ -204,12 +215,17 @@ impl Game {
                     && watch[owner as usize * n + target.owner as usize]
                     && at.distance_squared(target.pos) < (*km * 2.0 * unit).powi(2)
                 {
-                    let reach = *km * shape.max(0.6);
+                    let reach = *km * shape.max(0.6) * clear[t][0];
                     let b = &mut best[owner as usize];
                     *b = b.min(self.km_between(at, target.pos) / reach);
                 }
             }
             for (n, list) in found.iter_mut().enumerate() {
+                // Spies report every unit of that nation.
+                let agency = &self.nations[n].agency;
+                if n != target.owner as usize && agency.network(target.owner).reveal > 0.0 {
+                    best[n] = 0.0;
+                }
                 if best[n] < 1.0 {
                     list.push(Contact {
                         unit: target.id,
@@ -321,10 +337,17 @@ impl Game {
                 continue;
             }
             let k = self.kind_of(u);
-            let mut km = k.sight_km;
+            let (eyes, waves) = match (self.sky_at(u.pos), k.domain) {
+                (Some((s, depth)), d) if d != Domain::Orbit => {
+                    let k = &self.content.skies[s.kind];
+                    (1.0 + (k.sight - 1.0) * depth, 1.0 + (k.radar - 1.0) * depth)
+                }
+                _ => (1.0, 1.0),
+            };
+            let mut km = k.sight_km * eyes;
             if self.emits(u) {
                 let clear = self.clear_air(nation, u.pos);
-                km = km.max(k.radar_sea_km.max(k.radar_land_km) * clear);
+                km = km.max(k.radar_sea_km.max(k.radar_land_km) * clear * waves);
             }
             if km > 0.0 {
                 open(u.cell, km);

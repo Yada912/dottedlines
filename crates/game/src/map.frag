@@ -13,6 +13,10 @@ uniform int u_projection;
 uniform float u_cell_size;    // points on screen
 uniform float u_pixels;       // pixels per point
 uniform float u_tint;         // how strongly nations colour their land
+uniform int u_skies;
+uniform vec4 u_sky_at[48];    // place and radius, in cells
+uniform vec4 u_sky_look[48];  // colour; look (0 cloud, 1 swirl, 2 haze, 3 snow) + force
+uniform float u_time;
 
 out vec4 color;
 
@@ -56,6 +60,64 @@ float line(float d, float width) {
     return 1.0 - smoothstep(width * u_pixels - 0.6, width * u_pixels + 0.6, abs(d) / w);
 }
 
+// Clouds over the ground. Their pattern belongs to the system and moves with it.
+vec3 weather(vec3 c) {
+    for (int i = 0; i < u_skies; i++) {
+        vec4 sky = u_sky_at[i];
+        vec3 to = v_place - sky.xyz;
+        float far = dot(to, to) / (sky.w * sky.w);
+        if (far > 1.7) continue;
+        far = sqrt(far);
+        vec4 look = u_sky_look[i];
+        int kind = int(look.w);
+        float force = fract(look.w);
+        vec3 p = to / sky.w;
+        float cover;
+        if (kind == 1) {
+            // Arms that wind around an eye.
+            vec3 up = u_projection == 2 ? vec3(0, 0, 1) : normalize(sky.xyz);
+            vec3 e = normalize(cross(vec3(0.31, 0.95, 0.02), up));
+            vec3 n = cross(up, e);
+            float turn = atan(dot(p, n), dot(p, e));
+            float side = u_projection == 2 || up.y > 0.0 ? 1.0 : -1.0;
+            float arms = 0.5 + 0.5 * sin(turn * 2.0 + side * (far * 9.0 + u_time * 0.35));
+            float grain = noise(p * 7.0 + float(i)) * 0.3;
+            cover = smoothstep(1.05, 0.25, far) * (0.35 + 0.75 * smoothstep(0.25, 0.8, arms + grain));
+            cover *= smoothstep(0.03, 0.09, far);
+        } else {
+            vec3 q = p * 2.2 + float(i) * 7.3;
+            float n = noise(q) * 0.55 + noise(q * 2.3 + u_time * 0.02) * 0.3 + noise(q * 5.1) * 0.15;
+            float soft = kind == 2 ? 0.55 : 0.3;
+            cover = smoothstep(-soft, soft, 0.62 - far + n * 0.75);
+            cover *= kind == 2 ? 0.8 : 0.75 + 0.35 * n;
+        }
+        // Clear enough to read the map through, more so from close by.
+        float most = kind == 2 ? 0.42 : 0.5;
+        most *= mix(1.0, 0.6, smoothstep(12.0, 40.0, u_cell_size));
+        cover = clamp(cover, 0.0, 1.0) * force * most;
+        c = mix(c, look.rgb * 0.78, cover);
+        // Rain and snow fall when you look closely.
+        if (kind != 2 && u_cell_size > 13.0) {
+            vec2 s = gl_FragCoord.xy / u_pixels;
+            float fall;
+            if (kind == 3) {
+                vec2 cell = floor((s + vec2(0.0, u_time * 14.0)) / 13.0);
+                vec2 at = fract((s + vec2(0.0, u_time * 14.0)) / 13.0) - 0.5;
+                float roll = hash(vec3(cell, 3.0));
+                fall = step(0.55, roll) * (1.0 - smoothstep(0.05, 0.12, length(at - (roll - 0.75) * 0.8)));
+            } else {
+                s = vec2(s.x + s.y * 0.35, s.y + u_time * 90.0);
+                vec2 cell = floor(s / vec2(9.0, 26.0));
+                vec2 at = fract(s / vec2(9.0, 26.0));
+                float roll = hash(vec3(cell, 1.0));
+                fall = step(0.6, roll) * step(abs(at.x - 0.5), 0.07) * step(at.y, 0.45);
+            }
+            c = mix(c, vec3(0.80, 0.88, 0.95), fall * cover * 0.7);
+        }
+    }
+    return c;
+}
+
 void main() {
     vec3 b = v_corner;
     vec3 h = vec3(
@@ -75,6 +137,7 @@ void main() {
     uvec4 l1 = texelFetch(u_land, at(v_cells.y), 0);
     uvec4 l2 = texelFetch(u_land, at(v_cells.z), 0);
     float fog = dot(b, vec3((uvec3(l0.w, l1.w, l2.w) >> 1) & 1u));
+    float snow = dot(b, vec3(uvec3(l0.w, l1.w, l2.w) >> 3)) / 31.0;
 
     vec3 c;
     if (shore < 0.0) {
@@ -86,6 +149,7 @@ void main() {
         steps += smoothstep(3300.0, 3400.0, depth);
         c = mix(vec3(0.098, 0.192, 0.255), vec3(0.035, 0.078, 0.122), steps / 3.0);
         c += vec3(0.035, 0.06, 0.065) * smoothstep(-0.7, 0.0, shore) * step(0.5, mixed);
+        c = mix(c, vec3(0.40, 0.48, 0.53), smoothstep(0.3, 0.7, snow + rough * 0.5) * 0.7);
     } else {
         // Only land cells compete for the land between them.
         vec3 w = b * isle;
@@ -97,12 +161,16 @@ void main() {
         float height = dot(w, h) / max(w.x + w.y + w.z, 0.001);
         c *= 0.72 + 0.16 * smoothstep(0.0, 3500.0, height) + 0.05 * rough;
 
+        // Snow lies in patches first.
+        float white = smoothstep(0.15, 0.75, snow + rough * 0.45 * step(0.01, snow));
+        c = mix(c, vec3(0.56, 0.61, 0.65), white * 0.8);
+
         uint owner, province, mark, chosen;
         float border = contest(w, uvec3(l0.x, l1.x, l2.x), owner);
         float edge = contest(w,
             uvec3(l0.y + l0.z * 256u, l1.y + l1.z * 256u, l2.y + l2.z * 256u), province);
         contest(w, uvec3(l0.w, l1.w, l2.w) & 1u, mark);
-        float rim = contest(w, uvec3(l0.w, l1.w, l2.w) >> 2, chosen);
+        float rim = contest(w, (uvec3(l0.w, l1.w, l2.w) >> 2) & 1u, chosen);
 
         for (int i = 0; i < 3; i++) {
             if (v_river[i] > 0.0 && mixed > 2.5) {
@@ -142,6 +210,7 @@ void main() {
         vec2 l = 1.0 - smoothstep(vec2(0.0), vec2(1.2 * u_pixels), d / px);
         if (px.x < 0.2) c += vec3(0.05, 0.08, 0.09) * max(l.x, l.y);
     }
+    c = weather(c);
     if (u_projection == 0) c *= 0.45 + 0.55 * smoothstep(0.0, 0.55, v_facing);
     color = vec4(c, 1.0);
 }

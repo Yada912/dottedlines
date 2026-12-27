@@ -1,0 +1,181 @@
+# Weather. Each entry is a kind of system that forms where the climate of the
+# world allows it, moves with the wind, and fades when it comes to a place that
+# doesn't suit it. How much there is in all stands in rules.toml, [weather].
+#
+#   on          "land", "sea" or "both": where it can form
+#   temp, rain  the climate it forms in: degrees C in the current season, and
+#               rain from 0 (driest) to 1 (wettest), as in terrain.toml
+#   share       how common it is where it can form. Wet places count double
+#   size        1 is the usual size
+#   days        how long it lasts, from and to
+#   speed       km/h with the wind
+#   look        "cloud", "swirl", "haze" or "snow", and its colour
+#   warn        named on the map, and reported when it reaches a city
+#
+# In the middle of it, these are multiplied. 1 is no change.
+#   sight, radar, orbit   how far eyes, radar and satellites see
+#   aim                   chance to hit
+#   march, sail, fly      speed on land, at sea and in the air, trade included
+#   farms                 food from the land
+#   harm                  damage to cities for each day, 0 to 1
+#   grounds               aircraft can't take off
+
+[rain]
+name = "Rain"
+temp = [2, 99]
+rain = [0.3, 9]
+share = 1.0
+size = 1.0
+days = [2, 5]
+speed = 22
+look = "cloud"
+color = "#9FB4C4"
+sight = 0.75
+radar = 0.95
+orbit = 0.4
+aim = 0.9
+march = 0.8
+fly = 0.95
+farms = 1.25
+
+[thunderstorm]
+name = "Thunderstorm"
+temp = [14, 99]
+rain = [0.45, 9]
+share = 0.4
+size = 0.6
+days = [1, 3]
+speed = 30
+look = "cloud"
+color = "#8C97B8"
+sight = 0.6
+radar = 0.8
+orbit = 0.2
+aim = 0.75
+march = 0.75
+sail = 0.85
+fly = 0.85
+farms = 1.15
+grounds = true
+
+[cyclone]
+name = "Cyclone"
+on = "sea"
+temp = [24, 99]
+rain = [0.4, 9]
+share = 0.16
+size = 1.5
+days = [5, 10]
+speed = 18
+look = "swirl"
+color = "#C9D6E2"
+warn = true
+sight = 0.35
+radar = 0.6
+orbit = 0.1
+aim = 0.45
+march = 0.5
+sail = 0.45
+fly = 0.6
+farms = 0.6
+harm = 0.09
+grounds = true
+
+[gale]
+name = "Gale"
+on = "sea"
+temp = [-6, 16]
+rain = [0.3, 9]
+share = 0.35
+size = 1.3
+days = [3, 6]
+speed = 40
+look = "swirl"
+color = "#A9BBC9"
+warn = true
+sight = 0.55
+radar = 0.75
+orbit = 0.2
+aim = 0.65
+march = 0.75
+sail = 0.65
+fly = 0.75
+harm = 0.02
+grounds = true
+
+[snowfall]
+name = "Snowfall"
+on = "land"
+temp = [-40, 1]
+rain = [0.12, 9]
+share = 0.9
+size = 0.9
+days = [2, 5]
+speed = 20
+look = "snow"
+color = "#E4ECF2"
+sight = 0.55
+radar = 0.95
+orbit = 0.3
+aim = 0.8
+march = 0.6
+fly = 0.9
+farms = 0.8
+
+[blizzard]
+name = "Blizzard"
+on = "land"
+temp = [-40, -4]
+rain = [0.2, 9]
+share = 0.25
+size = 0.9
+days = [2, 4]
+speed = 35
+look = "snow"
+color = "#F2F7FA"
+warn = true
+sight = 0.25
+radar = 0.75
+orbit = 0.1
+aim = 0.5
+march = 0.35
+fly = 0.7
+farms = 0.6
+harm = 0.02
+grounds = true
+
+[sandstorm]
+name = "Sandstorm"
+on = "land"
+temp = [14, 99]
+rain = [0, 0.2]
+share = 0.35
+size = 0.8
+days = [1, 4]
+speed = 34
+look = "haze"
+color = "#C9A66B"
+warn = true
+sight = 0.25
+radar = 0.7
+orbit = 0.4
+aim = 0.5
+march = 0.6
+fly = 0.75
+farms = 0.8
+grounds = true
+
+[fog]
+name = "Fog"
+temp = [-2, 15]
+rain = [0.35, 9]
+share = 0.35
+size = 0.6
+days = [1, 3]
+speed = 4
+look = "haze"
+color = "#B9C3C9"
+sight = 0.3
+orbit = 0.6
+aim = 0.8
+sail = 0.85

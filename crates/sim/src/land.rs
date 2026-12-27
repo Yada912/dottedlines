@@ -344,6 +344,7 @@ impl Game {
                 pos,
                 size: 1,
                 facilities: 1,
+                broken: 0.0,
                 work: None,
             }],
             stock: self

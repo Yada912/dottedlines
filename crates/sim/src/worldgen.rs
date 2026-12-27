@@ -55,6 +55,10 @@ pub struct World {
     pub river_to: Vec<u32>,
     /// River size, 0 to 4.
     pub river: Vec<u8>,
+    /// Yearly mean in degrees C.
+    pub temp: Vec<i8>,
+    /// In hundredths, from 0 (driest) to about 150.
+    pub rain: Vec<u8>,
     #[serde(serialize_with = "only_shape")]
     pub grid: Grid,
     /// Label of the sea or landmass a cell belongs to.
@@ -80,6 +84,8 @@ struct WorldData {
     deposit: Vec<u8>,
     river_to: Vec<u32>,
     river: Vec<u8>,
+    temp: Vec<i8>,
+    rain: Vec<u8>,
     shape: Shape,
 }
 
@@ -97,6 +103,8 @@ impl From<WorldData> for World {
             deposit: d.deposit,
             river_to: d.river_to,
             river: d.river,
+            temp: d.temp,
+            rain: d.rain,
             grid,
             region,
             region_size,
@@ -107,6 +115,11 @@ impl From<WorldData> for World {
 impl World {
     pub fn is_water(&self, cell: u32) -> bool {
         self.terrain[cell as usize] == WATER
+    }
+    /// Degrees north.
+    pub fn lat(&self, cell: u32) -> f32 {
+        let [south, north] = self.lat_range;
+        north + (south - north) * self.grid.uv(cell).1
     }
     pub fn is_coast(&self, cell: u32) -> bool {
         !self.is_water(cell) && self.grid.near(cell).any(|n| self.is_water(n))
@@ -179,6 +192,8 @@ impl World {
             deposit,
             river_to,
             river,
+            temp: temp.iter().map(|t| t.clamp(-90.0, 90.0) as i8).collect(),
+            rain: rain.iter().map(|r| (r * 100.0) as u8).collect(),
             grid,
             region,
             region_size,
@@ -497,6 +512,22 @@ fn regions(grid: &Grid, kind: impl Fn(usize) -> bool) -> (Vec<u32>, Vec<u32>) {
     (label, size)
 }
 
+/// Which way the wind blows: trade winds, westerlies and polar easterlies.
+pub fn wind(grid: &Grid, p: Vec3, lat: f32) -> Vec3 {
+    let (east, north) = if grid.is_globe() {
+        let e = vec3(p.z, 0.0, -p.x).normalize_or(Vec3::X);
+        (e, p.cross(e))
+    } else {
+        (Vec3::X, Vec3::Y)
+    };
+    let side = if lat >= 0.0 { 1.0 } else { -1.0 };
+    match lat.abs() {
+        l if l < 30.0 => -east - north * side * 0.35,
+        l if l < 60.0 => east + north * side * 0.35,
+        _ => -east - north * side * 0.2,
+    }
+}
+
 /// Wind carries moisture from the sea, and drops it as it climbs and travels.
 fn rainfall(
     grid: &Grid,
@@ -528,18 +559,7 @@ fn rainfall(
     let upwind: Vec<[usize; 2]> = (0..n)
         .map(|c| {
             let p = grid.pos[c];
-            let (east, north) = if grid.is_globe() {
-                let e = vec3(p.z, 0.0, -p.x).normalize_or(Vec3::X);
-                (e, p.cross(e))
-            } else {
-                (Vec3::X, Vec3::Y)
-            };
-            let side = if lat[c] >= 0.0 { 1.0 } else { -1.0 };
-            let wind = match lat[c].abs() {
-                l if l < 30.0 => -east - north * side * 0.35,
-                l if l < 60.0 => east + north * side * 0.35,
-                _ => -east - north * side * 0.2,
-            };
+            let wind = wind(grid, p, lat[c]);
             let mut near: Vec<(f32, usize)> = grid
                 .near(c as u32)
                 .map(|m| ((grid.pos[m as usize] - p).dot(wind), m as usize))

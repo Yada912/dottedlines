@@ -51,6 +51,8 @@ impl Game {
             since: self.day(),
             offer: None,
         });
+        self.change_trust(on, me, -60.0);
+        self.change_trust(me, on, -20.0);
         let name = |n: u8| self.nations[n as usize].name.clone();
         let (from, to) = (name(me), name(on));
         let (here, there) = (self.seat(me), self.seat(on));
@@ -350,6 +352,8 @@ impl Game {
                 continue;
             }
             let edge = ours / self.strength(them);
+            // It needs less of an edge over those it can't stand.
+            let edge = edge * (1.0 - self.trust(me, them) * 0.004);
             if edge > self.level(me).war_edge && best.is_none_or(|b| edge > b.0) {
                 best = Some((edge, them));
             }

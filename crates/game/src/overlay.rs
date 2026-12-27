@@ -1,6 +1,6 @@
 //! Everything drawn on top of the ground: routes, vehicles, cities and signs.
 
-use crate::map_gl::MapGl;
+use crate::map_gl::{MapGl, Paint, Skies};
 use crate::play::{Play, Select, Tool};
 use crate::style::*;
 use crate::symbols::{Marker, corners, icon, structure};
@@ -17,7 +17,7 @@ use glam::Vec3;
 use std::sync::Arc;
 
 /// Draws the world itself.
-pub fn ground(ui: &Ui, map: &Arc<MapGl>, cam: &Camera, tint: f32, nations: Vec<f32>) {
+pub fn ground(ui: &Ui, map: &Arc<MapGl>, cam: &Camera, paint: Paint) {
     if cam.is_globe() {
         let (c, r) = (cam.rect.center(), cam.globe_radius());
         for i in 0..9 {
@@ -29,7 +29,7 @@ pub fn ground(ui: &Ui, map: &Arc<MapGl>, cam: &Camera, tint: f32, nations: Vec<f
     let (map, view, cell) = (map.clone(), cam.uniforms(), cam.cell);
     let draw = CallbackFn::new(move |info, painter| {
         let pixels = info.pixels_per_point;
-        map.paint(painter.gl(), &view, cell, pixels, tint, &nations);
+        map.paint(painter.gl(), &view, cell, pixels, &paint);
     });
     ui.painter().add(egui::PaintCallback {
         rect: cam.rect,
@@ -105,6 +105,7 @@ impl Play {
         self.lane_lines.clear();
         let size = self.camera.cell_size();
         self.draw_deposits(painter, size);
+        self.name_storms(painter);
         if let Some(p) = self.suggested.and_then(|c| self.on_screen(c)) {
             let t = (painter.ctx().input(|i| i.time) * 0.8).fract() as f32;
             let ring = Stroke::new(2.0, WARN.gamma_multiply(1.0 - t));
@@ -117,6 +118,51 @@ impl Play {
         self.draw_forces(painter);
         self.draw_ghost(painter, size);
         self.draw_payments(painter);
+    }
+
+    /// The weather for the map shader. What is close to the view comes first.
+    pub fn skies(&self, time: f64) -> Skies {
+        let world = &self.game.world;
+        let mut out = Skies {
+            time: (time % 3600.0) as f32,
+            ..Skies::default()
+        };
+        if !self.clouds {
+            return out;
+        }
+        for s in &self.game.skies {
+            let k = &self.game.content.skies[s.kind];
+            let at = s.pos / world.grid.spacing;
+            out.at.push([at.x, at.y, at.z, s.km / world.cell_km]);
+            let [r, g, b] = k.color.map(|c| c as f32 / 255.0);
+            let look = k.look as usize as f32 + s.force().min(0.99);
+            out.look.push([r, g, b, look]);
+        }
+        out
+    }
+
+    /// Names the weather that is worth going around.
+    fn name_storms(&self, p: &Painter) {
+        if !self.clouds {
+            return;
+        }
+        let size = self.camera.cell_size() / self.game.world.cell_km;
+        for s in &self.game.skies {
+            let k = &self.game.content.skies[s.kind];
+            if !k.warn || s.force() < 0.3 || s.km * size < 34.0 {
+                continue;
+            }
+            if let Some(at) = self.in_view(s.pos) {
+                let at = at + vec2(0.0, s.km * size * 0.42);
+                let font = FontId::new(11.0, bold());
+                let color = rgb(k.color);
+                let text = k.name.to_uppercase();
+                for d in [vec2(1.0, 1.0), vec2(-1.0, 1.0)] {
+                    p.text(at + d, Align2::CENTER_CENTER, &text, font.clone(), BACK);
+                }
+                p.text(at, Align2::CENTER_CENTER, text, font, color);
+            }
+        }
     }
 
     fn draw_deposits(&self, painter: &Painter, size: f32) {
@@ -416,6 +462,7 @@ impl Play {
                 let body = Rect::from_center_size(at, Vec2::splat(r * 2.0));
                 let open = b.size > 0;
                 let edge = match (&b.work, open) {
+                    _ if b.broken > 0.0 => BAD,
                     (Some(_), _) => WARN,
                     (None, _) => light.gamma_multiply(0.7),
                 };
@@ -425,7 +472,11 @@ impl Play {
                     let ring = Stroke::new(1.5, Color32::WHITE);
                     painter.rect_stroke(body.expand(2.5), 2.0, ring, StrokeKind::Middle);
                 }
-                let color = if open { light } else { DIM };
+                let color = match open {
+                    _ if b.broken > 0.0 => BAD,
+                    true => light,
+                    false => DIM,
+                };
                 structure(painter, at, r * 0.62, &k.icon, color);
                 if own {
                     // How many units wait inside.

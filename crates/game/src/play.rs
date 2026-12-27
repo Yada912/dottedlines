@@ -3,9 +3,10 @@
 use crate::bar::{Bar, Page};
 use crate::forces::Tab;
 use crate::lab::Lab;
-use crate::map_gl::{MAX_NATIONS, MapGl};
+use crate::map_gl::{Land, MAX_NATIONS, MapGl, Paint};
 use crate::menu::{Save, list_saves};
 use crate::overlay;
+use crate::spies::Desk;
 use crate::style::*;
 use crate::symbols::{Effect, Marker};
 use crate::view::Camera;
@@ -136,11 +137,15 @@ pub struct Play {
     pub political: bool,
     /// Show the radar reach of every unit.
     pub coverage: bool,
+    /// Show the weather on the map.
+    pub clouds: bool,
     pub fog: bool,
     /// Cells the player can watch now.
     pub seen: Vec<bool>,
     fog_age: (u64, f64),
     fog_version: u64,
+    /// Snow on each cell, and when it was worked out.
+    snow: (u64, Vec<u8>),
     pub markers: Vec<Marker>,
     pub effects: Vec<Effect>,
     /// A box being drawn to select units.
@@ -156,6 +161,7 @@ pub struct Play {
     uploaded: (u32, u64, u64),
     pub menu_open: bool,
     pub lab: Lab,
+    pub desk: Desk,
     pub saves: Vec<Save>,
     pub save_name: String,
     pub rename: Option<(u32, String)>,
@@ -209,10 +215,12 @@ impl Play {
             painting: Vec::new(),
             political: false,
             coverage: false,
+            clouds: true,
             fog: true,
             seen: vec![true; game.owner.len()],
             fog_age: (u64::MAX, 0.0),
             fog_version: 0,
+            snow: (0, Vec::new()),
             markers: Vec::new(),
             effects: Vec::new(),
             lasso: None,
@@ -222,6 +230,7 @@ impl Play {
             suggested: None,
             uploaded: (0, 0, 0),
             lab: Lab::default(),
+            desk: Desk::default(),
             menu_open: false,
             saves: Vec::new(),
             save_name: game.nations[PLAYER as usize].name.clone(),
@@ -282,7 +291,13 @@ impl Play {
             }
         }
         let tint = if self.political { 0.8 } else { 0.24 };
-        overlay::ground(ui, &self.map, &self.camera, tint, nations);
+        let skies = self.skies(ui.input(|i| i.time));
+        let paint = Paint {
+            tint,
+            nations,
+            skies,
+        };
+        overlay::ground(ui, &self.map, &self.camera, paint);
         let painter = ui.painter_at(rect);
         self.draw_overlay(&painter);
         self.hud(ui.ctx(), &map);
@@ -665,6 +680,8 @@ impl Play {
                 self.menu_open = false;
             } else if self.lab.open {
                 self.lab.open = false;
+            } else if self.desk.open {
+                self.desk.open = false;
             } else if !matches!(self.tool, Tool::Select | Tool::Land) {
                 self.tool = Tool::Select;
             } else if self.selected.is_some() {
@@ -689,7 +706,10 @@ impl Play {
         if self.tool != Tool::Land && hit(Key::L) {
             self.open_lab(!self.lab.open);
         }
-        if self.lab.open {
+        if self.tool != Tool::Land && hit(Key::I) {
+            self.open_desk(!self.desk.open);
+        }
+        if self.lab.open || self.desk.open {
             return;
         }
         if self.tool != Tool::Land {
@@ -735,6 +755,9 @@ impl Play {
         }
         if hit(Key::B) {
             self.coverage ^= true;
+        }
+        if hit(Key::K) {
+            self.clouds ^= true;
         }
         if hit(Key::M) {
             self.camera.toggle();
@@ -1227,14 +1250,29 @@ impl Play {
             _ => None,
         };
         let mark = mark.wrapping_add(chosen.map_or(0, |c| (c as u64 + 1) << 40));
+        // Snow comes and goes slowly.
+        let season = self.game.day() / 4;
+        let mark = mark.wrapping_add(season.wrapping_mul(0x9e37_79b9_7f4a_7c15));
         let now = (self.game.land_version, mark, self.fog_version);
         if now != self.uploaded {
             self.uploaded = now;
             let cities = &self.game.cities;
             let seat = |p: &u32| cities.get(*p as usize).map_or(dl_sim::NONE, |c| c.seat);
             let seats: Vec<u32> = self.game.province.iter().map(seat).collect();
-            self.map
-                .set_land(gl, &self.game.owner, &seats, marked, &self.seen, chosen);
+            if season != self.snow.0 || self.snow.1.is_empty() {
+                let all = 0..self.game.owner.len() as u32;
+                let snow = all.map(|c| (self.game.snow(c) * 31.0) as u8);
+                self.snow = (season, snow.collect());
+            }
+            let land = Land {
+                owner: &self.game.owner,
+                province: &seats,
+                marked,
+                seen: &self.seen,
+                chosen,
+                snow: &self.snow.1,
+            };
+            self.map.set_land(gl, &land);
         }
     }
 

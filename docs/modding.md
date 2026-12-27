@@ -12,7 +12,7 @@ is over the name.
 
 Next to `mod.toml`, add any of the files that exist in `data`: `goods.toml`,
 `terrain.toml`, `buildings.toml`, `vehicles.toml`, `units.toml`, `weapons.toml`,
-`tech.toml`, `divisions.toml`, `rules.toml`, `names.toml` and `icons.toml`.
+`tech.toml`, `divisions.toml`, `weather.toml`, `spies.toml`, `rules.toml`, `names.toml` and `icons.toml`.
 
 - To **change** something, repeat its id with only the fields you want to change.
 - To **add** something, use a new id and give every field it needs.
@@ -62,6 +62,31 @@ arms = { damage = 1.3 }
 
 A division is a name and what it has, by unit id, in `divisions.toml`. All of its
 units have to come from the same building.
+
+## Weather and spies
+
+Kinds of weather are in `weather.toml`. Each says in which climate it forms and
+what it does there. Spy operations are in `spies.toml`, and a new one appears on
+the Spies screen by itself:
+
+```toml
+# spies.toml
+[burn_the_docks]
+name = "Burn the docks"
+about = "Keeps a structure closed for a long time"
+group = "sabotage"
+at = "structure"
+depth = 0.7
+cost = 5000
+days = 40
+chance = 0.45
+caught = 0.4
+anger = 35
+breaks = 60
+```
+
+How much weather there is, what networks and agencies cost, and how trust grows and
+heals are in `rules.toml`, `[weather]` and `[spies]`.
 
 ## A new unit, step by step
 

@@ -11,6 +11,7 @@ mod map_gl;
 mod menu;
 mod overlay;
 mod play;
+mod spies;
 mod style;
 mod symbols;
 mod view;

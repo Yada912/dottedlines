@@ -176,6 +176,7 @@ impl Play {
                     "refuelling"
                 }
             }
+            _ if u.based.is_some() && self.game.grounded_by(u.pos).is_some() => "waits for weather",
             _ if u.based.is_some() && full => "waiting",
             _ if u.based.is_some() => "getting ready",
             Order::Hold if u.dug >= 0.9 => "dug in",
@@ -908,6 +909,17 @@ impl Play {
                 ui.label(RichText::new("Fallen").color(DIM));
             } else if i != PLAYER as usize {
                 self.relations(ui, i as u8);
+                let trust = self.game.trust(i as u8, PLAYER);
+                let (word, color) = crate::spies::feeling(trust);
+                ui.horizontal(|ui| {
+                    let text = format!("{word} towards you");
+                    ui.label(RichText::new(text).small().color(color));
+                    right(ui, |ui| {
+                        if ui.small_button("Spies").clicked() {
+                            self.show_desk(i as u8);
+                        }
+                    });
+                });
                 let foes: Vec<&str> = self
                     .game
                     .enemies(i as u8)

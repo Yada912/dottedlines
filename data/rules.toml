@@ -243,3 +243,24 @@ dear = 1.25                    # local price, as a multiple of the normal one
 
 [world]
 islands = 5.0                  # small islands per 1,000 cells of open sea
+
+[weather]
+cover = 0.13                   # share of the world under some weather
+most = 48                      # systems at once, at most
+km = [160, 600]                # the smallest and the largest usual radius
+season = 15.0                  # degrees between the yearly mean and midsummer at
+                               # 60 degrees north or south, on land
+
+[spies]
+levels = 5                     # of the agency, and of the guard against others
+upgrade_cost = 1800            # times the level it leads to
+upgrade_days = 40              # the same
+network_cost = 140             # a month for each step of funding, 1 to 3
+network_days = 160             # until a network is as deep as it gets on step 1
+skill = 0.12                   # each level of the agency adds this to its chances
+guard = 0.16                   # each level of guard takes this from others'
+city_guard = 0.35              # and a city's own security up to this
+early_operations = 1           # at once, and one more for every two levels
+heal = 0.12                    # trust won back a day
+trade = 0.02                   # and for each delivery between two nations
+war_below = -45                # computer nations may declare war below this trust

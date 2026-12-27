@@ -373,8 +373,18 @@ impl Game {
             }
             _ => 1.0,
         };
+        let slowed = match &v.place {
+            Place::Moving { path, at, .. } => {
+                let c = path[(*at as usize).min(path.len() - 1)];
+                self.sky_effect(self.world.grid.pos[c as usize], |s| match k.mode {
+                    Mode::Road => s.march,
+                    Mode::Sea => s.sail,
+                })
+            }
+            _ => 1.0,
+        };
         let science = self.science(v.owner);
-        k.speed_kmh * better * science.bonus(crate::tech::Bonus::Transport)
+        k.speed_kmh * better * slowed as f64 * science.bonus(crate::tech::Bonus::Transport)
     }
 
     fn join(&self, stops: &[u32], step: impl Fn(u32) -> Option<u32>) -> Option<Vec<u32>> {
@@ -533,8 +543,11 @@ impl Game {
             let step = self.vehicle_speed(&self.vehicles[i]) / self.world.cell_km as f64;
             match &mut self.vehicles[i].place {
                 Place::Docked { city, until } => {
-                    if self.tick >= *until {
-                        let city = *city;
+                    let (city, until) = (*city, *until);
+                    let port = self.cities[city as usize].port(&self.content);
+                    let shut = port.is_some_and(|p| p.broken > 0.0)
+                        && self.content.vehicles[self.vehicles[i].kind].mode == Mode::Sea;
+                    if self.tick >= until && !shut {
                         self.dispatch(i, city);
                     }
                 }
@@ -593,6 +606,10 @@ impl Game {
                 let n = &mut self.nations[host as usize];
                 n.money += tariff;
                 n.this_month.tariffs += tariff;
+                // Trade makes friends.
+                let by = self.content.rules.spies.trade;
+                self.change_trust(host, owner, by);
+                self.change_trust(owner, host, by);
             }
             let n = &mut self.nations[owner as usize];
             n.money += profit;

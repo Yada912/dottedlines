@@ -9,9 +9,11 @@ use crate::names::Identity;
 use crate::noise::Rng;
 use crate::province::Plan;
 use crate::sense::Contact;
+use crate::spies::{Agency, Mark};
 use crate::tech::{First, Model, Science};
 use crate::units::{Behaviour, Job, Order, STEPS_PER_HOUR, Unit};
 use crate::war::War;
+use crate::weather::Sky;
 use crate::worldgen::World;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
@@ -63,6 +65,9 @@ pub struct Game {
     /// What each nation knows about foreign units.
     pub contacts: Vec<Vec<Contact>>,
     pub wars: Vec<War>,
+    pub skies: Vec<Sky>,
+    /// What each nation thinks of each other one, row by row.
+    pub(crate) trust: Vec<f64>,
     pub(crate) next_id: u32,
     /// Goes up when `owner` or `province` changes, so the map can be redrawn.
     #[serde(skip)]
@@ -90,6 +95,7 @@ pub struct Nation {
     pub culture: String,
     pub root: String,
     pub science: Science,
+    pub agency: Agency,
     pub presets: Vec<Preset>,
     pub started: bool,
     /// Lost its last city in a war.
@@ -118,6 +124,8 @@ pub struct Ledger {
     pub security: f64,
     pub military: f64,
     pub research: f64,
+    /// Networks, operations and training of spies.
+    pub spies: f64,
     pub building: f64,
     pub expansion: f64,
 }
@@ -132,6 +140,7 @@ impl Ledger {
             + self.security
             + self.military
             + self.research
+            + self.spies
     }
     pub fn total(&self) -> f64 {
         self.running() + self.building + self.expansion
@@ -223,6 +232,8 @@ pub struct Building {
     pub size: u8,
     pub facilities: u8,
     pub work: Option<Work>,
+    /// Days it stands still after sabotage.
+    pub broken: f64,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -532,6 +543,23 @@ pub enum Command {
     FormDivision {
         units: Vec<u32>,
     },
+    /// Money for spies in another nation, 0 to 3.
+    FundNetwork {
+        nation: u8,
+        funding: u8,
+    },
+    /// The next level of the agency, or of the guard against others.
+    TrainAgency {
+        guard: bool,
+    },
+    Operate {
+        kind: usize,
+        nation: u8,
+        mark: Mark,
+    },
+    CallOff {
+        id: u32,
+    },
     NameDivision {
         id: u32,
         name: String,
@@ -580,6 +608,7 @@ impl Game {
             culture: who.culture.clone(),
             root: who.root.clone(),
             science: Science::new(&content),
+            agency: Agency::default(),
             presets: content.presets.clone(),
             started: false,
             fallen: false,
@@ -627,6 +656,8 @@ impl Game {
             lanes: Vec::new(),
             tracks: Vec::new(),
             points: Vec::new(),
+            skies: Vec::new(),
+            trust: Vec::new(),
             vehicles: Vec::new(),
             fronts: Vec::new(),
             events: Vec::new(),
@@ -636,6 +667,7 @@ impl Game {
             content,
         };
         (0..game.nations.len()).for_each(|n| game.refresh_designs(n as u8));
+        game.first_weather();
         game
     }
 
@@ -764,6 +796,17 @@ impl Game {
             Command::RaiseDivision { city, preset } => self.raise_division(nation, city, preset),
             Command::FormDivision { units } => self.form_division(nation, &units),
             Command::NameDivision { id, name } => self.name_division(nation, id, &name),
+            Command::FundNetwork {
+                nation: on,
+                funding,
+            } => self.fund_network(nation, on, funding),
+            Command::TrainAgency { guard } => self.train_agency(nation, guard),
+            Command::Operate {
+                kind,
+                nation: on,
+                mark,
+            } => self.operate(nation, kind, on, mark),
+            Command::CallOff { id } => self.call_off(nation, id),
             Command::Refit { units } => self.refit(nation, &units),
             Command::Disband { units } => self.disband(nation, &units),
             Command::DeclareWar { nation: on } => self.declare_war(nation, on),
@@ -813,6 +856,7 @@ impl Game {
 
     fn hour(&mut self) {
         self.tick += 1;
+        self.run_weather();
         self.resupply();
         if !self.wars.is_empty() {
             self.run_missions();
@@ -833,6 +877,8 @@ impl Game {
             self.think();
             self.run_provinces();
             self.plan_wars();
+            self.run_spies();
+            self.plan_spies();
             if self.day().is_multiple_of(5) {
                 self.connect_roads();
             }
