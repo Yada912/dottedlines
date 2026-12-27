@@ -25,11 +25,14 @@ impl Game {
             self.run_city(&mut city);
             self.cities[i] = city;
         }
-        for v in &self.vehicles {
+        for i in 0..self.vehicles.len() {
+            let v = &self.vehicles[i];
             let cost = self.content.vehicles[v.kind].upkeep_per_year / DAYS_PER_YEAR;
-            let n = &mut self.nations[v.owner as usize];
-            n.money -= cost;
-            n.this_month.upkeep -= cost;
+            let (firm, owner) = (v.firm, v.owner);
+            self.earn(firm, owner, -cost);
+            if firm.is_none() {
+                self.nations[owner as usize].this_month.upkeep -= cost;
+            }
         }
         let per_cell = self.content.rules.land.upkeep_per_year / DAYS_PER_YEAR;
         for n in &mut self.nations {
@@ -41,7 +44,10 @@ impl Game {
 
     fn run_city(&mut self, c: &mut City) {
         let (content, rules) = (&self.content, &self.content.rules.city);
+        let rules_firms = &content.rules.firms;
         let storage = c.storage(content);
+        // What each building's owner gets, or pays when below zero.
+        let mut paid: Vec<(Option<u32>, f64)> = Vec::new();
         c.made.fill(0.0);
         c.used.fill(0.0);
 
@@ -58,7 +64,9 @@ impl Game {
             let k = &content.buildings[b.kind];
             let good = self.world.deposit[b.cell as usize] as usize;
             if k.harvest > 0.0 && b.broken <= 0.0 && good < c.made.len() {
-                c.made[good] += self.output(b);
+                let dug = self.output(b);
+                c.made[good] += dug;
+                paid.push((b.firm, self.sales(c, b, &[(good, dug)])));
             }
         }
         for (stock, made) in c.stock.iter_mut().zip(&c.made) {
@@ -75,7 +83,12 @@ impl Game {
             let lines = b.size as f64;
             // Better facilities make more from the same inputs.
             let skill = 1.0 + 0.15 * (b.facilities as f64 - 1.0);
-            let skill = skill * science.bonus(Bonus::Factories);
+            let own = if b.firm.is_some() {
+                rules_firms.skill
+            } else {
+                1.0
+            };
+            let skill = skill * own * science.bonus(Bonus::Factories);
             let mut run = 1.0f64;
             for &(g, rate) in &kind.inputs {
                 wants[g] += rate * lines;
@@ -85,6 +98,11 @@ impl Game {
                 c.stock[g] -= rate * lines * run;
                 c.used[g] += rate * lines * run;
             }
+            let rate = |r: &(usize, f64), by: f64| (r.0, r.1 * lines * run * by);
+            let made = kind.outputs.iter().map(|r| rate(r, skill));
+            let used = kind.inputs.iter().map(|r| rate(r, -1.0));
+            let deal: Vec<(usize, f64)> = made.chain(used).collect();
+            paid.push((b.firm, self.sales(c, b, &deal)));
             for &(g, rate) in &kind.outputs {
                 c.stock[g] += rate * lines * run * skill;
                 c.made[g] += rate * lines * run * skill;
@@ -143,24 +161,31 @@ impl Game {
         let wealth = 0.4 + 0.4 * c.comfort_met + 0.7 * c.power;
         let taxes = c.population * rules.tax_base * wealth * c.tax * (1.0 - 0.5 * c.crime);
         let guards = c.population * rules.security_cost * c.security;
-        let upkeep: f64 = c
-            .buildings
-            .iter()
-            .map(|b| {
-                let levels = b.size as f64 + 0.5 * (b.facilities as f64 - 1.0).max(0.0);
-                content.buildings[b.kind].upkeep_per_year * levels / DAYS_PER_YEAR
-            })
-            .sum();
+        let mut upkeep = 0.0;
+        for b in &c.buildings {
+            let k = &content.buildings[b.kind];
+            let levels = b.size as f64 + 0.5 * (b.facilities as f64 - 1.0).max(0.0);
+            let cost = k.upkeep_per_year * levels / DAYS_PER_YEAR;
+            match b.firm {
+                Some(_) => paid.push((b.firm, k.earns * b.size as f64 * c.power - cost)),
+                None => upkeep += cost,
+            }
+        }
+        let works: f64 = paid.iter().filter(|p| p.0.is_none()).map(|p| p.1).sum();
         let n = &mut self.nations[c.owner as usize];
         let taxes = if n.ai {
             taxes * content.rules.ai.levels[n.level].income
         } else {
             taxes
         };
-        n.money += taxes - guards - upkeep;
+        n.money += taxes + works - guards - upkeep;
+        n.this_month.works += works;
         n.this_month.taxes += taxes;
         n.this_month.security -= guards;
         n.this_month.upkeep -= upkeep;
+        for (firm, amount) in paid.into_iter().filter(|p| p.0.is_some()) {
+            self.earn(firm, c.owner, amount);
+        }
     }
 
     /// What a mine or rig digs up in a day. A road helps to carry it off.
@@ -179,7 +204,11 @@ impl Game {
             .nations
             .get(owner)
             .map_or(1.0, |n| n.science.bonus(Bonus::Mines));
-        let each = k.harvest * b.size as f64 * skill * road * better;
+        let own = match b.firm {
+            Some(_) => self.content.rules.firms.skill,
+            None => 1.0,
+        };
+        let each = k.harvest * b.size as f64 * skill * road * better * own;
         deposit.map_or(0.0, |d| d.amount * each)
     }
 
@@ -206,6 +235,17 @@ impl Game {
         kind: usize,
         cell: Option<u32>,
     ) -> Result<u32, String> {
+        self.site_for(nation, city, kind, cell, false)
+    }
+
+    pub(crate) fn site_for(
+        &self,
+        nation: u8,
+        city: u32,
+        kind: usize,
+        cell: Option<u32>,
+        private: bool,
+    ) -> Result<u32, String> {
         let c = self.cities.get(city as usize);
         let c = c
             .filter(|c| c.owner == nation)
@@ -217,7 +257,10 @@ impl Game {
         if k.role == Role::Outpost {
             return self.outpost_site(city, kind, cell.unwrap_or(c.cell));
         }
-        if c.building(kind).is_some() {
+        // A company may work beside the state, but only one of each.
+        let both = matches!(k.role, Role::Industry | Role::Research);
+        let same = |b: &Building| b.kind == kind && (!both || b.firm.is_some() == private);
+        if c.buildings.iter().any(same) {
             return Err(format!("{} already has {}", c.name, a(&name)));
         }
         if k.water == 0 {
@@ -341,6 +384,8 @@ impl Game {
             facilities,
             work: None,
             broken: 0.0,
+            firm: None,
+            leased: false,
         });
     }
 
@@ -351,6 +396,9 @@ impl Game {
         let k = &self.content.buildings[b.kind];
         if k.role != Role::Outpost {
             return Err("Only structures outside a city can be removed".into());
+        }
+        if b.firm.is_some() {
+            return Err("It belongs to a company. Buy it first".into());
         }
         let back = 0.4 * k.cost * b.size as f64;
         self.cities[city as usize].buildings.remove(slot);
@@ -388,14 +436,27 @@ impl Game {
         at: Option<Vec3>,
     ) -> Done {
         let cell = self.building_site(nation, city, kind, cell)?;
+        self.spot_in(cell, at)?;
+        let (cost, _) = self.upgrade_cost(kind, 1, Upgrade::Size);
+        self.pay(nation, cost)?;
+        self.nations[nation as usize].this_month.building -= cost;
+        self.lay_foundation(city, kind, cell, at).map(|_| ())
+    }
+
+    /// Starts work on a new building, whoever pays for it.
+    pub(crate) fn lay_foundation(
+        &mut self,
+        city: u32,
+        kind: usize,
+        cell: u32,
+        at: Option<Vec3>,
+    ) -> Result<u32, String> {
         let pos = match self.content.buildings[kind].water {
             0 => self.spot_in(cell, at)?,
             _ => self.quay(cell),
         };
         let id = self.new_id();
-        let (cost, days) = self.upgrade_cost(kind, 1, Upgrade::Size);
-        self.pay(nation, cost)?;
-        self.nations[nation as usize].this_month.building -= cost;
+        let (_, days) = self.upgrade_cost(kind, 1, Upgrade::Size);
         self.cities[city as usize].buildings.push(Building {
             id,
             kind,
@@ -403,6 +464,8 @@ impl Game {
             pos,
             size: 0,
             broken: 0.0,
+            firm: None,
+            leased: false,
             facilities: 1,
             work: Some(Work {
                 upgrade: Upgrade::Size,
@@ -410,7 +473,7 @@ impl Game {
                 done: 0.0,
             }),
         });
-        Ok(())
+        Ok(id)
     }
 
     /// Where a harbour stands in its cell: at the edge of its largest water.
@@ -488,6 +551,9 @@ impl Game {
             return Err("No such building".into());
         };
         let kind = &self.content.buildings[b.kind];
+        if b.firm.is_some() {
+            return Err("The company that runs it decides that".into());
+        }
         if b.work.is_some() {
             return Err(format!(
                 "The {} is being worked on",

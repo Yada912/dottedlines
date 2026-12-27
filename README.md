@@ -109,6 +109,9 @@ province, or turn off automatic roads.
   airports fly people between cities. People need work, and those who earn more buy
   more. War halves the trade between two nations, and more as it drags on. Point at
   a bar in a city to see what makes it up.
+- **Companies:** people start their own, which build mines, factories, ships, airports and
+  laboratories. You tax them, buy or seize what they have, or sell and lease them yours.
+  High taxes and seizures stop them from growing.
 - **Sea ice:** cold seas freeze in winter and close to ships. Harbours near ice keep
   icebreakers of their own, and an icebreaker ship opens a way for your fleet.
 - **Weather:** rain, cyclones, gales, snow, sandstorms and fog follow the climate of

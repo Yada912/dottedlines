@@ -51,7 +51,9 @@ impl Game {
     /// this only follows new ports.
     pub(crate) fn refresh_harbour_ice(&mut self) {
         let reach = self.content.rules.ice.service_km / self.world.cell_km;
-        for i in 0..self.cities.len() {
+        let day = self.day() as usize;
+        // Winters don't change, only the harbours do, so a look now and then will do.
+        for i in (0..self.cities.len()).filter(|i| day < 10 || i % 10 == day % 10) {
             let c = &self.cities[i];
             let docks: Vec<u32> = c.docks(&self.content).map(|b| b.cell).collect();
             let icy = docks.iter().any(|&d| {

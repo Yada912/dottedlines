@@ -282,10 +282,13 @@ impl Game {
             self.change_trust(host, owner, by);
             self.change_trust(owner, host, by);
         }
-        let n = &mut self.nations[owner as usize];
-        n.money += fares;
-        n.this_month.flights += fares;
+        let firm = self.vehicles[i].firm;
+        self.earn(firm, owner, fares);
         self.vehicles[i].earned += fares;
+        if firm.is_some() {
+            return;
+        }
+        self.nations[owner as usize].this_month.flights += fares;
         self.payments.push(Payment {
             nation: owner,
             cell,

@@ -4,6 +4,7 @@ use crate::air::RefuelPoint;
 use crate::combat::{Missile, Shot};
 use crate::content::{BuildingKind, Content, Level, Mode, Rgb, Role, VehicleRole};
 use crate::division::{Division, Preset};
+use crate::firms::{Asset, Firm};
 use crate::grid::NONE;
 use crate::names::Identity;
 use crate::noise::Rng;
@@ -55,6 +56,7 @@ pub struct Game {
     pub tracks: Vec<Track>,
     pub points: Vec<RefuelPoint>,
     pub vehicles: Vec<Vehicle>,
+    pub firms: Vec<Firm>,
     pub fronts: Vec<Front>,
     pub events: Vec<Event>,
     /// Sorted by id.
@@ -119,6 +121,10 @@ pub struct Nation {
     pub last_month: Ledger,
     /// Build roads between cities without being asked.
     pub auto_roads: bool,
+    /// The share of their profit that companies pay.
+    pub firm_tax: f64,
+    /// 0 to 1. Falls when the state takes what is theirs.
+    pub firm_trust: f64,
     pub(crate) borders_stale: bool,
 }
 
@@ -129,6 +135,10 @@ pub struct Ledger {
     pub trade: f64,
     /// What airliners earn.
     pub flights: f64,
+    /// Sales of the state's own mines and factories.
+    pub works: f64,
+    /// Tax and rent from companies.
+    pub firms: f64,
     pub tariffs: f64,
     pub upkeep: f64,
     pub security: f64,
@@ -146,6 +156,8 @@ impl Ledger {
         self.taxes
             + self.trade
             + self.flights
+            + self.works
+            + self.firms
             + self.tariffs
             + self.upkeep
             + self.security
@@ -218,7 +230,13 @@ impl City {
         (1.0 + self.support) * (1.0 - self.damage)
     }
     pub fn building(&self, kind: usize) -> Option<&Building> {
-        self.buildings.iter().find(|b| b.kind == kind)
+        // The state's own comes before a company's of the same kind.
+        let mut all = self.buildings.iter().filter(|b| b.kind == kind);
+        let first = all.next();
+        match first {
+            Some(b) if b.firm.is_some() => all.find(|b| b.firm.is_none()).or(first),
+            _ => first,
+        }
     }
     /// The finished port, if there is one.
     pub fn port<'a>(&'a self, c: &Content) -> Option<&'a Building> {
@@ -254,6 +272,9 @@ pub struct Building {
     pub work: Option<Work>,
     /// Days it stands still after sabotage.
     pub broken: f64,
+    /// The company that runs it, on lease from the state or as its own.
+    pub firm: Option<u32>,
+    pub leased: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -331,6 +352,11 @@ pub struct Vehicle {
     pub fares: f64,
     /// Lifetime trading profit.
     pub earned: f64,
+    /// As for buildings.
+    pub firm: Option<u32>,
+    pub leased: bool,
+    /// Bought by a company, beyond what its base brings.
+    pub extra: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -495,6 +521,19 @@ pub enum Command {
     AutoRoads {
         on: bool,
     },
+    SetFirmTax {
+        tax: f64,
+    },
+    /// Buys something from a company, or takes it without paying. Ends a lease.
+    TakeBack {
+        asset: Asset,
+        pay: bool,
+    },
+    /// Sells or leases something to the company that can pay best.
+    Privatise {
+        asset: Asset,
+        lease: bool,
+    },
     /// Raises a unit. `kind` is one of the nation's designs; the first ones are
     /// the kinds of units. The cell only matters for units that can't move.
     Raise {
@@ -654,6 +693,8 @@ impl Game {
             this_month: Ledger::default(),
             last_month: Ledger::default(),
             auto_roads: true,
+            firm_tax: content.rules.firms.tax,
+            firm_trust: 1.0,
             borders_stale: false,
         };
         let mut nations = vec![nation(&player, false)];
@@ -689,6 +730,7 @@ impl Game {
             skies: Vec::new(),
             trust: Vec::new(),
             vehicles: Vec::new(),
+            firms: Vec::new(),
             fronts: Vec::new(),
             events: Vec::new(),
             next_id: 1,
@@ -782,6 +824,13 @@ impl Game {
                 self.lanes[i].open = open;
                 Ok(())
             }
+            Command::SetFirmTax { tax } => {
+                let most = self.content.rules.firms.most_tax;
+                self.nations[nation as usize].firm_tax = tax.clamp(0.0, most);
+                Ok(())
+            }
+            Command::TakeBack { asset, pay } => self.take_back(nation, asset, pay),
+            Command::Privatise { asset, lease } => self.privatise(nation, asset, lease),
             Command::AutoRoads { on } => {
                 self.nations[nation as usize].auto_roads = on;
                 Ok(())
@@ -904,6 +953,7 @@ impl Game {
             self.refresh_borders();
             self.advance_building();
             self.run_cities();
+            self.run_firms();
             self.refresh_roads();
             self.refresh_harbour_ice();
             self.break_harbour_ice();

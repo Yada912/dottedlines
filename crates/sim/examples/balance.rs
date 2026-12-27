@@ -98,6 +98,20 @@ fn main() -> Result<(), String> {
                 if n.fallen { ", fallen" } else { "" },
             );
         }
+        for f in &game.firms {
+            let books = f.last_month;
+            println!(
+                "  {:<28} {} cash {:6.0} worth {:6.0} income {:5.0} costs {:5.0} tax {:4.0} | {}",
+                f.name,
+                f.nation,
+                f.money,
+                game.firm_worth(f.id),
+                books.income,
+                books.costs,
+                books.tax,
+                f.doing
+            );
+        }
         println!("{} models", game.models.len());
         let news = |w: &str| game.events.iter().filter(|e| e.text.contains(w)).count();
         println!(

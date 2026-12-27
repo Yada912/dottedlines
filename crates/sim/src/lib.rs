@@ -12,6 +12,7 @@ pub mod combat;
 pub mod content;
 pub mod division;
 pub mod economy;
+pub mod firms;
 pub mod game;
 pub mod grid;
 pub mod ice;

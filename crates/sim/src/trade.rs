@@ -575,7 +575,7 @@ impl Game {
                 let kind = *fits.max_by_key(|&&v| kinds[v].berth).unwrap_or(&small);
                 want.extend((0..k.vehicles_per_size).map(|_| kind));
             }
-            let mine = self.vehicles.iter().filter(|v| v.home == city);
+            let mine = self.vehicles.iter().filter(|v| v.home == city && !v.extra);
             for v in mine {
                 if let Some(i) = want.iter().position(|&w| w == v.kind) {
                     want.swap_remove(i);
@@ -584,22 +584,8 @@ impl Game {
             missing.extend(want);
         }
         for kind in missing {
-            let id = self.new_id();
-            self.vehicles.push(Vehicle {
-                id,
-                kind,
-                owner,
-                home: city,
-                place: Place::Docked {
-                    city,
-                    until: self.tick,
-                },
-                cargo: None,
-                settlers: None,
-                people: 0.0,
-                fares: 0.0,
-                earned: 0.0,
-            });
+            let v = self.new_vehicle(kind, owner, city);
+            self.vehicles.push(v);
         }
     }
 
@@ -686,15 +672,19 @@ impl Game {
                 self.change_trust(host, owner, by);
                 self.change_trust(owner, host, by);
             }
-            let n = &mut self.nations[owner as usize];
-            n.money += profit;
-            n.this_month.trade += profit;
+            let firm = self.vehicles[i].firm;
+            self.earn(firm, owner, profit);
+            if firm.is_none() {
+                self.nations[owner as usize].this_month.trade += profit;
+            }
             self.vehicles[i].earned += profit;
-            self.payments.push(Payment {
-                nation: owner,
-                cell,
-                amount: profit,
-            });
+            if firm.is_none() {
+                self.payments.push(Payment {
+                    nation: owner,
+                    cell,
+                    amount: profit,
+                });
+            }
         }
         let until = self.tick + self.turnaround(to, kind);
         self.vehicles[i].place = Place::Docked { city: to, until };
@@ -764,10 +754,14 @@ impl Game {
         let mut best: Option<(f64, usize, u32, Option<Cargo>)> = None;
         let mut way_home = None;
         for (l, lane) in self.lanes.iter().enumerate() {
-            if self.icebound(lane) || lane.mode != kind.mode || !lane.usable() {
+            // The ice is looked at last: it takes a walk along the whole route.
+            if lane.mode != kind.mode || !lane.usable() {
                 continue;
             }
             let Some(to) = lane.other(city) else { continue };
+            if self.icebound(lane) {
+                continue;
+            }
             // War scares off many, but never all of the trade.
             let room = kind.capacity * self.lane_share(lane, v.owner);
             if room <= 0.0 || (kind.berth > 1 && self.port_size(to) < kind.berth) {

@@ -13,6 +13,7 @@ use egui::{Button, Color32, RichText, Sense, Ui, Vec2, vec2};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     Economy,
+    Companies,
     Forces,
     World,
 }
@@ -52,6 +53,7 @@ impl Play {
             ui.spacing_mut().item_spacing.x = 3.0;
             for (tab, name) in [
                 (Tab::Economy, "Economy"),
+                (Tab::Companies, "Companies"),
                 (Tab::Forces, "Forces"),
                 (Tab::World, "World"),
             ] {
@@ -66,7 +68,7 @@ impl Play {
                     ""
                 };
                 let b = Button::selectable(self.tab == tab, format!("{name}{mark}"));
-                if ui.add(b.min_size(vec2(92.0, 26.0))).clicked() {
+                if ui.add(b.min_size(vec2(66.0, 26.0))).clicked() {
                     self.tab = tab;
                 }
             }

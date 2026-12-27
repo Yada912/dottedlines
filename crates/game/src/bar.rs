@@ -569,7 +569,17 @@ impl Play {
     fn city_building(&mut self, ui: &mut Ui, city: u32, kind: usize, have: f64) {
         let k = self.game.content.buildings[kind].clone();
         let slots = &self.game.cities[city as usize].buildings;
-        let Some(slot) = slots.iter().position(|b| b.kind == kind) else {
+        let mut own = false;
+        let same: Vec<usize> = (0..slots.len())
+            .filter(|&s| slots[s].kind == kind)
+            .collect();
+        for slot in same {
+            own |= self.game.cities[city as usize].buildings[slot]
+                .firm
+                .is_none();
+            self.structure_card(ui, city, slot, have);
+        }
+        if !own {
             // What makes no sense here, like a port without water, isn't offered.
             if self.game.building_site(PLAYER, city, kind, None).is_err() {
                 return;
@@ -590,9 +600,7 @@ impl Play {
             if r.on_hover_text(hint).clicked() {
                 self.build(city, kind);
             }
-            return;
-        };
-        self.structure_card(ui, city, slot, have);
+        }
     }
 
     /// One structure with its two upgrades, or the work on it.
@@ -644,6 +652,18 @@ impl Play {
             );
             let r = Rect::from_min_size(low.min + vec2(0.0, 20.0), vec2(low.width(), 6.0));
             bar_line(ui, r, (w.done / w.days) as f32, WARN);
+            return;
+        }
+        if let Some(f) = b.firm.and_then(|f| self.game.firm(f)) {
+            let (id, name) = (f.id, f.name.clone());
+            let how = if b.leased { "Leased to" } else { "Owned by" };
+            line(ui, low.min, low.width(), how, 11.0, DIM);
+            let r = Rect::from_min_size(low.min + vec2(0.0, 16.0), vec2(low.width(), 16.0));
+            let link = ui.interact(r, ui.scope_id().with(("firm", b.id)), Sense::click());
+            line(ui, r.min, r.width(), &name, 12.0, ACCENT);
+            if link.on_hover_text("Open this company").clicked() {
+                self.selected = Some(Select::Firm(id));
+            }
             return;
         }
         let layout = Layout::left_to_right(Align::Min);

@@ -65,6 +65,8 @@ pub enum Select {
     /// An outpost, by its building's id.
     Site(u32),
     Vehicle(u32),
+    /// A company, by its id.
+    Firm(u32),
     /// The player's units in `Play::picked`.
     Units,
     /// A foreign unit.

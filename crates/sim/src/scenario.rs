@@ -52,6 +52,10 @@ impl Game {
             self.open_sea_lanes(city);
             self.open_air_routes(city);
         }
+        // A few companies are there from the start.
+        for nation in [PLAYER, 1, PLAYER, 1, PLAYER, 1] {
+            self.found_firm(nation);
+        }
         self.events.clear();
         self.apply(1, Command::DeclareWar { nation: PLAYER })
     }

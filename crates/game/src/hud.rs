@@ -274,10 +274,12 @@ impl Play {
                         Some(Select::Units) => self.units_panel(ui),
                         Some(Select::Contact(c)) => self.contact(ui, c),
                         Some(Select::Point(p)) => self.point(ui, p),
+                        Some(Select::Firm(f)) => self.company(ui, f),
                         None => {
                             self.tabs(ui);
                             match self.tab {
                                 Tab::Economy => self.nation(ui),
+                                Tab::Companies => self.companies(ui),
                                 Tab::Forces => self.forces(ui),
                                 Tab::World => self.world_tab(ui),
                             }
@@ -294,6 +296,8 @@ impl Play {
             ("Taxes", l.taxes),
             ("Trade", l.trade),
             ("Air travel", l.flights),
+            ("State mines and factories", l.works),
+            ("Company tax and rent", l.firms),
             ("Tariffs from visitors", l.tariffs),
             ("Upkeep", l.upkeep),
             ("Security", l.security),
@@ -573,6 +577,9 @@ impl Play {
                     }
                 });
             });
+            if mine {
+                self.owner_line(ui, b.id);
+            }
             if let Some(w) = &b.work {
                 let text = match (b.size, w.upgrade) {
                     (0, _) => "Building",
@@ -917,8 +924,9 @@ impl Play {
         }
         let levels = b.size as f64 + 0.5 * (b.facilities as f64 - 1.0).max(0.0);
         row(ui, "Upkeep a year", money(k.upkeep_per_year * levels));
+        self.owner_line(ui, id);
         ui.add_space(6.0);
-        if b.size > 0 {
+        if b.size > 0 && b.firm.is_none() {
             let back = 0.4 * k.cost * b.size as f64;
             let text = format!("Remove, for {} back", money(back));
             if ui.button(text).clicked() {
@@ -976,6 +984,15 @@ impl Play {
         }
         if v.home != NONE {
             row(ui, "Home", name(v.home));
+            if let Some(f) = v.firm.and_then(|f| self.game.firm(f)) {
+                let (id, name) = (f.id, f.name.clone());
+                ui.horizontal(|ui| {
+                    label(ui, 92.0, "Run by");
+                    if ui.link(name).clicked() {
+                        self.selected = Some(Select::Firm(id));
+                    }
+                });
+            }
             row(ui, "Earned so far", gain(v.earned));
         }
         let air = kind.mode == dl_sim::content::Mode::Air;
@@ -1420,7 +1437,7 @@ fn level_color(v: f64) -> Color32 {
 }
 
 /// What a number does, and a line for everything that makes it up.
-fn causes(what: &str, parts: &dl_sim::market::Parts) -> String {
+pub fn causes(what: &str, parts: &dl_sim::market::Parts) -> String {
     let mut text = format!("{what}.\n");
     for (name, v) in parts.iter().filter(|p| p.1.abs() >= 0.005) {
         text += &format!("\n{:+.0}%  {name}", v * 100.0);
@@ -1437,6 +1454,7 @@ pub fn size_hint(k: &dl_sim::content::BuildingKind) -> String {
         ),
         Role::Airport => "Flies people between cities, larger airliners as it grows".into(),
         Role::Industry => "Adds a production line".into(),
+        Role::Research => "Speeds up research further".into(),
         Role::Military => format!("Supports {} more units", k.supports),
         Role::Outpost => k.about.clone(),
     }
@@ -1448,6 +1466,7 @@ pub fn facilities_hint(k: &dl_sim::content::BuildingKind) -> String {
         Role::Port => "Loads and unloads ships faster, with a few more small ones".into(),
         Role::Airport => "Turns airliners around faster".into(),
         Role::Industry => "Makes more from the same inputs".into(),
+        Role::Research => "Gets more out of each laboratory".into(),
         Role::Military => "Raises, trains and repairs units faster".into(),
         Role::Outpost if k.harvest > 0.0 => "Gets more out of the ground".into(),
         Role::Outpost => "Works on units faster".into(),

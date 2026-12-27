@@ -75,6 +75,37 @@ war_losses = 60                # units lost on both sides, for all of the way
 border_km = 1500               # longest road built by itself to another nation
 border_roads = 2               # for each pair of neighbours
 
+[firms]
+sale = 0.14                    # of the value of what a private mine or factory
+state_sale = 0.05              # makes is profit, and of what a state one makes
+floor = 0.3                    # goods that nobody needs still sell for this share
+thrive = 0.12                  # yearly profit on what they own that makes them grow
+skill = 1.25                   # private mines and factories make this much more
+price = 0.85                   # they build for less
+days = 0.6                     # and in less time
+tax = 0.25                     # on their profit, until the player changes it
+most_tax = 0.8
+first = 0.7                    # chance each month of a new company, if all is well
+people = 220                   # thousand people for each company
+most = 10                      # companies in a nation
+reserve = 0.5                  # months of costs they keep aside
+bankrupt = -900                # they close with less money than this
+ships = 2                      # private ones for each size level of a port
+buy = 1.25                     # price when the state buys, times the value
+sell = 0.75                    # and when it sells
+rent = 0.14                    # of its value a year, for a lease
+seize = 0.16                   # trust lost by taking something for free
+forget = 0.03                  # trust that comes back each month
+# How eager companies are, from 0 to 1. Each check for a new project succeeds
+# this often.
+eager = 1.05
+eager_tax = 1.25               # taken by a tax of 100%
+eager_trust = 0.9              # taken when all trust is lost
+eager_wealth = 0.3             # added when people have twice the usual wealth
+eager_war = 0.1                # taken by each war, up to three
+lab_days = 0.07                # research speed from each size level of a research
+lab_money = 0.05               # centre, and share of the price private ones pay
+
 [road]
 cost_per_cell = 26.0
 days_per_cell = 1.6

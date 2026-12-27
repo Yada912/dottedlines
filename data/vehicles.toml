@@ -4,6 +4,7 @@
 #   speed_kmh         cruising speed
 #   load_days         days to load or unload at facilities level 1
 #   upkeep_per_year   maintenance
+#   price             what a company pays for one
 #   berth             the smallest port or airport that can take it, 1 by default
 #   running           cost of a km, as a multiple of a freighter's
 
@@ -14,6 +15,7 @@ capacity = 24
 speed_kmh = 38
 load_days = 1.5
 upkeep_per_year = 200
+price = 700
 
 [bulk_carrier]
 name = "Bulk carrier"
@@ -24,6 +26,7 @@ load_days = 2.0
 upkeep_per_year = 330
 berth = 3
 running = 1.5
+price = 1300
 
 [container_ship]
 name = "Container ship"
@@ -34,6 +37,7 @@ load_days = 2.0
 upkeep_per_year = 560
 berth = 5
 running = 2.3
+price = 2300
 
 [super_freighter]
 name = "Super freighter"
@@ -44,6 +48,7 @@ load_days = 2.6
 upkeep_per_year = 820
 berth = 7
 running = 3.2
+price = 3800
 
 [airliner]
 name = "Airliner"
@@ -53,6 +58,7 @@ speed_kmh = 500
 load_days = 0.4
 upkeep_per_year = 150
 running = 1.0
+price = 800
 
 [jetliner]
 name = "Jet airliner"
@@ -63,6 +69,7 @@ load_days = 0.5
 upkeep_per_year = 300
 berth = 3
 running = 1.7
+price = 1700
 
 [wide_body]
 name = "Wide-body airliner"
@@ -73,6 +80,7 @@ load_days = 0.7
 upkeep_per_year = 620
 berth = 5
 running = 3.4
+price = 3600
 
 [truck]
 name = "Truck convoy"
@@ -81,6 +89,7 @@ capacity = 10
 speed_kmh = 45
 load_days = 0.5
 upkeep_per_year = 60
+price = 250
 
 [settler]
 name = "Settler ship"

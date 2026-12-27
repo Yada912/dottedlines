@@ -253,7 +253,11 @@ impl Game {
         let ahead = t.year.saturating_sub(self.year()) as f64;
         let more = 1.0 + ahead * self.content.rules.tech.early;
         let quick = self.science(nation).bonus(Bonus::Research);
-        (t.cost * more * self.tech_price, t.days * more / quick)
+        let (sooner, paid) = self.lab_help(nation);
+        (
+            t.cost * more * self.tech_price * (1.0 - paid),
+            t.days * more / (quick + sooner),
+        )
     }
 
     /// Everything unknown that `tech` needs, and itself, in order.
@@ -388,7 +392,7 @@ impl Game {
         n.money < spare + cost / days
     }
 
-    fn capital(&self, nation: u8) -> u32 {
+    pub(crate) fn capital(&self, nation: u8) -> u32 {
         let mine = self.cities.iter().filter(|c| c.owner == nation);
         let big = mine.max_by(|a, b| a.population.total_cmp(&b.population));
         big.map_or(0, |c| c.cell)

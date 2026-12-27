@@ -5,6 +5,7 @@
 # smallest sea or lake that will do, in map cells. They can't be built elsewhere.
 # `jobs` is work for that many thousand people per size level. `bigger` lists larger
 # vehicles it gets once its size reaches their `berth` in vehicles.toml.
+# `earns` is what a company running it gets from customers a day, per size level.
 # `tech` is an id in tech.toml it needs.
 # The price of an upgrade is cost * level ^ 1.5.
 #
@@ -59,6 +60,18 @@ storage = 60
 inputs = { ore = 2.4, timber = 1.2 }   # per day, per size level
 outputs = { wares = 4.0 }
 jobs = 12
+earns = 1.5
+
+[research_centre]
+name = "Research centre"
+icon = "flask"
+role = "research"            # speeds up research; private ones pay for part of it
+cost = 2400
+upkeep_per_year = 520
+build_days = 50
+max_level = 6
+jobs = 4
+earns = 11.0
 
 [airport]
 name = "Airport"
@@ -70,6 +83,7 @@ build_days = 35
 max_level = 6
 vehicle = "airliner"
 bigger = ["jetliner", "wide_body"]
+earns = 3.0
 vehicles_per_size = 1
 jobs = 5
 

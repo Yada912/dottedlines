@@ -12,7 +12,7 @@ is over the name.
 
 Next to `mod.toml`, add any of the files that exist in `data`: `goods.toml`,
 `terrain.toml`, `buildings.toml`, `vehicles.toml`, `units.toml`, `weapons.toml`,
-`tech.toml`, `divisions.toml`, `weather.toml`, `spies.toml`, `rules.toml`, `names.toml` and `icons.toml`.
+`tech.toml`, `divisions.toml`, `weather.toml`, `spies.toml`, `firms.toml`, `rules.toml`, `names.toml` and `icons.toml`.
 
 - To **change** something, repeat its id with only the fields you want to change.
 - To **add** something, use a new id and give every field it needs.
@@ -216,3 +216,11 @@ straits = [[-6.5, 35.95, -4.5, 36.0]]   # from lon, lat to lon, lat
 
 Maps can have 400 to 1,500,000 cells. The built-in sizes run from 16,000 to
 400,000.
+
+## Companies
+
+`firms.toml` holds the trades that private companies work in: what they build, which
+port or airport they keep vehicles at, their names and how often they are founded.
+What they earn and how tax, trust and wars change their plans is in `[firms]` of
+`rules.toml`. `price` in `vehicles.toml` is what a company pays for a vehicle, and
+`earns` in `buildings.toml` what its customers bring in a day.

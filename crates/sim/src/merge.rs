@@ -84,6 +84,9 @@ impl Game {
                     x.size = (x.size + b.size).min(k.max_level.max(x.size));
                     x.facilities = x.facilities.max(b.facilities);
                     x.broken = x.broken.max(b.broken);
+                    if x.firm != b.firm {
+                        (x.firm, x.leased) = (None, false);
+                    }
                 }
                 _ => c.buildings.push(b),
             }

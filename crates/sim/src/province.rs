@@ -401,14 +401,15 @@ impl Game {
         let cities = self.province_cities(seat);
         let missing = |&c: &u32| {
             let port = self.wants_port(c).or_else(|| self.wants_industry(c));
-            port.or_else(|| self.wants_airport(c))
+            let port = port.or_else(|| self.wants_airport(c));
+            port.or_else(|| self.wants_lab(c))
         };
         let mut best: Option<(u8, Step)> = None;
         for &city in &cities {
             let c = &self.cities[city as usize];
             for (slot, b) in c.buildings.iter().enumerate() {
                 let k = &self.content.buildings[b.kind];
-                if b.work.is_some() || b.size == 0 {
+                if b.work.is_some() || b.size == 0 || b.firm.is_some() {
                     continue;
                 }
                 let upgrade = match plan.upgrade {
@@ -450,7 +451,7 @@ impl Game {
     }
 
     /// Whether a building has become too small or too plain for its city.
-    fn need(&self, city: u32, b: &Building) -> Option<Upgrade> {
+    pub(crate) fn need(&self, city: u32, b: &Building) -> Option<Upgrade> {
         let r = &self.content.rules.province;
         let c = &self.cities[city as usize];
         let k = &self.content.buildings[b.kind];
@@ -473,6 +474,7 @@ impl Game {
                 let good = self.world.deposit[b.cell as usize] as usize;
                 k.harvest > 0.0 && dear(good)
             }
+            Role::Research => b.size < c.buildings[0].size / 2,
             Role::Airport => {
                 b.size < c.buildings[0].size && c.waiting > r.full * 12.0 * self.travellers(c)
             }
@@ -482,7 +484,7 @@ impl Game {
         }
         let plain = match k.role {
             Role::Center => c.happiness < r.unhappy,
-            Role::Port | Role::Industry | Role::Airport => true,
+            Role::Port | Role::Industry | Role::Airport | Role::Research => true,
             Role::Military => false,
             Role::Outpost => k.harvest > 0.0,
         };

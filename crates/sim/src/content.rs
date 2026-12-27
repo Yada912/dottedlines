@@ -5,6 +5,7 @@
 //! and entries with a new id are added.
 
 use crate::division::Preset;
+use crate::firms::Trade;
 use crate::maps::MapFile;
 use crate::names::Culture;
 use crate::spies::{OpKind, SpyRules};
@@ -69,6 +70,8 @@ pub enum Role {
     Industry,
     /// Carries people, not goods.
     Airport,
+    /// Speeds up research.
+    Research,
     /// Raises and supports units.
     Military,
     /// Stands on its own away from a city: mines, rigs, depots, forward bases.
@@ -117,6 +120,8 @@ pub struct BuildingKind {
     pub vehicles_per_size: u32,
     /// Work for this many thousand people per size level.
     pub jobs: f64,
+    /// What a company gets from customers, per day and size level.
+    pub earns: f64,
     pub facilities_comfort: f64,
     /// Units per size level.
     pub supports: u32,
@@ -168,6 +173,9 @@ pub struct VehicleKind {
     /// The smallest port or airport that can take it.
     #[serde(default = "first")]
     pub berth: u8,
+    /// What a company pays for one.
+    #[serde(default)]
+    pub price: f64,
     /// Times the usual cost of a km.
     #[serde(default = "whole")]
     pub running: f64,
@@ -187,6 +195,7 @@ pub struct Rules {
     pub city: CityRules,
     pub trade: TradeRules,
     pub market: crate::market::MarketRules,
+    pub firms: crate::firms::FirmRules,
     pub road: RoadRules,
     pub ai: AiRules,
     pub war: WarRules,
@@ -631,6 +640,7 @@ pub struct Content {
     pub terrain: Vec<Terrain>,
     pub buildings: Vec<BuildingKind>,
     pub vehicles: Vec<VehicleKind>,
+    pub trades: Vec<Trade>,
     pub weapons: Vec<Weapon>,
     pub units: Vec<UnitKind>,
     pub branches: Vec<Branch>,
@@ -719,6 +729,8 @@ struct RawBuilding {
     #[serde(default)]
     jobs: f64,
     #[serde(default)]
+    earns: f64,
+    #[serde(default)]
     vehicles_per_size: u32,
     #[serde(default)]
     facilities_comfort: f64,
@@ -742,6 +754,19 @@ struct RawBuilding {
     inputs: BTreeMap<String, f64>,
     #[serde(default)]
     outputs: BTreeMap<String, f64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawTrade {
+    name: String,
+    about: String,
+    names: Vec<String>,
+    #[serde(default)]
+    builds: Vec<String>,
+    ships: Option<String>,
+    money: f64,
+    weight: f64,
 }
 
 fn first() -> u8 {
@@ -844,7 +869,8 @@ struct RawTech {
     nation: BTreeMap<String, f64>,
 }
 
-const FILES: [&str; 13] = [
+const FILES: [&str; 14] = [
+    "firms",
     "spies",
     "weather",
     "divisions",
@@ -1070,6 +1096,7 @@ impl Content {
                 vehicle,
                 bigger: bigger.collect::<Result<_, _>>()?,
                 jobs: b.jobs,
+                earns: b.earns,
                 vehicles_per_size: b.vehicles_per_size,
                 facilities_comfort: b.facilities_comfort,
                 supports: b.supports,
@@ -1191,6 +1218,26 @@ impl Content {
         if let Some(t) = techs.iter().find(|t| in_circle(&techs, t)) {
             return Err(format!("tech.toml, [{}]: it needs itself", t.id));
         }
+        let mut trades = Vec::new();
+        for (id, t) in entries::<RawTrade>("firms", take("firms"))? {
+            let find = |x: &String| {
+                let at = buildings.iter().position(|b: &BuildingKind| b.id == *x);
+                at.ok_or_else(|| format!("firms.toml, [{id}]: there is no building called \"{x}\""))
+            };
+            if t.names.is_empty() {
+                return Err(format!("firms.toml, [{id}]: it needs some names"));
+            }
+            trades.push(Trade {
+                builds: t.builds.iter().map(find).collect::<Result<_, _>>()?,
+                ships: t.ships.as_ref().map(find).transpose()?,
+                name: t.name,
+                about: t.about,
+                names: t.names,
+                money: t.money,
+                weight: t.weight,
+                id,
+            });
+        }
         let operations = entries::<OpKind>("spies", variants("spies", take("spies"))?)?;
         let operations = operations.into_iter().map(|o| o.1).collect();
         let skies = entries::<SkyKind>("weather", variants("weather", take("weather"))?)?;
@@ -1277,6 +1324,7 @@ impl Content {
             terrain,
             buildings,
             vehicles,
+            trades,
             weapons,
             units,
             branches,

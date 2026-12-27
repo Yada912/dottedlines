@@ -207,6 +207,9 @@ impl Game {
                 people: 0.0,
                 fares: 0.0,
                 earned: 0.0,
+                firm: None,
+                leased: false,
+                extra: false,
             });
             return Ok(());
         }
@@ -351,6 +354,8 @@ impl Game {
                 size: 1,
                 facilities: 1,
                 broken: 0.0,
+                firm: None,
+                leased: false,
                 work: None,
             }],
             stock: self
