@@ -1,13 +1,13 @@
 # dottedlines
 
-A global-scale strategy game about land, cities and trade, written in Rust.
+A global-scale strategy game about land, trade and war, written in Rust.
 Everything you earn physically moves: ships and trucks carry goods between
 cities, and you make money when they arrive.
 
-This is the first playable version. It has one complete loop: claim land, found
-cities, build ports and factories, trade, and grow.
+This is version 0.1. Claim land, found cities, trade, raise forces, and fight over
+what you can't agree on.
 
-![A game on Earth, on the flat map](docs/earth.png)
+![A war between two nations](docs/war.png)
 
 ## Play
 
@@ -24,10 +24,18 @@ On Linux you also need the usual X11 or Wayland libraries and OpenGL.
 | Drag, WASD | Move the map |
 | Wheel | Zoom |
 | E, C, P | Expand, found a city, build a port |
-| Space, 1 to 4 | Pause, game speed |
+| Space, 1 to 5 | Pause, game speed |
 | M, N | Globe or flat map, nation colours |
+| Click, Shift-drag | Select a unit, or several |
+| Right-click | Send the selected units: move, attack, board or land |
+| G, H | Group, hold |
+| V, T | Patrol, strike a place |
+| R, B | Radar and jammers on or off, show radar reach |
 | F5, F9 | Quick save, quick load |
-| Right-click, Esc | Cancel |
+| Esc | Cancel |
+
+**Start** begins with an empty world. **Skirmish** begins with cities and forces
+on both sides, already at war, which is the quickest way to see the military side.
 
 To move a trade route, click it and drag the line. Right-click a waypoint to
 remove it.
@@ -38,6 +46,8 @@ province, or turn off automatic roads.
 
 ## What is in the game
 
+![Earth on the flat map](docs/earth.png)
+
 - **Worlds:** generated globes and flat maps in five sizes, plus Earth and the
   Mediterranean. Plates, wind, rain and rivers shape the generated ones.
 - **Land:** pick a target and a budget, and your nation grows towards it. With a
@@ -46,15 +56,27 @@ province, or turn off automatic roads.
 - **Cities:** people need food and comforts. Taxes, crime and facilities affect
   their mood, and happy cities grow.
 - **Buildings:** each has a size (how much it supports) and facilities (how well).
+- **Forces:** companies, ships, submarines, flights, satellites and missile silos,
+  with technology up to 1995. Each needs a base, costs upkeep, and moves at a pace
+  set by the terrain.
+- **Crews:** recruit, trained, veteran and elite. Better crews aim better and act
+  further on their own. You set how they fight, move, hide and fall back.
+- **Fog and electronic warfare:** you see only what your units, radars and
+  satellites find. Radar shows you the enemy and shows the enemy where you are.
+  Jammers blind it, and some missiles follow it home.
+- **Missiles:** cruise and ballistic missiles cross the map and can be shot down
+  by ground batteries, ships and aircraft.
+- **Landings:** ships carry troops to a coast, and carriers bring aircraft.
 - **Rivals:** computer nations that play by the same rules as you.
 
-Not in yet: combat, the tech tree, unit variants, aircraft, railways, trading
-provinces and multiplayer.
+Not in yet: the tech tree, a designer for unit variants inside the game, cargo
+aircraft, railways, trading provinces, landings by computer nations, and
+multiplayer.
 
 ## Modding
 
-Goods, terrain, buildings, vehicles, rules, names and maps are all text files.
-See [docs/modding.md](docs/modding.md).
+Goods, terrain, buildings, vehicles, units, weapons, rules, names and maps are all
+text files. Mods switch on and off on the start screen. See [docs/modding.md](docs/modding.md).
 
 ## Code
 
@@ -64,6 +86,8 @@ See [docs/modding.md](docs/modding.md).
 | `crates/game` | The window, map drawing, panels and input. |
 | `data` | The game's rules and maps. |
 | `mods` | One folder for each mod. |
+
+[docs/graph.md](docs/graph.md) lists every module, what it offers and what it uses.
 
 ```
 cargo test

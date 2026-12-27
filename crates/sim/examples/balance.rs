@@ -70,7 +70,7 @@ fn main() -> Result<(), String> {
                 .count();
             let l = n.last_month;
             println!(
-                "{:18} ${:7.0} {:4} cells {:2} cities {people:5.0}k mood {mood:.2} fleet {:3} moving {sailing:3} laden {busy:3} | tax {:5.0} trade {:5.0} tariff {:4.0} upkeep {:5.0} guard {:4.0}",
+                "{:18} ${:7.0} {:4} cells {:2} cities {people:5.0}k mood {mood:.2} fleet {:3} moving {sailing:3} laden {busy:3} | tax {:5.0} trade {:5.0} tariff {:4.0} upkeep {:5.0} guard {:4.0} army {:5.0} | {} units, {} killed, {} lost{}",
                 n.name,
                 n.money,
                 n.cells,
@@ -81,6 +81,20 @@ fn main() -> Result<(), String> {
                 l.tariffs,
                 l.upkeep,
                 l.security,
+                l.military,
+                game.units.iter().filter(|u| mine(u.owner)).count(),
+                n.kills,
+                n.losses,
+                if n.fallen { ", fallen" } else { "" },
+            );
+        }
+        for w in &game.wars {
+            let name = |n: u8| &game.nations[n as usize].name;
+            println!(
+                "{} at war with {} since day {}",
+                name(w.a),
+                name(w.b),
+                w.since
             );
         }
     }

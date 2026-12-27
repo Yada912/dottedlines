@@ -1,0 +1,6 @@
+# Skirmishes start with the new units. 0 leaves a unit out.
+[war.skirmish]
+coastal_battery = 2
+quiet_submarine = 1
+corvette = 2
+silo = 0

@@ -83,7 +83,8 @@ impl MapGl {
                 glow::UNSIGNED_BYTE,
                 &ground,
             )?;
-            let empty = vec![255u8; rows * ROW * 4];
+            // Nobody owns anything, and nothing is marked or in fog.
+            let empty = [255u8, 255, 255, 0].repeat(rows * ROW);
             let land = texture(
                 gl,
                 rows,
@@ -106,7 +107,14 @@ impl MapGl {
     }
 
     /// Uploads who owns what, and which cells to highlight.
-    pub fn set_land(&self, gl: &glow::Context, owner: &[u8], province: &[u32], marked: &[u32]) {
+    pub fn set_land(
+        &self,
+        gl: &glow::Context,
+        owner: &[u8],
+        province: &[u32],
+        marked: &[u32],
+        seen: &[bool],
+    ) {
         let mut data = vec![0u8; self.rows * ROW * 4];
         for (i, (o, p)) in owner.iter().zip(province).enumerate() {
             let p = if *p == NONE { 65535 } else { *p % 65535 };
@@ -114,6 +122,10 @@ impl MapGl {
         }
         for &c in marked {
             data[c as usize * 4 + 3] = 1;
+        }
+        // The second bit is the fog.
+        for (i, seen) in seen.iter().enumerate() {
+            data[i * 4 + 3] |= if *seen { 0 } else { 2 };
         }
         // SAFETY: `data` holds exactly `ROW * rows` texels of 4 bytes.
         unsafe {

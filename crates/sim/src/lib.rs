@@ -7,6 +7,7 @@
 //! lockstep multiplayer needs later on.
 
 mod ai;
+pub mod combat;
 pub mod content;
 mod economy;
 pub mod game;
@@ -16,7 +17,11 @@ pub mod maps;
 mod noise;
 pub mod path;
 mod save;
+mod scenario;
+pub mod sense;
 mod trade;
+pub mod units;
+pub mod war;
 pub mod worldgen;
 
 pub use content::Content;

@@ -1,2 +1,3 @@
 name = "Swift Seas"
-enabled = false   # change to true to try it
+description = "Faster freighters and a new good, spices"
+enabled = false

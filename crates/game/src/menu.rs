@@ -4,6 +4,7 @@ use crate::map_gl::{MAX_NATIONS, MapGl};
 use crate::overlay;
 use crate::style::*;
 use crate::view::Camera;
+use dl_sim::content::{ModInfo, installed_mods, switch_mod};
 use dl_sim::game::PLAYER;
 use dl_sim::worldgen::MapSpec;
 use dl_sim::{Content, Game, Shape, World};
@@ -46,6 +47,8 @@ type Job = (Setup, Receiver<Result<World, String>>);
 
 pub struct Menu {
     content: Content,
+    root: PathBuf,
+    mods: Vec<ModInfo>,
     setup: Setup,
     seed_text: String,
     name: String,
@@ -56,6 +59,8 @@ pub struct Menu {
     error: Option<String>,
     saves: Vec<Save>,
     started: bool,
+    /// The world on show was made with other mods.
+    stale: bool,
 }
 
 pub struct Save {
@@ -77,6 +82,8 @@ impl Menu {
         let seed = random_seed();
         Self {
             content,
+            root: root.to_owned(),
+            mods: installed_mods(root),
             setup: Setup {
                 source: Source::Globe,
                 size: 1,
@@ -92,6 +99,7 @@ impl Menu {
             error: None,
             saves: list_saves(root),
             started: false,
+            stale: false,
         }
     }
 
@@ -147,6 +155,7 @@ impl Menu {
                         old.map.destroy(gl);
                     }
                     self.error = None;
+                    self.stale = false;
                     self.preview = Some(Preview {
                         setup,
                         world,
@@ -161,7 +170,8 @@ impl Menu {
             }
         }
         let shown = self.preview.as_ref().map(|p| &p.setup);
-        if shown == Some(&self.setup) || self.failed.as_ref() == Some(&self.setup) {
+        if (shown == Some(&self.setup) && !self.stale) || self.failed.as_ref() == Some(&self.setup)
+        {
             return;
         }
         match self.spec() {
@@ -207,6 +217,7 @@ impl Menu {
                     .color(egui::Color32::WHITE),
             );
             self.new_game(ui, &mut choice);
+            self.mod_list(ui);
             if !self.saves.is_empty() {
                 section(ui, "Load a game");
                 let mut picked = None;
@@ -230,14 +241,48 @@ impl Menu {
                 if ui.button("Quit").clicked() {
                     choice = Some(Choice::Quit);
                 }
-                let mods = &self.content.mods;
-                if !mods.is_empty() {
-                    let text = format!("Mods: {}", mods.join(", "));
-                    ui.label(RichText::new(text).color(DIM).small());
-                }
             });
         });
         choice
+    }
+
+    /// Switches for the mods. The world is made again with the new rules.
+    fn mod_list(&mut self, ui: &mut Ui) {
+        if self.mods.is_empty() {
+            return;
+        }
+        section(ui, "Mods");
+        let mut switched = None;
+        ui.horizontal_wrapped(|ui| {
+            for (i, m) in self.mods.iter().enumerate() {
+                let mut on = m.enabled;
+                let r = ui.checkbox(&mut on, &m.name);
+                if r.on_hover_text(&m.description).changed() {
+                    switched = Some((i, on));
+                }
+            }
+        });
+        let Some((i, on)) = switched else { return };
+        let folder = self.mods[i].folder.clone();
+        let new = switch_mod(&folder, on).and_then(|()| Content::load(&self.root));
+        match new {
+            Ok(content) => {
+                self.content = content;
+                self.error = None;
+                self.job = None;
+                self.failed = None;
+                if matches!(self.setup.source, Source::Preset(m) if m >= self.content.maps.len()) {
+                    self.setup.source = Source::Globe;
+                }
+                self.stale = true;
+            }
+            Err(e) => {
+                // Goes back to what worked, and says what is wrong.
+                let undone = switch_mod(&folder, !on);
+                self.error = Some(undone.err().unwrap_or(e));
+            }
+        }
+        self.mods = installed_mods(&self.root);
     }
 
     fn new_game(&mut self, ui: &mut Ui, choice: &mut Option<Choice>) {
@@ -294,29 +339,45 @@ impl Menu {
             ui.add(egui::Slider::new(&mut self.rivals, 0..=most));
         });
         ui.add_space(8.0);
-        let ready = self.preview.as_ref().is_some_and(|p| p.setup == self.setup) && !self.started;
+        let ready = self.preview.as_ref().is_some_and(|p| p.setup == self.setup)
+            && !self.started
+            && !self.stale;
         let text = if ready || self.error.is_some() {
             "Start"
         } else {
             "Building the world"
         };
         let size = vec2(ui.available_width(), 34.0);
-        let clicked = ui
+        let start = ui
             .add_enabled_ui(ready, |ui| primary(ui, text, size).clicked())
             .inner;
-        if clicked && let Some(p) = self.preview.take() {
-            self.started = true;
-            let mut game = Game::new(
-                self.content.clone(),
-                p.world,
-                self.setup.seed ^ random_seed(),
-                self.rivals,
-            );
-            if !self.name.trim().is_empty() {
-                game.nations[PLAYER as usize].name = self.name.trim().to_owned();
-            }
-            *choice = Some(Choice::Play(Box::new(game)));
+        let wide = egui::Button::new("Skirmish").min_size(vec2(size.x, 28.0));
+        let skirmish = ui
+            .add_enabled(ready, wide)
+            .on_hover_text("Start this world at war, with cities, bases and forces on both sides")
+            .clicked();
+        if !(start || skirmish) {
+            return;
         }
+        let Some(p) = self.preview.take() else { return };
+        let rivals = if skirmish {
+            self.rivals.max(1)
+        } else {
+            self.rivals
+        };
+        let seed = self.setup.seed ^ random_seed();
+        let mut game = Game::new(self.content.clone(), p.world, seed, rivals);
+        if !self.name.trim().is_empty() {
+            game.nations[PLAYER as usize].name = self.name.trim().to_owned();
+        }
+        if skirmish && let Err(e) = game.start_skirmish() {
+            // Show the world again and say what is wrong.
+            self.error = Some(e);
+            self.preview = None;
+            return;
+        }
+        self.started = true;
+        *choice = Some(Choice::Play(Box::new(game)));
     }
 }
 

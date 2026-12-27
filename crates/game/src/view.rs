@@ -104,6 +104,8 @@ impl Camera {
 
     /// Applies limits and smooth zooming. Call once per frame.
     pub fn update(&mut self, rect: Rect, dt: f32) {
+        // The window may have changed since the anchor was set.
+        self.anchor += rect.center() - self.rect.center();
         self.rect = rect;
         let (far, near) = self.limits();
         self.zoom_goal = self.zoom_goal.clamp(far, near);

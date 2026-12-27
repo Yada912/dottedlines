@@ -1,9 +1,14 @@
 //! The state of a game, the commands that change it, and the clock.
 
+use crate::combat::{Missile, Shot};
 use crate::content::{BuildingKind, Content, Mode, Rgb, Role, VehicleRole};
 use crate::grid::NONE;
 use crate::noise::Rng;
+use crate::sense::Contact;
+use crate::units::{Behaviour, Job, Order, STEPS_PER_HOUR, Unit};
+use crate::war::War;
 use crate::worldgen::World;
+use glam::Vec3;
 use serde::{Deserialize, Serialize};
 
 pub const HOURS_PER_DAY: u64 = 24;
@@ -18,6 +23,8 @@ pub struct Game {
     pub world: World,
     /// Hours since the start.
     pub tick: u64,
+    /// Steps of ten minutes since the start.
+    pub step: u64,
     pub(crate) rng: Rng,
     pub nations: Vec<Nation>,
     /// Who owns each cell, or [`NOBODY`].
@@ -31,6 +38,13 @@ pub struct Game {
     pub vehicles: Vec<Vehicle>,
     pub fronts: Vec<Front>,
     pub events: Vec<Event>,
+    /// Sorted by id.
+    pub units: Vec<Unit>,
+    pub jobs: Vec<Job>,
+    pub missiles: Vec<Missile>,
+    /// What each nation knows about foreign units.
+    pub contacts: Vec<Vec<Contact>>,
+    pub wars: Vec<War>,
     pub(crate) next_id: u32,
     /// Goes up when `owner` or `province` changes, so the map can be redrawn.
     #[serde(skip)]
@@ -38,6 +52,14 @@ pub struct Game {
     /// Payments since the interface last took them, to show on the map.
     #[serde(skip)]
     pub payments: Vec<Payment>,
+    /// Shots and explosions since the interface last took them.
+    #[serde(skip)]
+    pub shots: Vec<Shot>,
+    /// Every jammer that is on: owner, place and reach in km.
+    #[serde(skip)]
+    pub jammers: Vec<(u8, Vec3, f32)>,
+    #[serde(skip)]
+    pub(crate) road_map: Vec<bool>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -46,6 +68,13 @@ pub struct Nation {
     pub color: Rgb,
     pub ai: bool,
     pub started: bool,
+    /// Lost its last city in a war.
+    pub fallen: bool,
+    /// Units raised so far of each kind, for their names.
+    pub(crate) raised: Vec<u32>,
+    pub kills: u32,
+    pub losses: u32,
+    pub intercepted: u32,
     pub money: f64,
     pub cells: u32,
     pub this_month: Ledger,
@@ -63,6 +92,7 @@ pub struct Ledger {
     pub tariffs: f64,
     pub upkeep: f64,
     pub security: f64,
+    pub military: f64,
     pub building: f64,
     pub expansion: f64,
 }
@@ -70,7 +100,7 @@ pub struct Ledger {
 impl Ledger {
     /// The regular result, without one-off spending.
     pub fn running(&self) -> f64 {
-        self.taxes + self.trade + self.tariffs + self.upkeep + self.security
+        self.taxes + self.trade + self.tariffs + self.upkeep + self.security + self.military
     }
     pub fn total(&self) -> f64 {
         self.running() + self.building + self.expansion
@@ -317,6 +347,41 @@ pub enum Command {
     AutoRoads {
         on: bool,
     },
+    /// Raises a unit. The cell only matters for units that can't move.
+    Raise {
+        city: u32,
+        kind: usize,
+        cell: Option<u32>,
+    },
+    CancelRaise {
+        job: usize,
+    },
+    Order {
+        units: Vec<u32>,
+        order: Order,
+    },
+    Behave {
+        units: Vec<u32>,
+        plan: Behaviour,
+    },
+    /// Pays for the next training tier.
+    Drill {
+        units: Vec<u32>,
+    },
+    Group {
+        units: Vec<u32>,
+        on: bool,
+    },
+    Disband {
+        units: Vec<u32>,
+    },
+    DeclareWar {
+        nation: u8,
+    },
+    /// Offers peace or accepts an offer.
+    OfferPeace {
+        nation: u8,
+    },
 }
 
 pub type Done = Result<(), String>;
@@ -330,6 +395,11 @@ impl Game {
             color,
             ai,
             started: false,
+            fallen: false,
+            raised: Vec::new(),
+            kills: 0,
+            losses: 0,
+            intercepted: 0,
             money: content.rules.start_money,
             cells: 0,
             this_month: Ledger::default(),
@@ -342,6 +412,15 @@ impl Game {
             nations.push(nation(&r.name, r.color, true));
         }
         Self {
+            contacts: vec![Vec::new(); nations.len()],
+            units: Vec::new(),
+            jobs: Vec::new(),
+            missiles: Vec::new(),
+            wars: Vec::new(),
+            shots: Vec::new(),
+            jammers: Vec::new(),
+            road_map: vec![false; n],
+            step: 0,
             world,
             tick: 0,
             rng: Rng::new(seed ^ 0xd077ed),
@@ -371,6 +450,9 @@ impl Game {
         }
         if !matches!(command, Command::Start { .. }) && !self.nations[nation as usize].started {
             return Err("Choose a landing site first".into());
+        }
+        if self.nations[nation as usize].fallen {
+            return Err("Your nation has fallen".into());
         }
         match command {
             Command::Start { cell } => self.start(nation, cell),
@@ -418,19 +500,86 @@ impl Game {
                 self.nations[nation as usize].auto_roads = on;
                 Ok(())
             }
+            Command::Raise { city, kind, cell } => self.raise(nation, city, kind, cell),
+            Command::CancelRaise { job } => {
+                let city = self.jobs.get(job).ok_or("No such order")?.city;
+                self.own_city(nation, city)?;
+                let k = &self.content.units[self.jobs[job].kind];
+                // What has been spent on it so far is lost.
+                let back = k.cost * (1.0 - self.jobs[job].done / k.build_days).max(0.0);
+                self.jobs.remove(job);
+                let n = &mut self.nations[nation as usize];
+                n.money += back;
+                n.this_month.military += back;
+                Ok(())
+            }
+            Command::Order { units, order } => self.order(nation, &units, order),
+            Command::Behave { units, plan } => self.behave(nation, &units, plan),
+            Command::Drill { units } => self.drill(nation, &units),
+            Command::Group { units, on } => self.group(nation, &units, on),
+            Command::Disband { units } => self.disband(nation, &units),
+            Command::DeclareWar { nation: on } => self.declare_war(nation, on),
+            Command::OfferPeace { nation: to } => self.offer_peace(nation, to),
         }
     }
 
     /// One hour passes.
     pub fn step(&mut self) {
+        for _ in 0..STEPS_PER_HOUR {
+            self.step_part();
+        }
+    }
+
+    /// Ten minutes pass. Units move and fight at this pace, and the economy
+    /// runs every full hour.
+    pub fn step_part(&mut self) {
+        self.step += 1;
+        self.war_step();
+        if self.step.is_multiple_of(STEPS_PER_HOUR) {
+            self.hour();
+        }
+    }
+
+    fn war_step(&mut self) {
+        if self.units.is_empty() && self.missiles.is_empty() {
+            return;
+        }
+        self.list_jammers();
+        for u in &mut self.units {
+            u.shaken = u.shaken.saturating_sub(1);
+        }
+        self.move_units();
+        self.fly_missiles();
+        // In peace nobody shoots, so a look now and then is enough.
+        if !self.wars.is_empty() {
+            self.sense();
+            self.fight();
+        } else if self.step.is_multiple_of(STEPS_PER_HOUR) {
+            self.sense();
+        }
+        self.bury();
+        if self.step.is_multiple_of(3) {
+            self.use_judgement();
+        }
+    }
+
+    fn hour(&mut self) {
         self.tick += 1;
+        self.resupply();
+        if !self.wars.is_empty() {
+            self.capture();
+            self.bury();
+        }
         self.advance_fronts();
         self.move_vehicles();
         if self.tick.is_multiple_of(HOURS_PER_DAY) {
             self.refresh_borders();
             self.advance_building();
             self.run_cities();
+            self.refresh_roads();
+            self.run_military();
             self.think();
+            self.plan_wars();
             if self.day().is_multiple_of(5) {
                 self.connect_roads();
             }
@@ -488,8 +637,8 @@ impl Game {
             text,
             cell,
         });
-        if self.events.len() > 200 {
-            self.events.drain(..50);
+        if self.events.len() > 400 {
+            self.events.drain(..100);
         }
     }
 

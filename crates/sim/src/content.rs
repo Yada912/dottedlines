@@ -60,6 +60,8 @@ pub enum Role {
     Center,
     Port,
     Industry,
+    /// Raises and supports units.
+    Military,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -76,6 +78,8 @@ pub struct BuildingKind {
     pub vehicle: Option<usize>,
     pub vehicles_per_size: u32,
     pub facilities_comfort: f64,
+    /// Units per size level.
+    pub supports: u32,
     /// Goods per day and size level.
     pub inputs: Vec<(usize, f64)>,
     pub outputs: Vec<(usize, f64)>,
@@ -116,12 +120,13 @@ pub struct VehicleKind {
 pub struct Rules {
     pub start_money: f64,
     pub start_radius: u32,
-    pub hours_per_second: [f64; 4],
+    pub hours_per_second: [f64; 5],
     pub land: LandRules,
     pub city: CityRules,
     pub trade: TradeRules,
     pub road: RoadRules,
     pub ai: AiRules,
+    pub war: WarRules,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LandRules {
@@ -157,6 +162,166 @@ pub struct RoadRules {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AiRules {
     pub think_days: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct WarRules {
+    pub march_off_road: f64,
+    pub resupply_days: f64,
+    pub repair_days: f64,
+    pub base_km: f32,
+    pub jam_strength: f64,
+    pub lost_after_hours: u64,
+    pub satellite_years: f64,
+    pub orbit_hours: f64,
+    pub ai_first_war_year: u64,
+    pub ai_war_chance: f32,
+    pub tiers: Vec<Tier>,
+    /// What each side of a skirmish starts with: unit id and how many.
+    pub skirmish: BTreeMap<String, usize>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Tier {
+    pub name: String,
+    pub hit: f64,
+    pub dodge: f64,
+    pub initiative_km: f32,
+    pub cost: f64,
+    pub days: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Domain {
+    Land,
+    Sea,
+    Sub,
+    Air,
+    Orbit,
+    /// Only as a weapon's target.
+    Missile,
+    Ballistic,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Class {
+    Infantry,
+    Armour,
+    Artillery,
+    AirDefence,
+    Electronic,
+    Radar,
+    MissileSite,
+    Warship,
+    Carrier,
+    Transport,
+    Submarine,
+    Fighter,
+    Bomber,
+    Support,
+    Satellite,
+}
+
+impl Class {
+    pub fn name(self) -> &'static str {
+        match self {
+            Class::Infantry => "Infantry",
+            Class::Armour => "Armour",
+            Class::Artillery => "Artillery",
+            Class::AirDefence => "Air defence",
+            Class::Electronic => "Jamming",
+            Class::Radar => "Radar",
+            Class::MissileSite => "Missile sites",
+            Class::Warship => "Warships",
+            Class::Carrier => "Carriers",
+            Class::Transport => "Transports",
+            Class::Submarine => "Submarines",
+            Class::Fighter => "Fighters",
+            Class::Bomber => "Bombers",
+            Class::Support => "Support aircraft",
+            Class::Satellite => "Satellites",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Guidance {
+    #[default]
+    None,
+    Radar,
+    AntiRadar,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Weapon {
+    #[serde(default)]
+    pub id: String,
+    pub name: String,
+    pub targets: Vec<Domain>,
+    pub range_km: f32,
+    pub damage: f64,
+    pub hit: f64,
+    pub reload_hours: f64,
+    /// 0 never runs out.
+    #[serde(default)]
+    pub magazine: u16,
+    /// 0 hits at once; anything else flies there.
+    #[serde(default)]
+    pub flight_kmh: f64,
+    #[serde(default)]
+    pub guidance: Guidance,
+    #[serde(default)]
+    pub ballistic: bool,
+    #[serde(default)]
+    pub nuclear: bool,
+    #[serde(default)]
+    pub blast_km: f32,
+    #[serde(default)]
+    pub strategic: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct UnitKind {
+    pub id: String,
+    pub name: String,
+    pub domain: Domain,
+    pub class: Class,
+    /// Index into the buildings.
+    pub from: usize,
+    pub cost: f64,
+    pub build_days: f64,
+    pub upkeep_per_year: f64,
+    pub repair_cost: f64,
+    pub hp: f64,
+    pub speed_kmh: f64,
+    pub range_km: f64,
+    /// Indices into the weapons.
+    pub weapons: Vec<usize>,
+    pub sight_km: f32,
+    pub radar_air_km: f32,
+    pub radar_sea_km: f32,
+    pub radar_land_km: f32,
+    pub sonar_km: f32,
+    pub esm_km: f32,
+    pub jam_km: f32,
+    pub signature: f32,
+    pub captures: bool,
+    pub amphibious: bool,
+    pub lift: usize,
+    pub hangar: usize,
+    pub carrier_capable: bool,
+    pub ai_weight: u32,
+}
+
+impl UnitKind {
+    pub fn has_radar(&self) -> bool {
+        self.radar_air_km + self.radar_sea_km + self.radar_land_km > 0.0
+    }
+    pub fn emits(&self) -> bool {
+        self.has_radar() || self.jam_km > 0.0
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -198,6 +363,8 @@ pub struct Content {
     pub terrain: Vec<Terrain>,
     pub buildings: Vec<BuildingKind>,
     pub vehicles: Vec<VehicleKind>,
+    pub weapons: Vec<Weapon>,
+    pub units: Vec<UnitKind>,
     pub rules: Rules,
     pub names: Names,
     /// Only for the new game screen, so saves leave them out.
@@ -270,12 +437,65 @@ struct RawBuilding {
     #[serde(default)]
     facilities_comfort: f64,
     #[serde(default)]
+    supports: u32,
+    #[serde(default)]
     inputs: BTreeMap<String, f64>,
     #[serde(default)]
     outputs: BTreeMap<String, f64>,
 }
 
-const FILES: [&str; 6] = [
+fn one() -> f32 {
+    1.0
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawUnit {
+    name: String,
+    domain: Domain,
+    class: Class,
+    from: String,
+    cost: f64,
+    build_days: f64,
+    upkeep_per_year: f64,
+    repair_cost: f64,
+    hp: f64,
+    speed_kmh: f64,
+    #[serde(default)]
+    range_km: f64,
+    weapons: Vec<String>,
+    #[serde(default)]
+    sight_km: f32,
+    #[serde(default)]
+    radar_air_km: f32,
+    #[serde(default)]
+    radar_sea_km: f32,
+    #[serde(default)]
+    radar_land_km: f32,
+    #[serde(default)]
+    sonar_km: f32,
+    #[serde(default)]
+    esm_km: f32,
+    #[serde(default)]
+    jam_km: f32,
+    #[serde(default = "one")]
+    signature: f32,
+    #[serde(default)]
+    captures: bool,
+    #[serde(default)]
+    amphibious: bool,
+    #[serde(default)]
+    lift: usize,
+    #[serde(default)]
+    hangar: usize,
+    #[serde(default)]
+    carrier_capable: bool,
+    #[serde(default)]
+    ai_weight: u32,
+}
+
+const FILES: [&str; 8] = [
+    "weapons",
+    "units",
     "goods",
     "terrain",
     "buildings",
@@ -284,6 +504,47 @@ const FILES: [&str; 6] = [
     "names",
 ];
 
+/// A folder in `mods`, whether it is on or not.
+#[derive(Clone, Debug)]
+pub struct ModInfo {
+    pub folder: PathBuf,
+    pub name: String,
+    pub description: String,
+    pub enabled: bool,
+}
+
+/// Every mod in `root/mods`, in the order they load.
+pub fn installed_mods(root: &Path) -> Vec<ModInfo> {
+    let mut all = Vec::new();
+    for folder in list(&root.join("mods")) {
+        let Ok(about) = read(&folder.join("mod.toml")) else {
+            continue;
+        };
+        let text = |key: &str| about.get(key).and_then(Value::as_str).map(str::to_owned);
+        let plain = folder.file_name().unwrap_or_default().to_string_lossy();
+        all.push(ModInfo {
+            name: text("name").unwrap_or_else(|| plain.into_owned()),
+            description: text("description").unwrap_or_default(),
+            enabled: about.get("enabled").and_then(Value::as_bool) != Some(false),
+            folder,
+        });
+    }
+    all
+}
+
+/// Turns a mod on or off in its own `mod.toml` and leaves the rest as it is.
+pub fn switch_mod(folder: &Path, on: bool) -> Result<(), String> {
+    let path = folder.join("mod.toml");
+    let fail = |e: std::io::Error| format!("{}: {e}", path.display());
+    let old = std::fs::read_to_string(&path).map_err(fail)?;
+    let line = format!("enabled = {on}");
+    let is_switch = |l: &str| l.split('=').next().is_some_and(|k| k.trim() == "enabled");
+    let mut new: Vec<&str> = old.lines().filter(|l| !is_switch(l)).collect();
+    let at = old.lines().position(is_switch).unwrap_or(0);
+    new.insert(at.min(new.len()), &line);
+    std::fs::write(&path, new.join("\n") + "\n").map_err(fail)
+}
+
 impl Content {
     /// Loads `root/data` and every enabled mod in `root/mods`.
     pub fn load(root: &Path) -> Result<Self, String> {
@@ -291,15 +552,14 @@ impl Content {
         let mut mods = Vec::new();
         for dir in list(&root.join("mods")) {
             let about = dir.join("mod.toml");
-            if !about.is_file() {
-                continue;
+            if about.is_file() {
+                read(&about)?;
             }
-            let about = read(&about)?;
-            if about.get("enabled").and_then(Value::as_bool) != Some(false) {
-                let name = about.get("name").and_then(Value::as_str);
-                let folder = dir.file_name().unwrap_or_default().to_string_lossy();
-                mods.push(name.unwrap_or(&folder).to_owned());
-                folders.push(dir);
+        }
+        for m in installed_mods(root) {
+            if m.enabled {
+                mods.push(m.name);
+                folders.push(m.folder);
             }
         }
 
@@ -326,12 +586,16 @@ impl Content {
 
     fn build(mut merged: BTreeMap<&str, Table>) -> Result<Self, String> {
         let mut take = |file: &str| merged.remove(file).unwrap_or_default();
-        let raw_goods: Vec<(String, RawGood)> = entries("goods", take("goods"))?;
-        let mut raw_terrain: Vec<(String, RawTerrain)> = entries("terrain", take("terrain"))?;
+        let raw_goods: Vec<(String, RawGood)> =
+            entries("goods", variants("goods", take("goods"))?)?;
+        let mut raw_terrain: Vec<(String, RawTerrain)> =
+            entries("terrain", variants("terrain", take("terrain"))?)?;
         raw_terrain.sort_by_key(|(_, t)| -t.priority);
-        let raw_buildings: Vec<(String, RawBuilding)> = entries("buildings", take("buildings"))?;
+        let raw_buildings: Vec<(String, RawBuilding)> =
+            entries("buildings", variants("buildings", take("buildings"))?)?;
         let mut vehicles = Vec::new();
-        for (id, v) in entries::<VehicleKind>("vehicles", take("vehicles"))? {
+        for (id, v) in entries::<VehicleKind>("vehicles", variants("vehicles", take("vehicles"))?)?
+        {
             vehicles.push(VehicleKind { id, ..v });
         }
 
@@ -414,8 +678,70 @@ impl Content {
                 vehicle,
                 vehicles_per_size: b.vehicles_per_size,
                 facilities_comfort: b.facilities_comfort,
+                supports: b.supports,
                 inputs: amounts("buildings", &b.inputs)?,
                 outputs: amounts("buildings", &b.outputs)?,
+            });
+        }
+
+        let mut weapons = Vec::new();
+        for (id, w) in entries::<Weapon>("weapons", variants("weapons", take("weapons"))?)? {
+            weapons.push(Weapon { id, ..w });
+        }
+        let mut units = Vec::new();
+        for (id, u) in entries::<RawUnit>("units", variants("units", take("units"))?)? {
+            let from = buildings.iter().position(|b| b.id == u.from);
+            let from = from.ok_or_else(|| {
+                format!(
+                    "units.toml, [{id}]: there is no building called \"{}\"",
+                    u.from
+                )
+            })?;
+            let mut arms = Vec::new();
+            for w in &u.weapons {
+                let i = weapons.iter().position(|x| x.id == *w);
+                arms.push(i.ok_or_else(|| {
+                    format!("units.toml, [{id}]: there is no weapon called \"{w}\"")
+                })?);
+            }
+            if matches!(u.domain, Domain::Missile | Domain::Ballistic) {
+                return Err(format!(
+                    "units.toml, [{id}]: this domain is only for weapons"
+                ));
+            }
+            if u.hp.is_nan() || u.hp <= 0.0 || (u.domain == Domain::Air && u.speed_kmh <= 0.0) {
+                return Err(format!(
+                    "units.toml, [{id}]: hp and an aircraft's speed must be above 0"
+                ));
+            }
+            units.push(UnitKind {
+                id,
+                name: u.name,
+                domain: u.domain,
+                class: u.class,
+                from,
+                cost: u.cost,
+                build_days: u.build_days.max(1.0),
+                upkeep_per_year: u.upkeep_per_year,
+                repair_cost: u.repair_cost,
+                hp: u.hp,
+                speed_kmh: u.speed_kmh.max(0.0),
+                range_km: u.range_km,
+                weapons: arms,
+                sight_km: u.sight_km,
+                radar_air_km: u.radar_air_km,
+                radar_sea_km: u.radar_sea_km,
+                radar_land_km: u.radar_land_km,
+                sonar_km: u.sonar_km,
+                esm_km: u.esm_km,
+                jam_km: u.jam_km,
+                signature: u.signature,
+                captures: u.captures,
+                amphibious: u.amphibious,
+                lift: u.lift,
+                hangar: u.hangar,
+                carrier_capable: u.carrier_capable,
+                ai_weight: u.ai_weight,
             });
         }
 
@@ -433,12 +759,25 @@ impl Content {
         if names.nations.is_empty() || names.city_start.is_empty() || names.city_end.is_empty() {
             return Err("names.toml: every list of names needs at least one entry".into());
         }
+        let rules: Rules = parse("rules", Value::Table(take("rules")))?;
+        if rules.war.tiers.is_empty() {
+            return Err("rules.toml: war needs at least one tier".into());
+        }
+        for id in rules.war.skirmish.keys() {
+            if !units.iter().any(|u| u.id == *id) {
+                return Err(format!(
+                    "rules.toml, [war.skirmish]: there is no unit called \"{id}\""
+                ));
+            }
+        }
         Ok(Self {
             goods,
             terrain,
             buildings,
             vehicles,
-            rules: parse("rules", Value::Table(take("rules")))?,
+            weapons,
+            units,
+            rules,
             names,
             maps: Vec::new(),
             mods: Vec::new(),
@@ -466,6 +805,31 @@ fn entries<T: serde::de::DeserializeOwned>(
             Ok((id, parsed))
         })
         .collect()
+}
+
+/// Fills in entries that say `like = "other"` with the other's fields. A
+/// variant can build on another variant.
+fn variants(file: &str, table: Table) -> Result<Table, String> {
+    let mut out = Table::new();
+    for id in table.keys() {
+        let mut chain = vec![id.as_str()];
+        while let Some(base) = table[chain[chain.len() - 1]].get("like") {
+            let base = base.as_str().unwrap_or_default();
+            if !table.contains_key(base) || chain.contains(&base) {
+                return Err(format!("{file}.toml, [{id}]: can't be like \"{base}\""));
+            }
+            chain.push(base);
+        }
+        let mut whole = Table::new();
+        for part in chain.iter().rev() {
+            if let Value::Table(t) = &table[*part] {
+                merge(&mut whole, t.clone());
+            }
+        }
+        whole.remove("like");
+        out.insert(id.clone(), Value::Table(whole));
+    }
+    Ok(out)
 }
 
 fn parse<T: serde::de::DeserializeOwned>(file: &str, v: Value) -> Result<T, String> {

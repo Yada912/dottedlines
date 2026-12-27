@@ -1,6 +1,6 @@
 //! Whole-game checks that run against the real data files.
 
-use dl_sim::content::Role;
+use dl_sim::content::{Role, installed_mods, switch_mod};
 use dl_sim::game::{NOBODY, PLAYER, Place};
 use dl_sim::worldgen::MapSpec;
 use dl_sim::{Command, Content, Game, Shape, World};
@@ -286,28 +286,52 @@ fn nations_can_only_order_their_own() {
     );
 }
 
-#[test]
-fn the_sample_mod_changes_ships() {
-    let dir = std::env::temp_dir().join(format!("dottedlines-mod-{}", std::process::id()));
-    let copy = |from: &str, to: &str, swap: bool| {
-        let to = dir.join(to);
-        std::fs::create_dir_all(&to).unwrap();
-        for f in std::fs::read_dir(root().join(from)).unwrap().flatten() {
+/// A copy of the game's data with one of the sample mods switched on.
+fn with_mod(name: &str) -> Content {
+    let dir = std::env::temp_dir().join(format!("dottedlines-{name}-{}", std::process::id()));
+    for folder in ["data".to_owned(), format!("mods/{name}")] {
+        std::fs::create_dir_all(dir.join(&folder)).unwrap();
+        for f in std::fs::read_dir(root().join(&folder)).unwrap().flatten() {
             if f.path().is_file() {
-                let mut text = std::fs::read_to_string(f.path()).unwrap();
-                if swap {
-                    text = text.replace("enabled = false", "enabled = true");
-                }
-                std::fs::write(to.join(f.file_name()), text).unwrap();
+                std::fs::copy(f.path(), dir.join(&folder).join(f.file_name())).unwrap();
             }
         }
-    };
-    copy("data", "data", false);
-    copy("mods/swift-seas", "mods/swift-seas", true);
-    let plain = Content::load(&root()).unwrap();
-    let modded = Content::load(&dir).unwrap();
+    }
+    let found = installed_mods(&dir);
+    assert!(found.len() == 1 && !found[0].enabled && !found[0].description.is_empty());
+    switch_mod(&found[0].folder, true).unwrap();
+    assert_eq!(installed_mods(&dir)[0].name, found[0].name);
+    let content = Content::load(&dir);
     std::fs::remove_dir_all(&dir).unwrap();
+    content.unwrap()
+}
+
+#[test]
+fn the_trade_mod_changes_ships() {
+    let plain = Content::load(&root()).unwrap();
+    let modded = with_mod("swift-seas");
     assert!(modded.vehicles[0].speed_kmh > plain.vehicles[0].speed_kmh);
     assert_eq!(modded.vehicles[0].capacity, plain.vehicles[0].capacity);
     assert_eq!(modded.goods.len(), plain.goods.len() + 1);
+}
+
+#[test]
+fn the_war_mod_adds_units_that_work() {
+    let content = with_mod("coastal-war");
+    let unit = |id: &str| content.units.iter().find(|u| u.id == id).unwrap();
+    assert!(unit("quiet_submarine").signature < unit("submarine").signature);
+    assert_eq!(unit("quiet_submarine").weapons, unit("submarine").weapons);
+    let battery = unit("coastal_battery");
+    assert_eq!(content.buildings[battery.from].id, "navy_yard");
+    let world = World::generate(&spec(Shape::Globe { size: 64 }, 7), &content);
+    let mut g = Game::new(content, world, 7, 1);
+    g.start_skirmish().unwrap();
+    let count = |g: &Game, id: &str| {
+        let mine = g.units.iter().filter(|u| u.owner == 0);
+        mine.filter(|u| g.kind_of(u).id == id).count()
+    };
+    assert_eq!((count(&g, "coastal_battery"), count(&g, "silo")), (2, 0));
+    for _ in 0..24 * 5 {
+        g.step();
+    }
 }

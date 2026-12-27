@@ -1,0 +1,30 @@
+# A new unit: fires from land, needs someone else to find the ships.
+[coastal_battery]
+name = "Coastal missile battery"
+domain = "land"
+class = "missile_site"
+from = "navy_yard"
+cost = 1700
+build_days = 28
+upkeep_per_year = 210
+repair_cost = 800
+hp = 60
+speed_kmh = 14
+weapons = ["coastal_missile"]
+sight_km = 40
+radar_sea_km = 120
+esm_km = 200
+ai_weight = 2
+
+# A variant: the attack submarine, but quieter, slower and dearer.
+[quiet_submarine]
+like = "submarine"
+name = "Quiet attack submarine"
+cost = 7400
+upkeep_per_year = 950
+speed_kmh = 22
+signature = 0.35
+
+# A change to a unit that is already in the game.
+[corvette]
+weapons = ["ship_gun", "ship_missile", "close_in"]

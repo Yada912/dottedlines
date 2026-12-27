@@ -1,0 +1,53 @@
+# dottedlines
+
+Strategy game in Rust. `crates/sim` is the whole game without graphics,
+`crates/game` is the window (egui, OpenGL). Numbers and content are in `data`.
+
+## Find things cheaply
+
+1. Read `docs/graph.md` first. It lists every module, its functions and its links.
+2. `grep -n "fn name"` in the one module it points to, then read only that part.
+3. The header of each file in `data` explains its fields. Don't search the code
+   for what a field means.
+
+Don't read whole source files, `Cargo.lock` or `data/maps`.
+
+## Rules the code depends on
+
+- The same commands must give the same game. In `sim`: no clock, no `HashMap`
+  iteration, no randomness except `self.rng`.
+- Players and computer nations change the game only through `Game::apply`.
+- Units act on `contacts` (what their nation has found), never on enemy units
+  directly. Anything else breaks the fog of war.
+- New numbers go in `data`, so mods can change them.
+- Changing a saved struct changes the save format: raise the number in `save.rs`.
+- One `step_part` is ten minutes (war), one `step` is an hour (economy).
+
+## Recipes
+
+- **Unit, weapon, building or good:** only `data`. `like = "id"` makes a variant.
+- **Unit ability:** field in `RawUnit` and `UnitKind` (`content.rs`), use it in
+  `units.rs`, `sense.rs` or `combat.rs`, show it in `forces.rs`, explain it in the
+  header of `data/units.toml`.
+- **Command:** variant in `Command` and its arm in `apply` (`game.rs`), the work in
+  the module it belongs to, a button in `forces.rs` or `hud.rs`, a test.
+- **Class of unit:** `Class` in `content.rs`, a symbol in `symbols.rs`.
+- **Panel:** `hud.rs` for economy, `forces.rs` for military, widgets in `style.rs`.
+- **Start situation:** `scenario.rs`; its forces are in `data/rules.toml`.
+
+## Check
+
+```
+cargo test -p dl-sim --test war        # only the file you touched
+cargo fmt --all && cargo clippy --all-targets -- -D warnings
+cargo run -p dl-sim --example graph    # after adding or renaming public items
+cargo run --release -p dl-sim --example balance -- 5 1   # after changing numbers
+```
+
+Run the whole `cargo test` once, before a push. To look at the game, start it with
+`cargo run --release` and press Skirmish.
+
+## Style
+
+Short words in the interface and in comments. A comment says why, not what. No new
+crates for something the standard library or a few lines can do.

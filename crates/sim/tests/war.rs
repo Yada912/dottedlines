@@ -1,0 +1,498 @@
+//! Units, detection, missiles, landings and conquest on the real data files.
+
+use dl_sim::combat::ShotKind;
+use dl_sim::content::Role;
+use dl_sim::game::{Building, NOBODY, PLAYER};
+use dl_sim::units::{Behaviour, Host, Movement, Order, Radar, WhenLow};
+use dl_sim::worldgen::MapSpec;
+use dl_sim::{Command, Content, Game, Shape, World};
+use std::path::Path;
+
+/// Two nations with a city each. The rival never thinks for itself.
+struct War {
+    g: Game,
+    home: u32,
+    enemy: u32,
+}
+
+fn new_game(seed: u64) -> Game {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let content = Content::load(&root).unwrap();
+    let spec = MapSpec {
+        name: "Test".into(),
+        shape: Shape::Globe { size: 32 },
+        cell_km: 70.0,
+        seed,
+        land: 0.36,
+        lon_range: [-180.0, 180.0],
+        lat_range: [-90.0, 90.0],
+        heights: None,
+        straits: Vec::new(),
+    };
+    let world = World::generate(&spec, &content);
+    Game::new(content, world, seed, 1)
+}
+
+/// Finds two coastal places on one landmass, `gap` cells apart.
+fn setup(gap: f32) -> War {
+    let mut g = new_game(3);
+    g.nations[1].ai = false;
+    let n = g.owner.len() as u32;
+    let coast: Vec<u32> = (0..n)
+        .filter(|&c| g.world.is_coast(c) && g.can_start(c).is_ok())
+        .collect();
+    let (a, b) = coast
+        .iter()
+        .flat_map(|&a| coast.iter().map(move |&b| (a, b)))
+        .find(|&(a, b)| {
+            let d = g.world.grid.dist(a, b);
+            let w = &g.world;
+            w.region[a as usize] == w.region[b as usize]
+                && (gap..gap + 3.0).contains(&d)
+                && w.sea_at(a) == w.sea_at(b)
+                && w.region_size[w.sea_at(a).unwrap() as usize] > 500
+        })
+        .unwrap();
+    for (nation, cell) in [(0u8, a), (1, b)] {
+        // The rival is not placed automatically, so that the test chooses where.
+        g.nations[nation as usize].money = 1e7;
+        g.nations[0].ai = true;
+        g.apply(nation, Command::Start { cell }).unwrap();
+        g.nations[0].ai = false;
+        g.apply(nation, Command::FoundCity { cell }).unwrap();
+        let city = g.cities.len() - 1;
+        for kind in 0..g.content.buildings.len() {
+            let k = &g.content.buildings[kind];
+            if k.role == Role::Military || k.role == Role::Port {
+                g.cities[city].buildings.push(Building {
+                    kind,
+                    cell,
+                    size: 4,
+                    facilities: 2,
+                    work: None,
+                });
+            }
+        }
+    }
+    War {
+        g,
+        home: a,
+        enemy: b,
+    }
+}
+
+impl War {
+    fn put(&mut self, nation: u8, kind: &str, cell: u32) -> u32 {
+        let kind = self.kind(kind);
+        self.g.add_unit(nation, nation as u32, kind, cell)
+    }
+    fn kind(&self, id: &str) -> usize {
+        self.g
+            .content
+            .units
+            .iter()
+            .position(|u| u.id == id)
+            .unwrap()
+    }
+    fn order(&mut self, unit: u32, order: Order) {
+        self.g
+            .apply(
+                PLAYER,
+                Command::Order {
+                    units: vec![unit],
+                    order,
+                },
+            )
+            .unwrap();
+    }
+    fn plan(&mut self, nation: u8, unit: u32, plan: Behaviour) {
+        self.g
+            .apply(
+                nation,
+                Command::Behave {
+                    units: vec![unit],
+                    plan,
+                },
+            )
+            .unwrap();
+    }
+    fn hours(&mut self, n: u32) {
+        for _ in 0..n {
+            self.g.step();
+        }
+    }
+    fn fight(&mut self) {
+        self.g
+            .apply(PLAYER, Command::DeclareWar { nation: 1 })
+            .unwrap();
+    }
+    fn land_near(&self, cell: u32, far: f32) -> u32 {
+        let w = &self.g.world;
+        let near = w.grid.within(cell, 14).into_iter();
+        near.filter(|&c| !w.is_water(c) && w.region[c as usize] == w.region[cell as usize])
+            .min_by_key(|&c| ((w.grid.dist(c, cell) - far).abs() * 100.0) as u32)
+            .unwrap()
+    }
+}
+
+#[test]
+fn units_are_raised_trained_and_grouped() {
+    let mut w = setup(9.0);
+    let kind = w.kind("tanks");
+    let before = w.g.nations[0].money;
+    for _ in 0..2 {
+        w.g.apply(
+            PLAYER,
+            Command::Raise {
+                city: 0,
+                kind,
+                cell: None,
+            },
+        )
+        .unwrap();
+    }
+    assert!(w.g.nations[0].money < before - 2000.0);
+    w.hours(30 * 24);
+    assert_eq!(w.g.units.len(), 2);
+    let ids: Vec<u32> = w.g.units.iter().map(|u| u.id).collect();
+    for tier in 1..=3 {
+        w.g.apply(PLAYER, Command::Drill { units: ids.clone() })
+            .unwrap();
+        w.hours(70 * 24);
+        assert!(w.g.units.iter().all(|u| u.tier == tier));
+    }
+    assert!(
+        w.g.apply(PLAYER, Command::Drill { units: ids.clone() })
+            .is_err()
+    );
+    w.g.apply(
+        PLAYER,
+        Command::Group {
+            units: ids.clone(),
+            on: true,
+        },
+    )
+    .unwrap();
+    assert!(w.g.units[0].group.is_some());
+    assert_eq!(w.g.units[0].group, w.g.units[1].group);
+    assert!(w.g.apply(1, Command::Disband { units: ids }).is_err());
+}
+
+#[test]
+fn rough_ground_is_slower_and_peace_closes_borders() {
+    let mut w = setup(9.0);
+    let u = w.put(0, "tanks", w.home);
+    let unit = w.g.unit(u).unwrap();
+    let pace = |id: &str| {
+        let t = w.g.content.terrain.iter().position(|t| t.id == id).unwrap();
+        let c = (0..w.g.owner.len())
+            .find(|&c| w.g.world.terrain[c] as usize == t && w.g.owner[c] == NOBODY);
+        c.map(|c| w.g.pace(unit, c as u32).unwrap())
+    };
+    assert!(pace("mountain").unwrap() > 2.0 * pace("grassland").unwrap());
+    let sea = (0..w.g.owner.len() as u32)
+        .find(|&c| w.g.world.is_water(c))
+        .unwrap();
+    assert!(w.g.pace(unit, sea).is_none());
+    let order = Order::Move(w.enemy);
+    let go = Command::Order {
+        units: vec![u],
+        order,
+    };
+    assert!(w.g.apply(PLAYER, go.clone()).is_err());
+    w.fight();
+    w.g.apply(PLAYER, go).unwrap();
+}
+
+#[test]
+fn fog_radar_listening_and_jamming() {
+    let mut w = setup(9.0);
+    let quiet = Behaviour {
+        initiative: false,
+        ..Behaviour::default()
+    };
+    // An aircraft about 210 km from a radar with a reach of 480 km.
+    let radar = w.put(0, "radar_station", w.home);
+    let spot = w.land_near(w.home, 5.0);
+    let plane = w.put(1, "bomber", spot);
+    let i = w.g.units.iter().position(|u| u.id == plane).unwrap();
+    w.g.units[i].based = None;
+    w.g.units[i].order = Order::Patrol(spot);
+    w.plan(
+        1,
+        plane,
+        Behaviour {
+            radar: Radar::Off,
+            ..quiet
+        },
+    );
+    w.fight();
+    let sees = |w: &War| {
+        w.g.contacts[0]
+            .iter()
+            .any(|c| c.unit == plane && c.seen == w.g.step)
+    };
+    w.g.step_part();
+    assert!(sees(&w), "radar sees the bomber");
+    w.plan(
+        0,
+        radar,
+        Behaviour {
+            radar: Radar::Off,
+            ..quiet
+        },
+    );
+    w.g.step_part();
+    assert!(!sees(&w), "without radar it is out of sight");
+    assert!(
+        w.g.contacts[0].iter().any(|c| c.unit == plane),
+        "but not forgotten yet"
+    );
+
+    // The switched-on radar gives itself away to a distant listener.
+    w.plan(
+        0,
+        radar,
+        Behaviour {
+            radar: Radar::On,
+            ..quiet
+        },
+    );
+    let far = w.land_near(w.home, 5.5);
+    w.put(1, "jammer_company", far);
+    w.g.step_part();
+    let heard = w.g.contacts[1].iter().find(|c| c.unit == radar).unwrap();
+    assert!(heard.error > 0.0 && heard.kind.is_none());
+
+    let clear = w.g.clear_air(0, w.g.unit(plane).unwrap().pos);
+    assert!(clear < 0.5, "the jammer blinds radar near it: {clear}");
+}
+
+#[test]
+fn troops_board_a_ship_and_land() {
+    let mut w = setup(9.0);
+    let ship = w.put(0, "landing_ship", w.home);
+    let troops = w.put(0, "marines", w.home);
+    let army = w.put(0, "infantry", w.home);
+    w.order(troops, Order::Board(ship));
+    w.order(army, Order::Board(ship));
+    w.hours(12);
+    assert_eq!(w.g.unit(troops).unwrap().aboard, Some(ship));
+    assert!(
+        w.g.apply(
+            PLAYER,
+            Command::Order {
+                units: vec![ship],
+                order: Order::Land(w.enemy)
+            }
+        )
+        .is_err()
+    );
+    w.fight();
+    let grid = &w.g.world.grid;
+    let beach = grid.within(w.enemy, 4).into_iter().find(|&c| {
+        w.g.world.is_coast(c) && w.g.world.sea_at(c) == w.g.world.sea_at(w.enemy) && c != w.enemy
+    });
+    let beach = beach.unwrap();
+    w.order(ship, Order::Land(beach));
+    w.hours(24 * 5);
+    let t = w.g.unit(troops).unwrap();
+    assert_eq!(t.aboard, None);
+    assert!(w.g.world.grid.dist(t.cell, beach) < 5.0);
+}
+
+#[test]
+fn missiles_fly_and_air_defence_stops_some() {
+    let mut w = setup(9.0);
+    w.fight();
+    let (mut stopped, mut struck) = (0, 0);
+    for guarded in [false, true] {
+        if guarded {
+            for _ in 0..4 {
+                w.put(1, "air_defence", w.enemy);
+            }
+        }
+        for _ in 0..5 {
+            let site = w.put(0, "missile_battery", w.home);
+            // Keep it from moving closer or being resupplied.
+            for _ in 0..4 {
+                let near = w.land_near(w.enemy, 7.0);
+                let i = w.g.units.iter().position(|u| u.id == site).unwrap();
+                (w.g.units[i].cell, w.g.units[i].pos) = (near, w.g.world.grid.pos[near as usize]);
+                w.order(site, Order::Strike(w.enemy));
+                for _ in 0..18 {
+                    w.g.step_part();
+                }
+            }
+            w.g.apply(PLAYER, Command::Disband { units: vec![site] })
+                .unwrap();
+        }
+        let shots = std::mem::take(&mut w.g.shots);
+        let count = |f: fn(&ShotKind) -> bool| shots.iter().filter(|s| f(&s.kind)).count();
+        let blasts = count(|k| matches!(k, ShotKind::Blast(_)));
+        if guarded {
+            stopped = count(|k| *k == ShotKind::Intercept);
+            assert!(blasts < struck);
+        } else {
+            struck = blasts;
+        }
+    }
+    assert!(struck > 5, "{struck}");
+    assert!(stopped > 3, "{stopped}");
+}
+
+#[test]
+fn aircraft_strike_from_a_carrier_and_return() {
+    let mut w = setup(9.0);
+    let carrier = w.put(0, "carrier", w.home);
+    let plane = w.put(0, "strike_fighter", w.home);
+    let jet = w.put(0, "bomber", w.home);
+    let host = Host::Unit(carrier);
+    w.order(plane, Order::Base(host));
+    assert!(
+        w.g.apply(
+            PLAYER,
+            Command::Order {
+                units: vec![jet],
+                order: Order::Base(host)
+            }
+        )
+        .is_err()
+    );
+    w.hours(3);
+    assert_eq!(w.g.unit(plane).unwrap().based, Some(host));
+    w.fight();
+    let people = w.g.cities[1].population;
+    w.order(plane, Order::Strike(w.enemy));
+    w.hours(10);
+    assert!(w.g.cities[1].population < people);
+    w.order(plane, Order::Hold);
+    w.hours(10);
+    assert_eq!(w.g.unit(plane).unwrap().based, Some(host));
+    // Aircraft go down with their ship.
+    w.g.apply(
+        PLAYER,
+        Command::Disband {
+            units: vec![carrier],
+        },
+    )
+    .unwrap();
+    assert!(w.g.unit(plane).unwrap().based.is_none());
+}
+
+#[test]
+fn submarines_hide_from_everything_but_sonar() {
+    let mut w = setup(9.0);
+    let sea = w.g.world.grid.within(w.home, 4);
+    let sea: Vec<u32> = sea.into_iter().filter(|&c| w.g.world.is_water(c)).collect();
+    let sub = w.put(1, "submarine", *sea.last().unwrap());
+    let plan = Behaviour {
+        initiative: false,
+        ..Behaviour::default()
+    };
+    w.plan(1, sub, plan);
+    w.put(0, "radar_station", w.home);
+    w.g.step();
+    assert!(w.g.contacts[0].is_empty());
+    let at = w.g.unit(sub).unwrap().cell;
+    w.put(0, "frigate", at);
+    w.g.step();
+    assert_eq!(w.g.contacts[0].len(), 1);
+}
+
+#[test]
+fn weak_units_fall_back_or_dig_in() {
+    let mut w = setup(9.0);
+    let spot = w.land_near(w.home, 3.0);
+    let mut ids = Vec::new();
+    for when_low in [WhenLow::FallBack, WhenLow::DigIn] {
+        let u = w.put(0, "tanks", spot);
+        let i = w.g.units.len() - 1;
+        w.g.units[i].hp *= 0.2;
+        w.plan(
+            0,
+            u,
+            Behaviour {
+                when_low,
+                movement: Movement::Covered,
+                ..Behaviour::default()
+            },
+        );
+        ids.push(u);
+    }
+    w.hours(24 * 4);
+    assert_eq!(w.g.unit(ids[0]).unwrap().cell, w.home);
+    let dug = w.g.unit(ids[1]).unwrap();
+    assert!(dug.cell == spot && dug.dug > 0.9);
+}
+
+#[test]
+fn an_army_takes_a_city_and_the_nation_falls() {
+    let mut w = setup(9.0);
+    w.fight();
+    let army: Vec<u32> = (0..4).map(|_| w.put(0, "tanks", w.home)).collect();
+    w.put(1, "infantry", w.enemy);
+    let order = Order::Move(w.enemy);
+    w.g.apply(PLAYER, Command::Order { units: army, order })
+        .unwrap();
+    for _ in 0..60 {
+        w.hours(24);
+        if w.g.nations[1].fallen {
+            break;
+        }
+        let ids: Vec<u32> =
+            w.g.units
+                .iter()
+                .filter(|u| u.owner == 0)
+                .map(|u| u.id)
+                .collect();
+        let _ = w.g.apply(PLAYER, Command::Order { units: ids, order });
+    }
+    assert!(w.g.nations[1].fallen);
+    assert_eq!(w.g.cities[1].owner, 0);
+    assert!(w.g.owner.iter().all(|&o| o != 1));
+    assert!(w.g.wars.is_empty());
+    w.hours(24 * 40);
+}
+
+#[test]
+fn wars_replay_and_save_exactly() {
+    let mut w = setup(9.0);
+    w.fight();
+    for kind in [
+        "tanks",
+        "artillery",
+        "fighter",
+        "strike_fighter",
+        "frigate",
+        "air_defence",
+        "recon_satellite",
+    ] {
+        w.put(0, kind, w.home);
+        w.put(1, kind, w.enemy);
+    }
+    w.g.nations[1].ai = true;
+    w.hours(100);
+    let mut copy = Game::from_bytes(&w.g.to_bytes().unwrap()).unwrap();
+    w.hours(24 * 20);
+    for _ in 0..24 * 20 {
+        copy.step();
+    }
+    assert!(w.g.to_bytes().unwrap() == copy.to_bytes().unwrap());
+    assert!(w.g.nations[0].kills + w.g.nations[1].kills > 0);
+}
+
+#[test]
+fn a_skirmish_starts_with_armies_at_war() {
+    for seed in 1..4 {
+        let mut g = new_game(seed);
+        g.start_skirmish().unwrap();
+        assert!(g.at_war(0, 1));
+        let count = |o: u8| g.units.iter().filter(|u| u.owner == o).count();
+        assert!(count(0) > 20 && count(0) == count(1));
+        for _ in 0..24 * 10 {
+            g.step();
+        }
+        assert!(g.nations[0].losses + g.nations[1].losses > 0);
+    }
+}

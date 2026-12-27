@@ -2,7 +2,7 @@
 
 start_money = 5000
 start_radius = 3               # cells granted at the landing site
-hours_per_second = [4, 12, 36, 120]  # the four speed settings
+hours_per_second = [0.5, 4, 12, 36, 120]  # the five speed settings
 
 [land]
 claim_cost = 7.0               # per cell, times the terrain's claim multiplier
@@ -33,3 +33,69 @@ max_cells = 34
 
 [ai]
 think_days = 6
+
+[war]
+march_off_road = 1.0           # multiplies how much rough ground slows units
+resupply_days = 3.0            # to refill every magazine at a base
+repair_days = 30.0             # from wreck to full, at facilities level 1
+base_km = 160                  # how close to a base counts as being at it
+jam_strength = 0.55            # how much one jammer cuts radar and guidance
+lost_after_hours = 60          # forget a contact nobody has seen for this long
+satellite_years = 4
+orbit_hours = 9.0              # one turn around the world
+ai_first_war_year = 3          # computer nations keep the peace until then
+ai_war_chance = 0.03           # per nation and month
+
+# Training. `cost` is a share of the unit's price and buys the next tier.
+#   hit, dodge      multiply its own aim and the enemy's
+#   initiative_km   how far it goes on its own to meet an enemy
+[[war.tiers]]
+name = "Recruit"
+hit = 0.75
+dodge = 1.1
+initiative_km = 90
+cost = 0.0
+days = 0
+[[war.tiers]]
+name = "Trained"
+hit = 1.0
+dodge = 1.0
+initiative_km = 220
+cost = 0.25
+days = 20
+[[war.tiers]]
+name = "Veteran"
+hit = 1.2
+dodge = 0.85
+initiative_km = 400
+cost = 0.45
+days = 35
+[[war.tiers]]
+name = "Elite"
+hit = 1.4
+dodge = 0.7
+initiative_km = 650
+cost = 0.8
+days = 60
+
+# What each side of a skirmish starts with: unit id and how many.
+[war.skirmish]
+tanks = 3
+mechanised = 2
+infantry = 2
+marines = 2
+artillery = 2
+air_defence = 2
+jammer_company = 1
+radar_station = 1
+silo = 1
+frigate = 2
+destroyer = 1
+submarine = 1
+landing_ship = 1
+carrier = 1
+fighter = 3
+strike_fighter = 2
+radar_plane = 1
+jammer_plane = 1
+recon_satellite = 1

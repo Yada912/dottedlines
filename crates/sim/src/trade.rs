@@ -442,7 +442,7 @@ impl Game {
         let mut best: Option<(f64, usize, u32, Option<Cargo>)> = None;
         let mut way_home = None;
         for (l, lane) in self.lanes.iter().enumerate() {
-            if lane.mode != kind.mode || !lane.usable() {
+            if lane.mode != kind.mode || !lane.usable() || !self.lane_safe(lane, v.owner) {
                 continue;
             }
             let Some(to) = lane.other(city) else { continue };

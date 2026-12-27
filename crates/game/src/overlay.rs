@@ -3,8 +3,9 @@
 use crate::map_gl::MapGl;
 use crate::play::{Play, Select, Tool};
 use crate::style::*;
+use crate::symbols::Marker;
 use crate::view::{Camera, Projection};
-use dl_sim::content::Mode;
+use dl_sim::content::{Domain, Mode};
 use dl_sim::game::{Lane, PLAYER, Place, Vehicle};
 use dl_sim::{Grid, NONE};
 use eframe::egui_glow::CallbackFn;
@@ -99,6 +100,7 @@ impl Play {
         self.draw_lanes(painter);
         self.draw_vehicles(painter, size);
         self.draw_cities(painter, size);
+        self.draw_forces(painter);
         self.draw_payments(painter);
     }
 
@@ -217,6 +219,13 @@ impl Play {
             let Some((here, next)) = self.position(v) else {
                 continue;
             };
+            // Foreign ships disappear in the fog.
+            if v.owner != PLAYER
+                && let Place::Moving { path, at, .. } = &v.place
+                && !self.seen[path[(*at as usize).min(path.len() - 1)] as usize]
+            {
+                continue;
+            }
             let Some(p) = self.camera.project(here) else {
                 continue;
             };
@@ -298,14 +307,35 @@ impl Play {
                 painter.rect_stroke(body.expand(6.0), 0.0, ring, StrokeKind::Middle);
             }
             self.targets.push((p, r + 5.0, Select::City(i as u32)));
+            if size > 7.0 && c.owner == PLAYER {
+                self.draw_garrison(painter, i as u32, p);
+            }
 
             if size < 4.0 && !picked && c.owner != PLAYER {
                 continue;
             }
-            let at = p + vec2(r + 6.0, 0.0);
             let font = FontId::proportional(if size > 14.0 { 13.0 } else { 11.0 });
             let text = painter.layout_no_wrap(c.name.clone(), font, TEXT);
-            let rect = Align2::LEFT_CENTER.anchor_size(at, text.size());
+            // Beside the city, on the side where the fewest units are in the way.
+            let gap = r + 6.0;
+            let spots = [
+                (vec2(gap, 0.0), Align2::LEFT_CENTER),
+                (vec2(-gap, 0.0), Align2::RIGHT_CENTER),
+                (vec2(0.0, -gap), Align2::CENTER_BOTTOM),
+                (vec2(0.0, gap), Align2::CENTER_TOP),
+            ];
+            let rects = spots.map(|(o, a)| a.anchor_size(p + o, text.size()));
+            let crowd = |r: &Rect| {
+                let r = r.expand2(vec2(14.0, 9.0));
+                let still = |m: &&Marker| {
+                    // Passing aircraft would make the names jump about.
+                    let u = m.ids.first().and_then(|&id| self.game.unit(id));
+                    u.is_none_or(|u| self.game.kind_of(u).domain != Domain::Air)
+                };
+                let near = self.markers.iter().filter(|m| r.contains(m.at));
+                near.filter(still).count()
+            };
+            let rect = rects.into_iter().min_by_key(crowd).unwrap_or(rects[0]);
             if !picked && signs.iter().any(|s| s.intersects(rect)) {
                 continue;
             }

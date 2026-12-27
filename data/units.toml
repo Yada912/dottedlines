@@ -1,0 +1,427 @@
+# Everything a nation can command. Technology stops at about 1995.
+#
+# To make a variant, write `like = "id"` and only the fields that differ.
+#
+#   domain            "land", "sea", "sub", "air" or "orbit"
+#   class             what others see it as and can prioritise (see below)
+#   from              the building that raises it
+#   cost, build_days  price and time to raise one
+#   upkeep_per_year   regular maintenance
+#   repair_cost       price of repairing it from wreck to full
+#   hp                how much damage it takes
+#   speed_kmh         average pace; 0 stays where it is placed
+#   range_km          aircraft only: how far it flies before it must be back
+#   weapons           ids from weapons.toml
+#   sight_km          seen with the eye
+#   radar_air_km, radar_sea_km, radar_land_km   radar reach by kind of target
+#   sonar_km          finds submarines
+#   esm_km            hears radars and jammers that are switched on
+#   jam_km            weakens enemy radar and radar-guided missiles around it
+#   signature         how visible it is, 1 is normal; also noise for submarines
+#   captures          can take land and cities
+#   amphibious        fights at full strength right after a landing
+#   lift              land units it carries
+#   hangar            aircraft it carries
+#   carrier_capable   can fly from a hangar at sea
+#   ai_weight         how often computer nations pick it; 0 is never
+#
+# Classes: infantry, armour, artillery, air_defence, electronic, missile_site,
+# warship, carrier, transport, submarine, fighter, bomber, support, satellite
+
+[infantry]
+name = "Infantry company"
+domain = "land"
+class = "infantry"
+from = "barracks"
+cost = 350
+build_days = 12
+upkeep_per_year = 60
+repair_cost = 180
+hp = 80
+speed_kmh = 11
+weapons = ["rifles", "shoulder_sam"]
+sight_km = 60
+captures = true
+signature = 0.7
+ai_weight = 4
+
+[mechanised]
+like = "infantry"
+name = "Mechanised company"
+cost = 650
+build_days = 18
+upkeep_per_year = 110
+repair_cost = 340
+hp = 110
+speed_kmh = 19
+weapons = ["autocannon", "shoulder_sam"]
+signature = 1.0
+ai_weight = 4
+
+[tanks]
+name = "Tank company"
+domain = "land"
+class = "armour"
+from = "barracks"
+cost = 1100
+build_days = 26
+upkeep_per_year = 180
+repair_cost = 600
+hp = 170
+speed_kmh = 16
+weapons = ["tank_gun"]
+sight_km = 60
+captures = true
+ai_weight = 4
+
+[marines]
+like = "infantry"
+name = "Marine company"
+cost = 700
+build_days = 22
+upkeep_per_year = 120
+hp = 100
+weapons = ["autocannon", "shoulder_sam"]
+amphibious = true
+ai_weight = 1
+
+[artillery]
+name = "Artillery battery"
+domain = "land"
+class = "artillery"
+from = "barracks"
+cost = 800
+build_days = 20
+upkeep_per_year = 130
+repair_cost = 400
+hp = 60
+speed_kmh = 12
+weapons = ["howitzer"]
+sight_km = 40
+ai_weight = 2
+
+[air_defence]
+name = "Air defence battery"
+domain = "land"
+class = "air_defence"
+from = "barracks"
+cost = 1900
+build_days = 34
+upkeep_per_year = 260
+repair_cost = 900
+hp = 60
+speed_kmh = 10
+weapons = ["long_sam"]
+sight_km = 30
+radar_air_km = 260
+esm_km = 200
+signature = 1.2
+ai_weight = 2
+
+[jammer_company]
+name = "Jamming company"
+domain = "land"
+class = "electronic"
+from = "barracks"
+cost = 1300
+build_days = 28
+upkeep_per_year = 200
+repair_cost = 600
+hp = 45
+speed_kmh = 12
+weapons = []
+sight_km = 30
+esm_km = 450
+jam_km = 180
+ai_weight = 1
+
+[radar_station]
+name = "Radar station"
+domain = "land"
+class = "radar"
+from = "barracks"
+cost = 1500
+build_days = 30
+upkeep_per_year = 160
+repair_cost = 700
+hp = 70
+speed_kmh = 0
+weapons = []
+sight_km = 30
+radar_air_km = 480
+radar_sea_km = 260
+esm_km = 350
+signature = 1.4
+ai_weight = 1
+
+[missile_battery]
+name = "Ballistic missile battery"
+domain = "land"
+class = "missile_site"
+from = "barracks"
+cost = 2600
+build_days = 45
+upkeep_per_year = 260
+repair_cost = 1200
+hp = 50
+speed_kmh = 12
+weapons = ["ballistic_missile"]
+sight_km = 30
+ai_weight = 0
+
+[silo]
+name = "Missile silo"
+domain = "land"
+class = "missile_site"
+from = "space_centre"
+cost = 16000
+build_days = 150
+upkeep_per_year = 900
+repair_cost = 6000
+hp = 260
+speed_kmh = 0
+weapons = ["icbm"]
+sight_km = 20
+signature = 0.5
+ai_weight = 0
+
+[corvette]
+name = "Corvette"
+domain = "sea"
+class = "warship"
+from = "port"
+cost = 2400
+build_days = 45
+upkeep_per_year = 330
+repair_cost = 1200
+hp = 110
+speed_kmh = 40
+weapons = ["ship_missile", "ship_gun", "close_in"]
+sight_km = 60
+radar_air_km = 140
+radar_sea_km = 90
+esm_km = 220
+signature = 0.8
+ai_weight = 3
+
+[frigate]
+name = "Frigate"
+domain = "sea"
+class = "warship"
+from = "port"
+cost = 4600
+build_days = 80
+upkeep_per_year = 620
+repair_cost = 2300
+hp = 190
+speed_kmh = 36
+weapons = ["ship_missile", "ship_sam", "light_torpedo", "ship_gun", "close_in"]
+sight_km = 60
+radar_air_km = 260
+radar_sea_km = 110
+sonar_km = 75
+esm_km = 350
+ai_weight = 4
+
+[destroyer]
+like = "frigate"
+name = "Guided missile destroyer"
+cost = 8200
+build_days = 130
+upkeep_per_year = 1100
+repair_cost = 4000
+hp = 280
+speed_kmh = 38
+weapons = ["cruise_missile", "ship_missile", "ship_sam", "light_torpedo", "ship_gun", "close_in"]
+radar_air_km = 400
+sonar_km = 65
+ai_weight = 2
+
+[jamming_frigate]
+like = "frigate"
+name = "Jamming frigate"
+cost = 5600
+upkeep_per_year = 760
+weapons = ["ship_sam", "ship_gun", "close_in"]
+esm_km = 600
+jam_km = 200
+ai_weight = 1
+
+[submarine]
+name = "Attack submarine"
+domain = "sub"
+class = "submarine"
+from = "port"
+cost = 6200
+build_days = 110
+upkeep_per_year = 800
+repair_cost = 3000
+hp = 120
+speed_kmh = 30
+weapons = ["torpedo", "cruise_missile"]
+sight_km = 20
+sonar_km = 100
+esm_km = 200
+signature = 0.6
+ai_weight = 2
+
+[missile_submarine]
+like = "submarine"
+name = "Ballistic missile submarine"
+cost = 24000
+build_days = 260
+upkeep_per_year = 2400
+hp = 150
+speed_kmh = 26
+weapons = ["torpedo", "submarine_missile"]
+signature = 0.4
+ai_weight = 0
+
+[landing_ship]
+name = "Amphibious assault ship"
+domain = "sea"
+class = "transport"
+from = "port"
+cost = 3800
+build_days = 70
+upkeep_per_year = 520
+repair_cost = 1900
+hp = 190
+speed_kmh = 32
+weapons = ["close_in"]
+sight_km = 60
+radar_air_km = 120
+radar_sea_km = 80
+lift = 6
+signature = 1.2
+ai_weight = 0
+
+[carrier]
+name = "Aircraft carrier"
+domain = "sea"
+class = "carrier"
+from = "port"
+cost = 21000
+build_days = 240
+upkeep_per_year = 2900
+repair_cost = 9000
+hp = 480
+speed_kmh = 40
+weapons = ["close_in", "ship_sam"]
+sight_km = 60
+radar_air_km = 380
+radar_sea_km = 140
+esm_km = 300
+hangar = 6
+signature = 1.6
+ai_weight = 1
+
+[fighter]
+name = "Fighter flight"
+domain = "air"
+class = "fighter"
+from = "airbase"
+cost = 2800
+build_days = 40
+upkeep_per_year = 480
+repair_cost = 1500
+hp = 75
+speed_kmh = 950
+range_km = 2600
+weapons = ["air_missile"]
+sight_km = 60
+radar_air_km = 180
+radar_sea_km = 90
+esm_km = 200
+carrier_capable = true
+ai_weight = 4
+
+[strike_fighter]
+like = "fighter"
+name = "Strike fighter flight"
+class = "bomber"
+cost = 3400
+upkeep_per_year = 560
+range_km = 2400
+weapons = ["bombs", "ship_missile"]
+radar_air_km = 120
+radar_sea_km = 180
+ai_weight = 4
+
+[bomber]
+name = "Heavy bomber flight"
+domain = "air"
+class = "bomber"
+from = "airbase"
+cost = 8800
+build_days = 90
+upkeep_per_year = 1300
+repair_cost = 4500
+hp = 110
+speed_kmh = 820
+range_km = 11000
+weapons = ["cruise_missile", "bombs"]
+sight_km = 50
+radar_sea_km = 150
+esm_km = 250
+signature = 1.8
+ai_weight = 1
+
+[radar_plane]
+name = "Airborne radar"
+domain = "air"
+class = "support"
+from = "airbase"
+cost = 7200
+build_days = 80
+upkeep_per_year = 1100
+repair_cost = 3500
+hp = 60
+speed_kmh = 700
+range_km = 7000
+weapons = []
+sight_km = 50
+radar_air_km = 560
+radar_sea_km = 380
+radar_land_km = 160
+esm_km = 600
+signature = 1.8
+carrier_capable = true
+ai_weight = 1
+
+[jammer_plane]
+like = "fighter"
+name = "Jamming aircraft flight"
+class = "electronic"
+cost = 4800
+upkeep_per_year = 760
+range_km = 3200
+weapons = ["radar_killer"]
+radar_air_km = 0
+radar_sea_km = 0
+esm_km = 500
+jam_km = 260
+ai_weight = 1
+
+[recon_satellite]
+name = "Imaging satellite"
+domain = "orbit"
+class = "satellite"
+from = "space_centre"
+cost = 9000
+build_days = 120
+upkeep_per_year = 400
+repair_cost = 0
+hp = 10
+speed_kmh = 0
+weapons = []
+sight_km = 650
+ai_weight = 0
+
+[signals_satellite]
+like = "recon_satellite"
+name = "Signals satellite"
+cost = 7000
+sight_km = 0
+esm_km = 1500
+ai_weight = 0

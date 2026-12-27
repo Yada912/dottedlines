@@ -7,7 +7,7 @@ flat in vec3 v_river;
 
 uniform sampler2D u_height;   // metres
 uniform sampler2D u_ground;   // terrain colour
-uniform highp usampler2D u_land; // owner, province (2 bytes), highlight
+uniform highp usampler2D u_land; // owner, province (2 bytes), highlight and fog bits
 uniform vec3 u_nations[32];
 uniform int u_projection;
 uniform float u_cell_size;    // points on screen
@@ -71,6 +71,11 @@ void main() {
     float mixed = isle.x + isle.y + isle.z;
     if (mixed > 0.5 && mixed < 2.5) shore += rough * 0.75;
 
+    uvec4 l0 = texelFetch(u_land, at(v_cells.x), 0);
+    uvec4 l1 = texelFetch(u_land, at(v_cells.y), 0);
+    uvec4 l2 = texelFetch(u_land, at(v_cells.z), 0);
+    float fog = dot(b, vec3(uvec3(l0.w, l1.w, l2.w) >> 1));
+
     vec3 c;
     if (shore < 0.0) {
         vec3 sea = 1.0 - isle;
@@ -92,14 +97,11 @@ void main() {
         float height = dot(w, h) / max(w.x + w.y + w.z, 0.001);
         c *= 0.72 + 0.16 * smoothstep(0.0, 3500.0, height) + 0.05 * rough;
 
-        uvec4 l0 = texelFetch(u_land, at(cell.x), 0);
-        uvec4 l1 = texelFetch(u_land, at(cell.y), 0);
-        uvec4 l2 = texelFetch(u_land, at(cell.z), 0);
         uint owner, province, mark;
         float border = contest(w, uvec3(l0.x, l1.x, l2.x), owner);
         float edge = contest(w,
             uvec3(l0.y + l0.z * 256u, l1.y + l1.z * 256u, l2.y + l2.z * 256u), province);
-        contest(w, uvec3(l0.w, l1.w, l2.w), mark);
+        contest(w, uvec3(l0.w, l1.w, l2.w) & 1u, mark);
 
         for (int i = 0; i < 3; i++) {
             if (v_river[i] > 0.0 && mixed > 2.5) {
@@ -120,6 +122,10 @@ void main() {
             c = mix(c, vec3(0.95, 0.85, 0.55), stripe < 3.0 * u_pixels ? 0.55 : 0.18);
         }
     }
+    // Out of sight: darker and greyer, so the watched area stands out.
+    float veil = smoothstep(0.25, 0.75, fog + rough * 0.12);
+    c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))) * vec3(0.78, 0.92, 1.05), veil * 0.45);
+    c *= 1.0 - 0.36 * veil;
     if (mixed > 0.5 && mixed < 2.5)
         c = mix(c, vec3(0.50, 0.66, 0.70), line(shore, 0.65) * 0.85);
 

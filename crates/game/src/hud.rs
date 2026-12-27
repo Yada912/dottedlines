@@ -1,11 +1,13 @@
 //! The panels around the map.
 
+use crate::forces::Tab;
 use crate::menu::save_list;
 use crate::play::{Exit, Play, Select, Tool};
 use crate::style::*;
 use dl_sim::NONE;
 use dl_sim::content::Role;
 use dl_sim::game::{Command, NOBODY, PLAYER, Place, Tone, Upgrade};
+use dl_sim::units::Order;
 use egui::{
     Align2, Color32, Context, FontId, Response, RichText, Sense, Shape, Stroke, Ui, Vec2, pos2,
     vec2,
@@ -57,6 +59,7 @@ impl Play {
             self.guide(ctx);
             self.news(ctx);
             self.tool_options(ctx);
+            self.command_bar(ctx);
         }
         self.readout(ctx);
         self.pointer_hint(map);
@@ -114,6 +117,8 @@ impl Play {
                 }
                 ui.toggle_value(&mut self.political, "Nations")
                     .on_hover_text("Colour land by nation (N)");
+                ui.toggle_value(&mut self.coverage, "Radar")
+                    .on_hover_text("Show the reach of all your radars and jammers (B)");
             });
         });
     }
@@ -121,14 +126,14 @@ impl Play {
     fn speed_buttons(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.x = 3.0;
         let started = self.game.nations[PLAYER as usize].started;
-        for s in 0..=4usize {
+        for s in 0..=5usize {
             let width = 26.0 + 5.0 * s.saturating_sub(1) as f32;
             let sense = if started {
                 Sense::click()
             } else {
                 Sense::hover()
             };
-            let (rect, r) = ui.allocate_exact_size(vec2(width, 24.0), sense);
+            let (rect, r) = ui.allocate_exact_size(vec2(width.min(40.0), 24.0), sense);
             let on = self.speed == s && started;
             let style = ui.style().interact_selectable(&r, on);
             ui.painter().rect(
@@ -147,7 +152,8 @@ impl Play {
                 }
             } else {
                 for i in 0..s {
-                    let x = c.x + (i as f32 - (s as f32 - 1.0) / 2.0) * 6.5;
+                    let x =
+                        c.x + (i as f32 - (s as f32 - 1.0) / 2.0) * if s > 4 { 5.6 } else { 6.5 };
                     let tri = vec![
                         pos2(x - 2.8, c.y - 4.6),
                         pos2(x + 3.4, c.y),
@@ -276,6 +282,12 @@ impl Play {
                     });
                 });
             }
+            Tool::Place { kind, .. } => {
+                let name = self.game.content.units[kind].name.to_lowercase();
+                panel(ctx, "place", at, vec2(0.0, -24.0), |ui| {
+                    ui.label(format!("Click a place on your land for the {name}"));
+                });
+            }
             _ => {}
         }
     }
@@ -288,20 +300,30 @@ impl Play {
             egui::ScrollArea::vertical()
                 .max_height(height)
                 .min_scrolled_height(height)
+                .auto_shrink([false, true])
                 .show(ui, |ui| {
-                    ui.set_width(SIDE - 6.0);
+                    // Leaves room for the scroll bar.
+                    ui.set_width(SIDE - 14.0);
                     match self.selected {
                         Some(Select::City(c)) => self.city(ui, c),
                         Some(Select::Lane(l)) => self.route(ui, l),
                         Some(Select::Vehicle(v)) => self.vehicle(ui, v),
-                        None => self.nation(ui),
+                        Some(Select::Units) => self.units_panel(ui),
+                        Some(Select::Contact(c)) => self.contact(ui, c),
+                        None => {
+                            self.tabs(ui);
+                            match self.tab {
+                                Tab::Economy => self.nation(ui),
+                                Tab::Forces => self.forces(ui),
+                                Tab::World => self.world_tab(ui),
+                            }
+                        }
                     }
                 });
         });
     }
 
     fn nation(&mut self, ui: &mut Ui) {
-        title(ui, "Overview");
         let l = self.game.nations[PLAYER as usize].last_month;
         section(ui, "Last month");
         for (name, v) in [
@@ -310,6 +332,7 @@ impl Play {
             ("Tariffs from visitors", l.tariffs),
             ("Upkeep", l.upkeep),
             ("Security", l.security),
+            ("Military", l.military),
             ("New building", l.building),
             ("Expansion", l.expansion),
         ] {
@@ -317,21 +340,6 @@ impl Play {
         }
         ui.separator();
         row(ui, "Total", gain(l.total()));
-
-        section(ui, "Nations");
-        let mut order: Vec<usize> = (0..self.game.nations.len())
-            .filter(|&n| self.game.nations[n].started)
-            .collect();
-        order.sort_by_key(|&n| std::cmp::Reverse(self.game.nations[n].cells));
-        for i in order {
-            let n = &self.game.nations[i];
-            ui.horizontal(|ui| {
-                let (dot, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
-                ui.painter().rect_filled(dot, 1.0, rgb(n.color));
-                ui.label(&n.name);
-                right(ui, |ui| ui.monospace(format!("{} cells", n.cells)));
-            });
-        }
 
         section(ui, "Automation");
         let mut roads = self.game.nations[PLAYER as usize].auto_roads;
@@ -584,7 +592,13 @@ impl Play {
             }
             let no_coast = kind.role == Role::Port && self.game.best_harbour(id).is_none();
             let (cost, days) = self.game.upgrade_cost(k, 1, Upgrade::Size);
-            let label = format!("Build a {} {}", kind.name.to_lowercase(), money(cost));
+            let name = kind.name.to_lowercase();
+            let a = if name.starts_with(['a', 'e', 'i', 'o', 'u']) {
+                "an"
+            } else {
+                "a"
+            };
+            let label = format!("Build {a} {name} {}", money(cost));
             let hint = if no_coast {
                 "This province has no coast".to_owned()
             } else {
@@ -726,6 +740,9 @@ impl Play {
         if !self.show_guide {
             return;
         }
+        if self.war_guide {
+            return self.guide_to_war(ctx);
+        }
         let port = self.game.content.building(Role::Port);
         let mine: Vec<_> = self
             .game
@@ -751,18 +768,45 @@ impl Play {
             self.say("Trade is running. The world is yours to build.", Tone::Good);
             return;
         }
+        self.steps(ctx, "First steps", &steps);
+    }
+
+    /// The same for a skirmish, where the armies are there from the start.
+    fn guide_to_war(&mut self, ctx: &Context) {
+        let mine = || self.game.units.iter().filter(|u| u.owner == PLAYER);
+        let orders =
+            mine().any(|u| !u.on_own && matches!(u.order, Order::Move(_) | Order::Attack(_)));
+        self.learned[0] |= !self.picked.is_empty();
+        self.learned[1] |= orders && !self.picked.is_empty();
+        self.learned[2] |= mine().any(|u| u.group.is_some());
+        self.learned[3] |= self.game.nations[PLAYER as usize].kills > 0;
+        let done = self.learned;
+        if done.iter().all(|d| *d) {
+            self.show_guide = false;
+            return;
+        }
+        let steps = [
+            (done[0], "Click a unit, or drag with Shift"),
+            (done[1], "Right-click to send it"),
+            (done[2], "Group several units (G)"),
+            (done[3], "Destroy an enemy unit"),
+        ];
+        self.steps(ctx, "At war", &steps);
+    }
+
+    fn steps(&mut self, ctx: &Context, name: &str, steps: &[(bool, &str)]) {
         let at = Align2::LEFT_TOP;
         panel(ctx, "guide", at, vec2(12.0, 232.0), |ui| {
             ui.set_width(220.0);
             ui.horizontal(|ui| {
-                section(ui, "First steps");
+                section(ui, name);
                 right(ui, |ui| {
                     if ui.small_button("Hide").clicked() {
                         self.show_guide = false;
                     }
                 });
             });
-            for (done, text) in steps {
+            for &(done, text) in steps {
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(Vec2::splat(11.0), Sense::hover());
                     let color = if done { GOOD } else { DIM };
@@ -898,7 +942,7 @@ impl Play {
                     vec![("Choose a coast in your provinces".into(), WARN)]
                 }
             }
-            Tool::Select | Tool::Province(_) => return,
+            _ => return,
         };
         map.clone().on_hover_ui_at_pointer(|ui| {
             for (text, color) in lines {
@@ -995,9 +1039,12 @@ impl Play {
             for (key, what) in [
                 ("Drag, WASD", "Move the map"),
                 ("Wheel", "Zoom"),
-                ("Space, 1 to 4", "Pause, speed"),
-                ("Right-click, Esc", "Cancel"),
-                ("M, N", "Flat map, nation colours"),
+                ("Space, 1 to 5", "Pause, speed"),
+                ("Shift-drag", "Select units in a box"),
+                ("Right-click", "Give units an order"),
+                ("G, H, R", "Group, hold, radar"),
+                ("Esc", "Cancel"),
+                ("M, N, B", "Flat map, nation colours, radar"),
                 ("F5, F9", "Quick save, quick load"),
             ] {
                 row(ui, what, key);
@@ -1023,7 +1070,7 @@ impl Play {
     }
 }
 
-fn figure(ui: &mut Ui, label: &str, value: RichText) -> Response {
+pub fn figure(ui: &mut Ui, label: &str, value: RichText) -> Response {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 1.0;
         ui.label(RichText::new(label).small().color(DIM));
@@ -1032,7 +1079,7 @@ fn figure(ui: &mut Ui, label: &str, value: RichText) -> Response {
     .response
 }
 
-fn right<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) {
+pub fn right<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) {
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);
 }
 
@@ -1055,8 +1102,12 @@ fn level_color(v: f64) -> Color32 {
 fn size_hint(k: &dl_sim::content::BuildingKind) -> String {
     match k.role {
         Role::Center => format!("Houses {} more people", people(k.housing)),
-        Role::Port => format!("Adds {} ships", k.vehicles_per_size),
+        Role::Port => format!(
+            "Adds {} trading ships and supports {} warships",
+            k.vehicles_per_size, k.supports
+        ),
         Role::Industry => "Adds a production line".into(),
+        Role::Military => format!("Supports {} more units", k.supports),
     }
 }
 
@@ -1065,6 +1116,7 @@ fn facilities_hint(k: &dl_sim::content::BuildingKind) -> String {
         Role::Center => "Makes people happier and speeds up trucks".into(),
         Role::Port => "Loads and unloads ships faster".into(),
         Role::Industry => "Makes more from the same inputs".into(),
+        Role::Military => "Raises, trains and repairs units faster".into(),
     }
 }
 

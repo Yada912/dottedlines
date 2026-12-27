@@ -4,7 +4,7 @@ use crate::game::Game;
 use std::path::Path;
 
 /// The number goes up whenever the format changes.
-const HEADER: &[u8] = b"DOTTEDLINES 1\n";
+const HEADER: &[u8] = b"DOTTEDLINES 2\n";
 
 impl Game {
     pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
@@ -23,6 +23,7 @@ impl Game {
         let mut game: Game =
             postcard::from_bytes(body).map_err(|e| format!("The save is damaged: {e}"))?;
         game.land_version = 1;
+        game.refresh_roads();
         Ok(game)
     }
 

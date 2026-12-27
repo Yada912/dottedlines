@@ -74,7 +74,7 @@ impl Game {
         let every = self.content.rules.ai.think_days.max(1) as u64;
         for i in 0..self.nations.len() {
             let n = &self.nations[i];
-            if n.ai && n.started && (self.day() + i as u64).is_multiple_of(every) {
+            if n.ai && n.started && !n.fallen && (self.day() + i as u64).is_multiple_of(every) {
                 // Rich nations get more done.
                 for _ in 0..4 {
                     self.think_for(i as u8);
@@ -181,7 +181,7 @@ impl Game {
         }
     }
 
-    fn best_site(&self, me: u8) -> Option<u32> {
+    pub(crate) fn best_site(&self, me: u8) -> Option<u32> {
         let mut best = None;
         for c in 0..self.owner.len() as u32 {
             if self.owner[c as usize] != me || self.can_found(me, c).is_err() {

@@ -1,12 +1,16 @@
+//! The dottedlines window. Finds the data folder and starts the app.
+
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod forces;
 mod hud;
 mod map_gl;
 mod menu;
 mod overlay;
 mod play;
 mod style;
+mod symbols;
 mod view;
 
 use std::path::PathBuf;

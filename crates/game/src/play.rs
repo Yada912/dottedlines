@@ -1,14 +1,17 @@
 //! A running game: time, tools and what a click does.
 
+use crate::forces::Tab;
 use crate::map_gl::{MAX_NATIONS, MapGl};
 use crate::menu::{Save, list_saves};
 use crate::overlay;
 use crate::style::*;
+use crate::symbols::{Effect, Marker};
 use crate::view::Camera;
 use dl_sim::Game;
 use dl_sim::content::Mode;
 use dl_sim::game::{Command, PLAYER, Tone, Upgrade};
 use dl_sim::land::ExpandPlan;
+use dl_sim::units::{Host, Order, Radar, STEPS_PER_HOUR};
 use eframe::glow;
 use egui::{Key, PointerButton, Pos2, Response, Sense, Ui, vec2};
 use std::path::{Path, PathBuf};
@@ -25,6 +28,14 @@ pub enum Tool {
     Port,
     /// Painting cells into this city's province.
     Province(u32),
+    /// Choosing where a unit that can't move goes.
+    Place {
+        city: u32,
+        kind: usize,
+    },
+    /// Choosing a place for the selected units to fire at.
+    Strike,
+    Patrol,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -32,6 +43,10 @@ pub enum Select {
     City(u32),
     Lane(u32),
     Vehicle(u32),
+    /// The player's units in `Play::picked`.
+    Units,
+    /// A foreign unit.
+    Contact(u32),
 }
 
 pub enum Exit {
@@ -57,11 +72,15 @@ pub struct Play {
     pub camera: Camera,
     pub tool: Tool,
     pub selected: Option<Select>,
-    /// 0 is paused, then the four speeds from the rules.
+    pub picked: Vec<u32>,
+    pub tab: Tab,
+    /// 0 is paused, then the five speeds from the rules.
     pub speed: usize,
     last_speed: usize,
     /// How far the clock is into the next hour, 0 to 1.
     pub partial_tick: f64,
+    /// How far it is into the next ten minutes.
+    pub partial_step: f64,
     /// The game can't keep up with the chosen speed on this computer.
     pub lagging: bool,
     pub hover: Option<u32>,
@@ -76,16 +95,34 @@ pub struct Play {
     pub moving_via: Option<MovingVia>,
     painting: Vec<u32>,
     pub political: bool,
+    /// Show the radar reach of every unit.
+    pub coverage: bool,
+    pub fog: bool,
+    /// Cells the player can watch now.
+    pub seen: Vec<bool>,
+    fog_age: (u64, f64),
+    fog_version: u64,
+    pub markers: Vec<Marker>,
+    pub effects: Vec<Effect>,
+    /// A box being drawn to select units.
+    pub lasso: Option<(Pos2, Pos2)>,
+    pub confirm_disband: bool,
+    pub confirm_war: Option<u8>,
+    /// The step of the last shot at the player, to slow down for new fights.
+    last_fight: u64,
     /// A landing site to point out.
     pub suggested: Option<u32>,
     pub deposits: Vec<(u32, u8)>,
     /// The land version and number of marked cells last sent to the graphics card.
-    uploaded: (u32, u64),
+    uploaded: (u32, u64, u64),
     pub menu_open: bool,
     pub saves: Vec<Save>,
     pub save_name: String,
     pub rename: Option<(u32, String)>,
     pub show_guide: bool,
+    /// Teaches the war controls instead of the first city.
+    pub war_guide: bool,
+    pub learned: [bool; 4],
     autosave_day: u64,
     pub exit: Option<Exit>,
 }
@@ -97,6 +134,7 @@ impl Play {
         let started = game.nations[PLAYER as usize].started;
         let deposits = game.world.deposit.iter().enumerate();
         let deposits = deposits.filter(|d| *d.1 != 255);
+        let war_guide = game.tick == 0 && game.units.iter().any(|u| u.owner == PLAYER);
         let mut play = Self {
             deposits: deposits.map(|(c, g)| (c as u32, *g)).collect(),
             root: root.to_owned(),
@@ -104,9 +142,12 @@ impl Play {
             camera,
             tool: if started { Tool::Select } else { Tool::Land },
             selected: None,
+            picked: Vec::new(),
+            tab: if war_guide { Tab::Forces } else { Tab::Economy },
             speed: 0,
             last_speed: 1,
             partial_tick: 0.0,
+            partial_step: 0.0,
             lagging: false,
             hover: None,
             budget_share: 0.3,
@@ -119,20 +160,33 @@ impl Play {
             moving_via: None,
             painting: Vec::new(),
             political: false,
+            coverage: false,
+            fog: true,
+            seen: vec![true; game.owner.len()],
+            fog_age: (u64::MAX, 0.0),
+            fog_version: 0,
+            markers: Vec::new(),
+            effects: Vec::new(),
+            lasso: None,
+            confirm_disband: false,
+            confirm_war: None,
+            last_fight: 0,
             suggested: None,
-            uploaded: (0, 0),
+            uploaded: (0, 0, 0),
             menu_open: false,
             saves: Vec::new(),
             save_name: game.nations[PLAYER as usize].name.clone(),
             rename: None,
             show_guide: true,
+            war_guide,
+            learned: [false; 4],
             autosave_day: game.day(),
             exit: None,
             game,
         };
         if let Some(c) = play.game.cities.iter().find(|c| c.owner == PLAYER) {
             let at = c.cell;
-            play.go_to(at, 14.0);
+            play.go_to(at, if war_guide { 34.0 } else { 14.0 });
         }
         Ok(play)
     }
@@ -158,6 +212,8 @@ impl Play {
                 self.floats.push((p.cell, p.amount, now));
             }
         }
+        self.watch_fights(now);
+        self.refresh_fog(now);
         // Keep the map readable at high speed.
         let extra = self.floats.len().saturating_sub(24);
         self.floats.drain(..extra);
@@ -189,19 +245,172 @@ impl Play {
             return;
         }
         let rate = self.game.content.rules.hours_per_second[self.speed - 1];
-        self.partial_tick += dt * rate;
+        self.partial_step += dt * rate * STEPS_PER_HOUR as f64;
         // Slow computers run slower instead of freezing.
         let deadline = Instant::now() + Duration::from_millis(14);
-        while self.partial_tick >= 1.0 && Instant::now() < deadline {
-            self.partial_tick -= 1.0;
-            self.game.step();
+        while self.partial_step >= 1.0 && Instant::now() < deadline {
+            self.partial_step -= 1.0;
+            self.game.step_part();
         }
-        self.lagging = self.partial_tick > 4.0;
-        self.partial_tick = self.partial_tick.min(5.0);
+        self.lagging = self.partial_step > 24.0;
+        self.partial_step = self.partial_step.min(30.0);
+        let part = (self.game.step % STEPS_PER_HOUR) as f64 + self.partial_step.min(1.0);
+        self.partial_tick = part / STEPS_PER_HOUR as f64;
         if self.game.day() >= self.autosave_day + 180 {
             self.autosave_day = self.game.day();
             self.save("Autosave", false);
         }
+    }
+
+    /// Turns shots into effects, and slows the clock when a fight starts.
+    fn watch_fights(&mut self, now: f64) {
+        for s in std::mem::take(&mut self.game.shots) {
+            let own = s.owner == PLAYER;
+            let grid = &self.game.world.grid;
+            let near = |p| self.seen[grid.nearest(p, 0) as usize];
+            // At full speed there are more shots than anyone can follow.
+            if self.effects.len() > 80 || !(own || !self.fog || near(s.to)) {
+                continue;
+            }
+            self.effects.push(Effect {
+                from: s.from,
+                to: s.to,
+                kind: s.kind,
+                own,
+                since: now,
+            });
+            if !self.game.enemies(PLAYER).is_empty() {
+                let quiet = self.game.step.saturating_sub(self.last_fight) > 10 * 144;
+                if quiet && self.speed > 2 {
+                    self.set_speed(2);
+                    self.say("Fighting has started, so the clock slowed down", Tone::Info);
+                }
+                self.last_fight = self.game.step;
+            }
+        }
+    }
+
+    /// Works out what the player can see, a few times a second at most.
+    fn refresh_fog(&mut self, now: f64) {
+        let (step, since) = self.fog_age;
+        if step == self.game.step || now - since < 0.25 {
+            return;
+        }
+        self.fog_age = (self.game.step, now);
+        let seen = if self.fog && self.game.nations[PLAYER as usize].started {
+            self.game.sight(PLAYER)
+        } else {
+            vec![true; self.game.owner.len()]
+        };
+        if seen != self.seen {
+            self.seen = seen;
+            self.fog_version += 1;
+        }
+    }
+
+    pub fn pick_units(&mut self, ids: &[u32], add: bool) {
+        if !add || self.selected != Some(Select::Units) {
+            self.picked.clear();
+        }
+        let known = !ids.is_empty() && ids.iter().all(|id| self.picked.contains(id));
+        for &id in ids {
+            if known {
+                self.picked.retain(|&p| p != id);
+            } else if !self.picked.contains(&id) {
+                self.picked.push(id);
+            }
+        }
+        self.confirm_disband = false;
+        self.selected = (!self.picked.is_empty()).then_some(Select::Units);
+    }
+
+    /// Gives the selected units an order.
+    pub fn give(&mut self, order: Order) -> bool {
+        self.send(Command::Order {
+            units: self.picked.clone(),
+            order,
+        })
+    }
+
+    pub fn switch_radar(&mut self) {
+        let on = self.picked.iter().any(|&id| {
+            let u = self.game.unit(id);
+            u.is_some_and(|u| self.game.emits(u))
+        });
+        for id in self.picked.clone() {
+            let Some(mut plan) = self.game.unit(id).map(|u| u.plan) else {
+                continue;
+            };
+            plan.radar = if on { Radar::Off } else { Radar::On };
+            self.send(Command::Behave {
+                units: vec![id],
+                plan,
+            });
+        }
+    }
+
+    pub fn toggle_group(&mut self) {
+        let group = |id: &u32| self.game.unit(*id).and_then(|u| u.group);
+        let first = self.picked.first().and_then(group);
+        let on = first.is_none() || self.picked.iter().any(|id| group(id) != first);
+        if on && self.picked.len() < 2 {
+            return;
+        }
+        self.send(Command::Group {
+            units: self.picked.clone(),
+            on,
+        });
+    }
+
+    /// A right-click with units selected: what is there decides the order.
+    fn order_at(&mut self, p: Pos2) {
+        let Some(cell) = self.hover else { return };
+        let air = |id: &u32| {
+            let u = self.game.unit(*id);
+            u.is_some_and(|u| self.game.kind_of(u).domain == dl_sim::content::Domain::Air)
+        };
+        let flying = self.picked.iter().any(air);
+        let hit = self.markers.iter().rev().find(|m| m.at.distance(p) < 13.0);
+        if let Some(m) = hit {
+            let id = m.ids[0];
+            if !m.own {
+                self.give(Order::Attack(id));
+                return;
+            }
+            // A ship that can take these units aboard.
+            let ship = m.ids.iter().copied().find(|id| {
+                let k = self.game.unit(*id).map(|u| self.game.kind_of(u));
+                k.is_some_and(|k| if flying { k.hangar > 0 } else { k.lift > 0 })
+            });
+            if let Some(ship) = ship.filter(|s| !self.picked.contains(s)) {
+                let order = if flying {
+                    Order::Base(Host::Unit(ship))
+                } else {
+                    Order::Board(ship)
+                };
+                self.give(order);
+                return;
+            }
+        }
+        if flying {
+            let city = self
+                .game
+                .cities
+                .iter()
+                .position(|c| c.cell == cell && c.owner == PLAYER);
+            let order = match city {
+                Some(c) => Order::Base(Host::City(c as u32)),
+                None => Order::Patrol(cell),
+            };
+            self.give(order);
+            return;
+        }
+        let carries = |id: &u32| self.game.units.iter().any(|x| x.aboard == Some(*id));
+        if !self.game.world.is_water(cell) && self.picked.iter().any(carries) {
+            self.give(Order::Land(cell));
+            return;
+        }
+        self.give(Order::Move(cell));
     }
 
     pub fn set_speed(&mut self, speed: usize) {
@@ -235,7 +444,7 @@ impl Play {
             let next = if self.speed == 0 { self.last_speed } else { 0 };
             self.set_speed(next);
         }
-        let speeds = [Key::Num1, Key::Num2, Key::Num3, Key::Num4];
+        let speeds = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5];
         for (i, k) in speeds.into_iter().enumerate() {
             if hit(k) {
                 self.set_speed(i + 1);
@@ -255,6 +464,31 @@ impl Play {
                     };
                 }
             }
+        }
+        if self.selected == Some(Select::Units) && !self.picked.is_empty() {
+            if hit(Key::H) {
+                self.give(Order::Hold);
+            }
+            if hit(Key::G) {
+                self.toggle_group();
+            }
+            if hit(Key::R) {
+                self.switch_radar();
+            }
+            if hit(Key::T) && self.can_strike() {
+                self.tool = Tool::Strike;
+            }
+            if hit(Key::V)
+                && (self.picked.iter()).any(|&id| {
+                    let u = self.game.unit(id);
+                    u.is_some_and(|u| self.game.kind_of(u).speed_kmh > 0.0)
+                })
+            {
+                self.tool = Tool::Patrol;
+            }
+        }
+        if hit(Key::B) {
+            self.coverage ^= true;
         }
         if hit(Key::M) {
             self.camera.toggle();
@@ -307,7 +541,11 @@ impl Play {
             // Where the press began, before the drag was noticed.
             let from = ui.input(|i| i.pointer.press_origin());
             if let Some(from) = from {
-                self.grab_route(from);
+                if ui.input(|i| i.modifiers.shift) && self.tool == Tool::Select {
+                    self.lasso = Some((from, from));
+                } else {
+                    self.grab_route(from);
+                }
             }
         }
         if let Tool::Province(_) = self.tool
@@ -321,6 +559,8 @@ impl Play {
                     }
                 }
             }
+        } else if let Some((_, end)) = &mut self.lasso {
+            *end = at.unwrap_or(*end);
         } else if let Some(m) = &mut self.moving_via {
             if let Some(cell) = self.hover {
                 m.via[m.index] = cell;
@@ -329,6 +569,13 @@ impl Play {
             self.camera.drag(map.drag_delta());
         }
         if map.drag_stopped() || map.clicked() {
+            if let Some((a, b)) = self.lasso.take() {
+                let r = egui::Rect::from_two_pos(a, b);
+                let inside = self.markers.iter().filter(|m| m.own && r.contains(m.at));
+                let ids: Vec<u32> = inside.flat_map(|m| m.ids.clone()).collect();
+                self.pick_units(&ids, false);
+                return;
+            }
             if let Some(m) = self.moving_via.take() {
                 self.send(Command::RouteVia {
                     lane: m.lane,
@@ -351,6 +598,11 @@ impl Play {
             }
             match self.tool {
                 Tool::Land => {}
+                Tool::Select if self.selected == Some(Select::Units) => {
+                    if let Some(p) = at {
+                        self.order_at(p);
+                    }
+                }
                 Tool::Select => self.selected = None,
                 _ => self.tool = Tool::Select,
             }
@@ -358,11 +610,12 @@ impl Play {
         if map.clicked()
             && let Some(p) = at
         {
-            self.click(p);
+            let add = ui.input(|i| i.modifiers.shift);
+            self.click(p, add);
         }
     }
 
-    fn click(&mut self, p: Pos2) {
+    fn click(&mut self, p: Pos2, add: bool) {
         match (self.tool, self.hover) {
             (Tool::Land, Some(cell)) => self.land(cell),
             (Tool::Expand, Some(target)) => {
@@ -396,7 +649,23 @@ impl Play {
                     self.selected = Some(Select::City(city));
                 }
             }
-            _ => self.selected = self.pick(p),
+            (Tool::Strike, Some(cell)) => {
+                if self.give(Order::Strike(cell)) {
+                    self.tool = Tool::Select;
+                }
+            }
+            (Tool::Patrol, Some(cell)) => {
+                if self.give(Order::Patrol(cell)) {
+                    self.tool = Tool::Select;
+                }
+            }
+            (Tool::Place { city, kind }, Some(cell)) => {
+                let cell = Some(cell);
+                if self.send(Command::Raise { city, kind, cell }) {
+                    self.tool = Tool::Select;
+                }
+            }
+            _ => self.pick(p, add),
         }
     }
 
@@ -409,17 +678,40 @@ impl Play {
         }
     }
 
-    fn pick(&self, p: Pos2) -> Option<Select> {
+    /// Selects what is under a screen position: units first, then the rest.
+    fn pick(&mut self, p: Pos2, add: bool) {
+        let marker = self
+            .markers
+            .iter()
+            .rev()
+            .filter(|m| m.at.distance(p) < 13.0);
+        let marker = marker.min_by(|a, b| a.at.distance(p).total_cmp(&b.at.distance(p)));
+        if let Some(m) = marker {
+            if !m.own {
+                self.selected = Some(Select::Contact(m.ids[0]));
+                return;
+            }
+            // The first click takes the whole group, the next one the unit.
+            let ids = m.ids.clone();
+            let group = self.game.unit(ids[0]).and_then(|u| u.group);
+            let mut all = ids.clone();
+            if let Some(g) = group.filter(|_| ids.iter().any(|i| !self.picked.contains(i))) {
+                let same = self.game.units.iter().filter(|u| u.group == Some(g));
+                all.extend(same.map(|u| u.id).filter(|id| !ids.contains(id)));
+            }
+            self.pick_units(&all, add);
+            return;
+        }
         let near = |t: &&(Pos2, f32, Select)| t.0.distance(p) <= t.1;
         let closest = self
             .targets
             .iter()
             .filter(near)
             .min_by(|a, b| a.0.distance(p).total_cmp(&b.0.distance(p)));
-        if let Some(t) = closest {
-            return Some(t.2);
-        }
-        self.lane_near(p).map(|(id, _)| Select::Lane(id))
+        self.selected = match closest {
+            Some(t) => Some(t.2),
+            None => self.lane_near(p).map(|(id, _)| Select::Lane(id)),
+        };
     }
 
     /// The player's route under a screen position, and where along it.
@@ -550,11 +842,16 @@ impl Play {
         let mark = marked.iter().fold(marked.len() as u64, |h, c| {
             h.wrapping_mul(1_000_003).wrapping_add(*c as u64)
         });
-        let now = (self.game.land_version, mark);
+        let now = (self.game.land_version, mark, self.fog_version);
         if now != self.uploaded {
             self.uploaded = now;
-            self.map
-                .set_land(gl, &self.game.owner, &self.game.province, marked);
+            self.map.set_land(
+                gl,
+                &self.game.owner,
+                &self.game.province,
+                marked,
+                &self.seen,
+            );
         }
     }
 

@@ -1,0 +1,6 @@
+# A new building. Units say in units.toml that they come from it.
+[navy_yard]
+like = "barracks"
+name = "Navy yard"
+cost = 1600
+supports = 4

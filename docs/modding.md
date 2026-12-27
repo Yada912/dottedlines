@@ -7,24 +7,101 @@ name = "Swift Seas"
 enabled = true
 ```
 
-Next to it, add any of the files that exist in `data`: `goods.toml`,
-`terrain.toml`, `buildings.toml`, `vehicles.toml`, `rules.toml` and `names.toml`.
+Turn mods on and off on the start screen. A `description` shows when the mouse
+is over the name.
+
+Next to `mod.toml`, add any of the files that exist in `data`: `goods.toml`,
+`terrain.toml`, `buildings.toml`, `vehicles.toml`, `units.toml`, `weapons.toml`,
+`rules.toml` and `names.toml`.
 
 - To **change** something, repeat its id with only the fields you want to change.
 - To **add** something, use a new id and give every field it needs.
+- To **make a variant**, use a new id, say `like = "id"`, and give only what
+  differs.
 
-```toml
-# mods/swift-seas/vehicles.toml
-[freighter]
-speed_kmh = 60
-```
+The files in `data` explain what each field means. If something is wrong, the
+game names the file and the entry. Mods load in the order of their folder names,
+and later ones win. A save keeps the rules it was started with, so changing a mod
+never breaks a running game.
 
-`mods/swift-seas` is a working example that is turned off. The files in `data`
-explain what each field means. If something is wrong, the game names the file and
-the entry when it starts.
+## A new unit, step by step
 
-Mods load in the order of their folder names, and later ones win. A save keeps
-the rules it was started with, so changing a mod never breaks a running game.
+This is `mods/coastal-war`, which is included and turned off.
+
+1. **A weapon.** The coastal missile is the ship missile with more range:
+
+   ```toml
+   # weapons.toml
+   [coastal_missile]
+   like = "ship_missile"
+   name = "Coastal anti-ship missiles"
+   range_km = 220
+   magazine = 6
+   ```
+
+2. **A base to raise it at.** Any building with `role = "military"` works, and
+   cities can build it at once:
+
+   ```toml
+   # buildings.toml
+   [navy_yard]
+   like = "barracks"
+   name = "Navy yard"
+   cost = 1600
+   supports = 4
+   ```
+
+3. **The unit.** `class` picks its symbol and what enemies can prioritise.
+   `ai_weight` makes computer nations buy it too:
+
+   ```toml
+   # units.toml
+   [coastal_battery]
+   name = "Coastal missile battery"
+   domain = "land"
+   class = "missile_site"
+   from = "navy_yard"
+   cost = 1700
+   # ... and the rest of its fields
+   weapons = ["coastal_missile"]
+   ```
+
+4. **A variant.** A submarine that is harder to hear:
+
+   ```toml
+   [quiet_submarine]
+   like = "submarine"
+   name = "Quiet attack submarine"
+   cost = 7400
+   signature = 0.35
+   ```
+
+5. **Try it.** Put it in the skirmish forces, switch the mod on and press
+   Skirmish:
+
+   ```toml
+   # rules.toml
+   [war.skirmish]
+   coastal_battery = 2
+   quiet_submarine = 1
+   ```
+
+## What you can change
+
+| To change | Edit |
+| --- | --- |
+| Range, damage, accuracy, guidance, interception | `weapons.toml` |
+| Speed, radar, jamming, stealth, cost, upkeep, repair | `units.toml` |
+| Training levels, jamming strength, repairs, when computer nations go to war | `[war]` in `rules.toml` |
+| What factories make and need | `buildings.toml` |
+| Prices, demand and where goods are found | `goods.toml` |
+| Speed of roads, climate, farm output | `terrain.toml` |
+| Growth, crime, taxes, tariffs, game speeds | `rules.toml` |
+| Nation and city names | `names.toml` |
+
+The 1995 limit is only in the data: a mod can add newer weapons today. New kinds
+of behaviour, such as a new way of moving or a new class of unit with its own
+symbol, still need code.
 
 ## Maps
 

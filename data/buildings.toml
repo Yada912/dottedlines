@@ -26,6 +26,7 @@ max_level = 8
 storage = 160
 vehicle = "freighter"
 vehicles_per_size = 2
+supports = 3                 # warships per size level
 facilities_comfort = 0.0
 
 [factory]
@@ -38,3 +39,32 @@ max_level = 8
 storage = 60
 inputs = { ore = 2.4, timber = 1.2 }   # per day, per size level
 outputs = { wares = 4.0 }
+
+# Military buildings: size is how many units they support and raise at once,
+# facilities make training and repairs faster.
+[barracks]
+name = "Army base"
+role = "military"
+cost = 1000
+upkeep_per_year = 260
+build_days = 25
+max_level = 8
+supports = 5
+
+[airbase]
+name = "Airbase"
+role = "military"
+cost = 2200
+upkeep_per_year = 520
+build_days = 40
+max_level = 8
+supports = 4
+
+[space_centre]
+name = "Space centre"
+role = "military"
+cost = 9000
+upkeep_per_year = 1600
+build_days = 120
+max_level = 4
+supports = 3
