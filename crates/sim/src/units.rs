@@ -29,6 +29,8 @@ pub struct Unit {
     pub name: String,
     pub hp: f64,
     pub tier: u8,
+    /// Experience since it reached its tier.
+    pub xp: f64,
     /// Days of training left before the next tier.
     pub training: f64,
     pub group: Option<u32>,
@@ -121,6 +123,8 @@ pub struct Behaviour {
     /// At or below this share of its hp it does `when_low`.
     pub low: f64,
     pub when_low: WhenLow,
+    /// Practises while it has nothing else to do.
+    pub exercise: bool,
     /// Goes to meet enemies by itself, as far as its training allows.
     pub initiative: bool,
     /// Aircraft: how far around its place a patrol looks after.
@@ -144,6 +148,7 @@ impl Default for Behaviour {
             priority: None,
             low: 0.35,
             when_low: WhenLow::FallBack,
+            exercise: true,
             initiative: true,
             zone_km: 150.0,
             turns: false,
@@ -421,8 +426,14 @@ impl Game {
         for i in 0..self.units.len() {
             let u = &self.units[i];
             let k = &self.models[u.model].stats;
-            let mut cost = k.upkeep_per_year / DAYS_PER_YEAR;
+            let mut cost = self.unit_upkeep(u) / DAYS_PER_YEAR;
             let (_, skill) = self.at_base(u);
+            // Exercises near a base, on the side of everything else.
+            let practice = self
+                .exercise(u)
+                .filter(|_| skill > 0.0 && self.exercises(u));
+            let (price, learned) = practice.unwrap_or_default();
+            cost += price;
             let rules = &self.content.rules.war;
             let hurt = u.hp < k.hp;
             let fix = if skill > 0.0 && hurt && k.repair_cost > 0.0 {
@@ -442,6 +453,7 @@ impl Game {
             let old = k.domain == Domain::Orbit && days > 0.0 && u.fuel <= 1.0;
             let u = &mut self.units[i];
             u.hp += fix;
+            u.xp += learned;
             if k.domain == Domain::Orbit {
                 u.fuel -= 1.0;
                 if old {
@@ -453,6 +465,7 @@ impl Game {
                 u.training -= skill;
                 if u.training <= 0.0 {
                     u.training = 0.0;
+                    u.xp = 0.0;
                     u.tier = (u.tier + 1).min(tiers - 1);
                     let tier = &rules.tiers[u.tier as usize].name;
                     news = Some(format!("{} is now {}", u.name, tier.to_lowercase()));
@@ -520,6 +533,7 @@ impl Game {
             name,
             hp: k.hp,
             tier: 0,
+            xp: 0.0,
             training: 0.0,
             group: None,
             pos,
@@ -633,6 +647,7 @@ impl Game {
             let i = self.own_unit(nation, id)?;
             let u = &self.units[i];
             if u.training <= 0.0
+                && self.experience(u) >= 1.0
                 && let Some((price, days)) = self.drill_cost(u)
             {
                 cost += price;
@@ -640,7 +655,7 @@ impl Game {
             }
         }
         if all.is_empty() {
-            return Err("Nothing left to train".into());
+            return Err("They need more experience first".into());
         }
         self.pay(nation, cost)?;
         self.nations[nation as usize].this_month.military -= cost;
@@ -1574,8 +1589,8 @@ impl Game {
             ) {
                 continue;
             }
-            let tier = &self.content.rules.war.tiers[u.tier as usize];
-            let mut reach = tier.initiative_km.max(self.world.cell_km * 1.6);
+            let crew = self.crew(u);
+            let mut reach = crew.initiative_km.max(self.world.cell_km * 1.6);
             if k.domain == Domain::Air {
                 reach = (reach * 3.0).min(k.range_km as f32 * 0.4);
             }

@@ -10,6 +10,7 @@ mod ai;
 pub mod air;
 pub mod combat;
 pub mod content;
+pub mod crew;
 pub mod division;
 pub mod economy;
 pub mod firms;

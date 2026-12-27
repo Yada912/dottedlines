@@ -205,23 +205,17 @@ impl Game {
         let (money, l) = (n.money, n.last_month);
         let income = l.taxes + l.trade + l.tariffs;
         let units = self.units.iter().filter(|u| u.owner == me);
-        let upkeep: f64 = units.map(|u| self.kind_of(u).upkeep_per_year / 12.0).sum();
+        let upkeep: f64 = units.map(|u| self.unit_upkeep(u) / 12.0).sum();
         if money < 1500.0 || upkeep > income * if war { 0.4 } else { 0.22 } {
             return;
         }
         if let Some((step, _, _)) = self.arm_step(me, money, 2.0) {
             let _ = self.apply(me, step);
         }
-        let green = self
-            .units
-            .iter()
-            .find(|u| u.owner == me && u.training <= 0.0);
-        if let Some(u) = green
-            && let Some((cost, _)) = self.drill_cost(u)
+        if let Some((step, cost, _)) = self.train_step(me)
             && cost < money * 0.15
         {
-            let units = vec![u.id];
-            let _ = self.apply(me, Command::Drill { units });
+            let _ = self.apply(me, step);
         }
     }
 
@@ -230,6 +224,11 @@ impl Game {
     pub(crate) fn arm_step(&mut self, me: u8, money: f64, margin: f64) -> Option<Step> {
         if margin <= 1.0 && self.army_share(me) > self.army_limit(me) {
             return None;
+        }
+        if margin <= 1.0
+            && let Some(train) = self.train_step(me)
+        {
+            return Some(train);
         }
         let mut mine: Vec<u32> = (0..self.cities.len() as u32)
             .filter(|&c| self.cities[c as usize].owner == me)
@@ -336,11 +335,24 @@ impl Game {
         Some((raise, cost, text))
     }
 
+    /// Training for a unit that has the experience for it.
+    fn train_step(&self, me: u8) -> Option<Step> {
+        let ready = |u: &&Unit| {
+            u.owner == me && u.training <= 0.0 && u.xp > 0.0 && self.experience(u) >= 1.0
+        };
+        let u = self.units.iter().find(ready)?;
+        let (cost, _) = self.drill_cost(u)?;
+        let next = &self.content.rules.war.tiers[u.tier as usize + 1].name;
+        let text = format!("{} trains to {}", u.name, next.to_lowercase());
+        let units = vec![u.id];
+        Some((Command::Drill { units }, cost, text))
+    }
+
     /// What the forces cost, as a share of income.
     pub fn army_share(&self, me: u8) -> f64 {
         let l = &self.nations[me as usize].last_month;
         let units = self.units.iter().filter(|u| u.owner == me);
-        let upkeep: f64 = units.map(|u| self.kind_of(u).upkeep_per_year / 12.0).sum();
+        let upkeep: f64 = units.map(|u| self.unit_upkeep(u) / 12.0).sum();
         upkeep / (l.taxes + l.trade + l.tariffs + l.firms).max(500.0)
     }
 

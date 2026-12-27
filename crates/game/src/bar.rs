@@ -901,6 +901,13 @@ impl Play {
             title(ui, &u.name);
             let tier = &self.game.content.rules.war.tiers[u.tier as usize].name;
             ui.label(format!("{}, {}", k.name, tier.to_lowercase()));
+            let share = self.game.experience(u);
+            if share > 0.0 {
+                ui.label(format!(
+                    "{:.0}% of the experience for the next level",
+                    share * 100.0
+                ));
+            }
             let hint = if on {
                 "Selected. Shift-click to leave it out"
             } else {

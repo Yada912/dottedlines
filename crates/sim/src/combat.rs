@@ -128,11 +128,6 @@ impl Game {
         }
     }
 
-    fn tier(&self, u: &Unit) -> &crate::content::Tier {
-        let tiers = &self.content.rules.war.tiers;
-        &tiers[(u.tier as usize).min(tiers.len() - 1)]
-    }
-
     fn show(&mut self, from: Vec3, to: Vec3, owner: u8, kind: ShotKind) {
         // Nobody collects these in a game without graphics.
         if self.shots.len() < 400 {
@@ -241,7 +236,7 @@ impl Game {
 
     /// The chance to hit, from skill, cover, movement and jamming.
     fn aim(&self, u: &Unit, w: &Weapon, t: &Unit) -> f64 {
-        let mut p = w.hit * self.tier(u).hit * self.tier(t).dodge;
+        let mut p = w.hit * self.crew(u).hit * self.crew(t).dodge;
         if t.plan.movement == Movement::Evasive {
             p *= 0.75;
         }
@@ -319,7 +314,7 @@ impl Game {
         let u = &self.units[i];
         let (from, owner) = (u.pos, u.owner);
         let goal = u.spot;
-        let p = (w.hit * self.tier(u).hit).min(0.97);
+        let p = (w.hit * self.crew(u).hit).min(0.97);
         let weapon = self.kind_of(u).weapons[slot];
         let victim = self.owner[cell as usize];
         if w.strategic && w.ballistic {
@@ -428,6 +423,8 @@ impl Game {
             return;
         }
         u.hp -= harm;
+        self.gain_experience(shooter, i, harm);
+        let u = &self.units[i];
         let (owner, cell, name, dead) = (u.owner, u.cell, u.name.clone(), u.hp <= 0.0);
         if dead {
             self.nations[by as usize].kills += 1;
@@ -477,7 +474,7 @@ impl Game {
         };
         let (from, owner) = (u.pos, u.owner);
         let cell = path[(at as usize).min(path.len() - 1)];
-        let p = w.hit * self.tier(u).hit * 0.6;
+        let p = w.hit * self.crew(u).hit * 0.6;
         self.spend(i, slot);
         let hit = (self.rng.f32() as f64) < p;
         let goal = self.world.grid.pos[cell as usize];
@@ -618,7 +615,7 @@ impl Game {
                 if !close && far > d.range_km * if w.ballistic { 0.6 } else { 1.0 } {
                     continue;
                 }
-                let mut p = d.hit * self.tier(u).hit * if w.ballistic { 0.7 } else { 1.0 };
+                let mut p = d.hit * self.crew(u).hit * if w.ballistic { 0.7 } else { 1.0 };
                 if d.guidance == Guidance::Radar {
                     p *= self.clear_air(u.owner, u.pos) as f64;
                 }

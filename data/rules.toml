@@ -228,6 +228,17 @@ sense = 0.7
 # Training. `cost` is a share of the unit's price and buys the next tier.
 #   hit, dodge      multiply its own aim and the enemy's
 #   initiative_km   how far it goes on its own to meet an enemy
+[war.crews]
+# How crews learn. `xp` in the levels below is the experience a unit needs before
+# it can be trained for that level, `exercise` what a day of practice adds, `upkeep`
+# what better crews cost.
+steps = 5                      # small steps between two levels
+gain = 0.4                     # share of the next level that all steps bring
+hit = 45                       # experience from taking a whole enemy's health
+kill = 25                      # and from destroying it
+taken = 30                     # and from losing all of its own
+exercise_cost = 0.0012         # a day, as a share of the unit's price
+
 [[war.tiers]]
 name = "Recruit"
 hit = 0.75
@@ -235,27 +246,39 @@ dodge = 1.1
 initiative_km = 90
 cost = 0.0
 days = 0
+xp = 0
+exercise = 0
+upkeep = 1.0
 [[war.tiers]]
 name = "Trained"
 hit = 1.0
 dodge = 1.0
 initiative_km = 220
 cost = 0.25
-days = 20
+days = 6
+xp = 100
+exercise = 2.5
+upkeep = 1.1
 [[war.tiers]]
 name = "Veteran"
 hit = 1.2
 dodge = 0.85
 initiative_km = 400
 cost = 0.45
-days = 35
+days = 10
+xp = 160
+exercise = 1.2
+upkeep = 1.25
 [[war.tiers]]
 name = "Elite"
 hit = 1.4
 dodge = 0.7
 initiative_km = 650
 cost = 0.8
-days = 60
+days = 16
+xp = 260
+exercise = 0.5
+upkeep = 1.45
 
 # What each side of a skirmish starts with: unit id and how many.
 [war.skirmish]

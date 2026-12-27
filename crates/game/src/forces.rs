@@ -80,10 +80,7 @@ impl Play {
     pub fn forces(&mut self, ui: &mut Ui) {
         let n = &self.game.nations[PLAYER as usize];
         let mine = self.game.units.iter().filter(|u| u.owner == PLAYER);
-        let upkeep: f64 = mine
-            .clone()
-            .map(|u| self.game.kind_of(u).upkeep_per_year)
-            .sum();
+        let upkeep: f64 = mine.clone().map(|u| self.game.unit_upkeep(u)).sum();
         let count = mine.count();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 16.0;
@@ -264,6 +261,7 @@ impl Play {
             self.group_facts(ui, &all);
         }
         if self.game.kind_of(first).domain != Domain::Orbit {
+            self.training(ui, &all);
             self.mission(ui, &all);
         }
         if self.game.kind_of(first).domain != Domain::Orbit {
@@ -273,7 +271,6 @@ impl Play {
             self.equipment(ui, first);
         }
         self.new_parts(ui, &all);
-        self.training(ui, &all);
     }
 
     /// How a group stands as a whole.
@@ -635,27 +632,86 @@ impl Play {
             "Better crews hit more, are harder to hit, act further on their own and pick \
              better targets",
         );
+        self.experience_rows(ui, all);
         let busy = all.iter().map(|u| u.training).fold(0.0, f64::max);
         if busy > 0.0 {
             row(ui, "Next level in", format!("{busy:.0} days at a base"));
         }
-        let mut cost = 0.0;
-        for u in all.iter().filter(|u| u.training <= 0.0) {
-            cost += self.game.drill_cost(u).map_or(0.0, |c| c.0);
-        }
+        let ready = |u: &&Unit| u.training <= 0.0 && self.game.experience(u) >= 1.0;
+        let costs = all
+            .iter()
+            .filter(ready)
+            .filter_map(|u| self.game.drill_cost(u));
+        let costs: Vec<f64> = costs.map(|c| c.0).collect();
+        let cost: f64 = costs.iter().sum();
         if cost > 0.0 {
             let have = self.game.nations[PLAYER as usize].money >= cost;
-            let b = Button::new(format!("Train to the next level {}", money(cost)));
-            if ui
-                .add_enabled(have, b)
-                .on_hover_text("They train while they are near a base")
-                .clicked()
-            {
+            let some = match costs.len() {
+                n if n == all.len() => String::new(),
+                n => format!("{n} "),
+            };
+            let b = Button::new(format!("Train {some}to the next level {}", money(cost)));
+            let hint = "Takes some days near a base. They become much better at once, and \
+                        cost more a year";
+            if ui.add_enabled(have, b).on_hover_text(hint).clicked() {
                 self.send(Command::Drill {
                     units: self.picked.clone(),
                 });
             }
         }
+        if all.iter().any(|u| self.game.exercise(u).is_some()) {
+            let mut on = all.iter().all(|u| u.plan.exercise);
+            let price: f64 = all
+                .iter()
+                .filter_map(|u| self.game.exercise(u))
+                .map(|e| e.0)
+                .sum();
+            let hint = format!(
+                "Practise near a base while there is nothing else to do, for {} a month",
+                money(price * 30.0)
+            );
+            if ui
+                .checkbox(&mut on, "Exercise")
+                .on_hover_text(hint)
+                .changed()
+            {
+                let change: Change = Box::new(move |p| p.exercise = on);
+                self.change_plans(all, &[change]);
+            }
+        }
+    }
+
+    /// Experience, and what it has brought so far.
+    fn experience_rows(&self, ui: &mut Ui, all: &[Unit]) {
+        let g = &self.game;
+        let last = g.content.rules.war.tiers.len() - 1;
+        let grow: Vec<&Unit> = all.iter().filter(|u| (u.tier as usize) < last).collect();
+        if grow.is_empty() {
+            return;
+        }
+        let share = grow.iter().map(|u| g.experience(u)).sum::<f64>() / grow.len() as f64;
+        let mut hint = "From fights, and from exercises near a base. The next level needs \
+                        100%."
+            .to_owned();
+        if let [u] = all {
+            let (step, of) = g.crew_steps(u);
+            let tiers = &g.content.rules.war.tiers;
+            let (now, base) = (g.crew(u), &tiers[u.tier as usize]);
+            let next = &tiers[u.tier as usize + 1];
+            let more = |a: f64, b: f64| (a / b - 1.0) * 100.0;
+            hint += &format!(
+                "\n\nStep {step} of {of} so far:\n{:+.0}% hits\n{:+.0}% hits taken\n\n\
+                 As {}, after training:\n{:+.0}% hits\n{:+.0}% hits taken\n{:+.0}% upkeep",
+                more(now.hit, base.hit),
+                more(now.dodge, base.dodge),
+                next.name.to_lowercase(),
+                more(next.hit, now.hit),
+                more(next.dodge, now.dodge),
+                more(next.upkeep, base.upkeep),
+            );
+        }
+        let color = if share >= 1.0 { GOOD } else { ACCENT };
+        meter(ui, "Experience", share, color, &hint);
     }
 
     fn behaviour(&mut self, ui: &mut Ui, all: &[Unit]) {
@@ -762,7 +818,8 @@ impl Play {
                 .checkbox(&mut act, "Act on their own")
                 .on_hover_text(format!(
                     "Go to meet enemies without an order. {} crews go up to {:.0} km",
-                    tier.name, tier.initiative_km
+                    tier.name,
+                    self.game.crew(&all[0]).initiative_km
                 ))
                 .changed()
         {

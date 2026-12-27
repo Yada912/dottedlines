@@ -361,6 +361,7 @@ pub struct WarRules {
     pub high_flight: Trim,
     pub deep: Trim,
     pub tiers: Vec<Tier>,
+    pub crews: crate::crew::CrewRules,
     /// What each side of a skirmish starts with: unit id and how many.
     pub skirmish: BTreeMap<String, usize>,
 }
@@ -410,6 +411,12 @@ pub struct Tier {
     pub initiative_km: f32,
     pub cost: f64,
     pub days: f64,
+    /// Experience it takes to be trained for this level.
+    pub xp: f64,
+    /// Experience from a day of exercises on the way there.
+    pub exercise: f64,
+    /// Times the usual upkeep.
+    pub upkeep: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -159,6 +159,15 @@ fn units_are_raised_trained_and_grouped() {
     assert_eq!(w.g.units.len(), 2);
     let ids: Vec<u32> = w.g.units.iter().map(|u| u.id).collect();
     for tier in 1..=3 {
+        for u in &mut w.g.units {
+            u.xp = 0.0;
+        }
+        // Without experience money doesn't help.
+        let early = w.g.apply(PLAYER, Command::Drill { units: ids.clone() });
+        assert!(early.is_err());
+        for u in &mut w.g.units {
+            u.xp = 1e4;
+        }
         w.g.apply(PLAYER, Command::Drill { units: ids.clone() })
             .unwrap();
         w.hours(70 * 24);
@@ -912,4 +921,30 @@ fn a_province_sends_aircraft_when_enemies_come_near() {
         chased.push(went);
     }
     assert_eq!(chased, [false, true]);
+}
+
+#[test]
+fn crews_learn_from_exercises_and_fights() {
+    let mut w = setup(9.0);
+    let (a, b) = (w.put(0, "tanks", w.home), w.put(0, "tanks", w.home));
+    let mut idle = w.g.unit(b).unwrap().plan;
+    idle.exercise = false;
+    w.plan(0, b, idle);
+    let first = w.g.crew(w.g.unit(a).unwrap());
+    w.hours(24 * 30);
+    let (one, two) = (w.g.unit(a).unwrap().clone(), w.g.unit(b).unwrap().clone());
+    assert!(one.xp > 50.0 && two.xp == 0.0);
+    // It gets better in small steps, but stays below the next level.
+    let now = w.g.crew(&one);
+    let next = w.g.content.rules.war.tiers[1].hit;
+    assert!(now.hit > first.hit && now.hit < next);
+    assert!(now.dodge < first.dodge);
+    w.fight();
+    let near = w.land_near(w.home, 1.0);
+    let foe = w.put(1, "infantry", near);
+    let before = w.g.unit(b).unwrap().xp;
+    w.hours(48);
+    let learned = |id: u32| w.g.unit(id).map_or(0.0, |u| u.xp);
+    assert!(learned(a) + learned(b) > one.xp + before || w.g.unit(foe).is_none());
+    assert!(learned(b) > 0.0, "fighting teaches too");
 }
