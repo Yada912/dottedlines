@@ -266,7 +266,7 @@ What each nation can see: sight, radar, sonar, listening and satellites.
 Technology: research, the parts units carry, and bringing new parts to units that are already out there.
 
 - types: Branch, Tech, Model, Design, Project, First, Science, Bonus
-- functions: new, bonus, has, fits, stat, science, year, standard, design_name, need_tech, tech_cost, way_to, research, drop_research, run_science, learn, begin_in, refresh_designs, slots, parts_for, assemble, model_with, fit, refit_cost, run_refits, refit, fitted
+- functions: new, bonus, has, fits, stat, science, year, standard, design_name, need_tech, tech_cost, way_to, research, drop_research, run_science, waits_for_money, learn, begin_in, refresh_designs, slots, parts_for, assemble, model_with, fit, refit_cost, run_refits, refit, fitted
 - uses: sim/content, sim/game, sim/units
 - used by: game/lab, sim/content, sim/division, sim/economy, sim/game, sim/trade
 

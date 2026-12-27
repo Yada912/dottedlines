@@ -12,6 +12,8 @@ teams = 3                      # projects at once
 early = 0.15                   # added to price and time for each year ahead
 reserve = 2.0                  # research by itself waits until the treasury holds
                                # this many times the price
+spare = 0.5                    # and pauses when it holds less than this share of
+                               # what is left to pay
 refit_cost = 0.6               # of what the new parts add to a unit's price
 refit_days = 4                 # for each new part
 refit_share = 0.15             # of all units can be refitted at once

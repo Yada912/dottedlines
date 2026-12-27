@@ -562,7 +562,7 @@ impl Play {
         }
         let mut drop = None;
         let mut working = 0;
-        for p in &science.projects {
+        for (i, p) in science.projects.iter().enumerate() {
             let t = &self.game.content.techs[p.tech];
             let ready = t.needs.iter().all(|&n| science.known[n]);
             let busy = ready && working < teams;
@@ -578,7 +578,9 @@ impl Play {
                         drop = Some(p.tech);
                     }
                     let days = self.game.tech_cost(PLAYER, p.tech).1 * (1.0 - p.done);
-                    let text = if busy {
+                    let text = if busy && self.game.waits_for_money(PLAYER, i) {
+                        "waits for money".into()
+                    } else if busy {
                         format!("{days:.0} days")
                     } else {
                         "waiting".into()

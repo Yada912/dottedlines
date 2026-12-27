@@ -86,6 +86,8 @@ pub struct Project {
     pub tech: usize,
     /// 0 to 1.
     pub done: f64,
+    /// Nobody asked for it, so it waits when money is short.
+    pub by_itself: bool,
 }
 
 /// Who gets new parts first.
@@ -284,11 +286,22 @@ impl Game {
         let mut first = Vec::new();
         for t in way {
             let at = s.projects.iter().position(|p| p.tech == t);
+            if let Some(i) = at {
+                s.projects[i].by_itself = false;
+            }
             match at {
                 Some(i) if now => first.push(s.projects.remove(i)),
                 Some(_) => {}
-                None if now => first.push(Project { tech: t, done: 0.0 }),
-                None => s.projects.push(Project { tech: t, done: 0.0 }),
+                None if now => first.push(Project {
+                    tech: t,
+                    done: 0.0,
+                    by_itself: false,
+                }),
+                None => s.projects.push(Project {
+                    tech: t,
+                    done: 0.0,
+                    by_itself: false,
+                }),
             }
         }
         s.projects.splice(0..0, first);
@@ -331,6 +344,7 @@ impl Game {
             let mut done = Vec::new();
             for p in 0..self.nations[i].science.projects.len() {
                 let Project { tech, .. } = self.nations[i].science.projects[p];
+                let waits = self.waits_for_money(me, p);
                 let needs = &self.content.techs[tech].needs;
                 let s = self.science(me);
                 if teams == 0 || !needs.iter().all(|&n| s.known[n]) {
@@ -338,10 +352,10 @@ impl Game {
                 }
                 teams -= 1;
                 let (cost, days) = self.tech_cost(me, tech);
-                let n = &mut self.nations[i];
-                if n.money < cost / days {
+                if waits {
                     continue;
                 }
+                let n = &mut self.nations[i];
                 n.money -= cost / days;
                 n.this_month.research -= cost / days;
                 let p = &mut n.science.projects[p];
@@ -362,6 +376,18 @@ impl Game {
         }
     }
 
+    /// Whether the treasury is too low to go on with this project.
+    pub fn waits_for_money(&self, nation: u8, project: usize) -> bool {
+        let n = &self.nations[nation as usize];
+        let p = &n.science.projects[project];
+        let (cost, days) = self.tech_cost(nation, p.tech);
+        let spare = match p.by_itself {
+            true => cost * (1.0 - p.done) * self.content.rules.tech.spare,
+            false => 0.0,
+        };
+        n.money < spare + cost / days
+    }
+
     fn capital(&self, nation: u8) -> u32 {
         let mine = self.cities.iter().filter(|c| c.owner == nation);
         let big = mine.max_by(|a, b| a.population.total_cmp(&b.population));
@@ -376,7 +402,9 @@ impl Game {
             return;
         }
         let year = self.year();
-        let money = self.nations[me as usize].money;
+        let left = |p: &Project| self.tech_cost(me, p.tech).0 * (1.0 - p.done);
+        let running: f64 = s.projects.iter().map(left).sum();
+        let money = self.nations[me as usize].money - running;
         let mut best: Option<(u32, usize)> = None;
         for (i, t) in self.content.techs.iter().enumerate() {
             let ready = !s.known[i] && t.needs.iter().all(|&n| s.known[n]);
@@ -395,7 +423,11 @@ impl Game {
         }
         if let Some((_, tech)) = best {
             let s = &mut self.nations[me as usize].science;
-            s.projects.push(Project { tech, done: 0.0 });
+            s.projects.push(Project {
+                tech,
+                done: 0.0,
+                by_itself: true,
+            });
         }
     }
 

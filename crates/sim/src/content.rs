@@ -182,6 +182,7 @@ pub struct TechRules {
     pub start_year: u32,
     pub skirmish_year: u32,
     pub skirmish_price: f64,
+    pub spare: f64,
     pub teams: usize,
     pub early: f64,
     pub reserve: f64,
