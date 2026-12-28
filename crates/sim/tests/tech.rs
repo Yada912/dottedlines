@@ -146,7 +146,18 @@ fn a_design_keeps_the_parts_that_were_chosen() {
     assert!(long.range_km > standard.range_km && long.speed_kmh < standard.speed_kmh);
     assert!(long.hp < standard.hp);
     let u = g.add_unit(PLAYER, 0, at, g.cities[0].cell);
-    assert_eq!(g.unit(u).unwrap().name, "Long-range fighter 1");
+    assert_eq!(g.unit(u).unwrap().design, at);
+    // Its name tells where it is from.
+    let from = g.cities[0].name.clone();
+    assert!(g.unit(u).unwrap().name.starts_with(&format!("1st {from} ")));
+    let ship = g.add_unit(PLAYER, 0, unit(&g, "destroyer"), g.cities[0].cell);
+    let other = g.add_unit(PLAYER, 0, unit(&g, "destroyer"), g.cities[0].cell);
+    let name = |id: u32| g.unit(id).unwrap().name.clone();
+    assert!(name(ship) != name(other) && name(ship).contains("NS "));
+    let name = "The Old Guard".to_owned();
+    g.apply(PLAYER, Command::RenameUnit { unit: u, name })
+        .unwrap();
+    assert_eq!(g.unit(u).unwrap().name, "The Old Guard");
     g.apply(PLAYER, Command::DropDesign { at }).unwrap();
     assert!(g.can_raise(PLAYER, 0, at, None).is_err());
 }
@@ -189,7 +200,8 @@ fn a_division_is_raised_and_moves_as_one() {
     assert_eq!(g.units.len(), 4);
     let id = g.units[0].group.unwrap();
     assert!(g.units.iter().all(|u| u.group == Some(id)));
-    assert_eq!(g.division(id).unwrap().name, "1st Test Division");
+    let name = format!("1st {} Test Division", g.cities[0].name);
+    assert_eq!(g.division(id).unwrap().name, name);
     // Ungrouping splits it into companies.
     let units: Vec<u32> = g.units.iter().map(|u| u.id).collect();
     g.apply(PLAYER, Command::Group { units, on: false })
@@ -206,6 +218,10 @@ fn helicopters_use_small_decks_and_fighters_do_not() {
     let ship = g.add_unit(PLAYER, 0, unit(&g, "frigate"), sea);
     let rotor = g.add_unit(PLAYER, 0, unit(&g, "naval_helicopter"), cell);
     let jet = g.add_unit(PLAYER, 0, unit(&g, "fighter"), cell);
+    let refused = format!(
+        "Only helicopters can land on {}",
+        g.unit(ship).unwrap().name
+    );
     let mut land_on = |id: u32| {
         let order = Order::Base(Host::Unit(ship));
         let units = vec![id];
@@ -218,10 +234,7 @@ fn helicopters_use_small_decks_and_fighters_do_not() {
             },
         )
     };
-    assert_eq!(
-        land_on(jet).unwrap_err(),
-        "Only helicopters can land on Frigate 1"
-    );
+    assert_eq!(land_on(jet).unwrap_err(), refused);
     land_on(rotor).unwrap();
 }
 

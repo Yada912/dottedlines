@@ -31,6 +31,8 @@
 #   pad               its hangar only takes helicopters
 #   carrier_capable   can fly from a hangar at sea
 #   tech              id in tech.toml it needs; without it, known from the start
+#   called            patterns for its names, if not those of its class. See [units]
+#                     in names.toml
 #   ai_weight         how often computer nations pick it; 0 is never
 #
 # Classes: infantry, armour, artillery, air_defence, electronic, missile_site,
@@ -604,6 +606,7 @@ ai_weight = 1
 tech = "helicopters"
 
 [cruiser]
+called = ["{navy} {city}", "{navy} {ships}"]
 like = "destroyer"
 name = "Missile cruiser"
 cost = 12500
@@ -732,3 +735,334 @@ signature = 0.7
 carrier_capable = true
 ai_weight = 2
 tech = "attack_helicopters"
+
+# Ground.
+[light_tanks]
+like = "tanks"
+name = "Light tank company"
+cost = 800
+build_days = 20
+upkeep_per_year = 130
+repair_cost = 420
+hp = 105
+speed_kmh = 24
+weapons = ["autocannon", "tank_missile"]
+amphibious = true
+ai_weight = 1
+tech = "anti_tank"
+
+[heavy_tanks]
+like = "tanks"
+name = "Heavy tank company"
+cost = 1900
+build_days = 36
+upkeep_per_year = 310
+repair_cost = 1000
+hp = 260
+speed_kmh = 14
+weapons = ["heavy_gun", "autocannon"]
+ai_weight = 2
+tech = "composite_armour"
+
+[tank_hunters]
+like = "anti_tank"
+name = "Tank hunter company"
+cost = 950
+build_days = 22
+upkeep_per_year = 150
+repair_cost = 460
+hp = 95
+speed_kmh = 28
+weapons = ["tank_missile", "autocannon"]
+ai_weight = 1
+tech = "ifv"
+
+[short_sam_battery]
+like = "air_defence"
+name = "Short-range missile battery"
+cost = 1250
+build_days = 26
+upkeep_per_year = 180
+repair_cost = 600
+hp = 75
+speed_kmh = 20
+weapons = ["short_sam", "close_in"]
+radar_air_km = 90
+esm_km = 60
+signature = 1.0
+ai_weight = 2
+tech = "mobile_sams"
+
+[coastal_trucks]
+like = "coastal_battery"
+name = "Mobile coastal battery"
+cost = 2200
+build_days = 34
+upkeep_per_year = 260
+hp = 55
+speed_kmh = 15
+signature = 0.9
+tech = "sea_skimmers"
+
+[listening_company]
+like = "jammer_company"
+name = "Listening company"
+cost = 900
+build_days = 22
+upkeep_per_year = 140
+esm_km = 750
+jam_km = 0
+signature = 0.6
+tech = "receivers"
+
+[far_radar]
+like = "radar_station"
+name = "Long-range radar site"
+cost = 4200
+build_days = 60
+upkeep_per_year = 420
+repair_cost = 1900
+hp = 110
+radar_air_km = 1100
+radar_sea_km = 420
+signature = 2.0
+tech = "far_radar"
+
+# Sea.
+[hunter_frigate]
+like = "frigate"
+name = "Anti-submarine frigate"
+cost = 5200
+build_days = 85
+upkeep_per_year = 690
+weapons = ["light_torpedo", "ship_sam", "ship_gun", "close_in"]
+sonar_km = 125
+hangar = 2
+wing = { naval_helicopter = 2 }
+ai_weight = 2
+tech = "towed_sonar"
+
+[guard_destroyer]
+like = "destroyer"
+name = "Air defence destroyer"
+cost = 10800
+build_days = 140
+upkeep_per_year = 1350
+weapons = ["long_sam", "ship_sam", "light_torpedo", "ship_gun", "close_in"]
+radar_air_km = 560
+ai_weight = 2
+tech = "phased_array"
+
+[battle_cruiser]
+like = "cruiser"
+name = "Battle cruiser"
+cost = 21000
+build_days = 230
+upkeep_per_year = 2500
+repair_cost = 9500
+hp = 560
+weapons = ["fast_missile", "cruise_missile", "long_sam", "ship_sam", "ship_gun", "close_in"]
+signature = 1.4
+tech = "fast_missiles"
+
+[listening_ship]
+like = "frigate"
+name = "Listening ship"
+cost = 2900
+build_days = 60
+upkeep_per_year = 380
+repair_cost = 1400
+hp = 130
+speed_kmh = 26
+weapons = ["close_in"]
+sonar_km = 110
+esm_km = 900
+hangar = 0
+wing = { naval_helicopter = 0 }
+pad = false
+ai_weight = 0
+tech = "receivers"
+
+[light_carrier]
+like = "carrier"
+name = "Light carrier"
+cost = 12500
+build_days = 170
+upkeep_per_year = 1700
+repair_cost = 5200
+hp = 310
+radar_air_km = 300
+hangar = 4
+wing = { strike_fighter = 2, naval_helicopter = 1 }
+signature = 1.3
+ai_weight = 1
+
+[super_carrier]
+like = "carrier"
+name = "Nuclear supercarrier"
+cost = 38000
+build_days = 360
+upkeep_per_year = 5000
+repair_cost = 16000
+hp = 760
+speed_kmh = 48
+radar_air_km = 460
+hangar = 10
+wing = { fighter = 2, strike_fighter = 4, radar_plane = 1, naval_helicopter = 1 }
+signature = 1.8
+ai_weight = 1
+tech = "super_carriers"
+
+[coastal_submarine]
+like = "submarine"
+name = "Coastal submarine"
+cost = 3600
+build_days = 70
+upkeep_per_year = 440
+repair_cost = 1700
+hp = 80
+speed_kmh = 20
+weapons = ["torpedo"]
+sonar_km = 80
+signature = 0.42
+ai_weight = 2
+
+[cruise_submarine]
+like = "nuclear_submarine"
+name = "Cruise missile submarine"
+cost = 15500
+build_days = 200
+upkeep_per_year = 1700
+hp = 170
+weapons = ["cruise_missile", "fast_missile", "torpedo"]
+ai_weight = 1
+tech = "fast_missiles"
+
+# Air.
+[multirole]
+like = "fighter"
+name = "Multirole fighter flight"
+cost = 4600
+build_days = 48
+upkeep_per_year = 640
+repair_cost = 2200
+hp = 80
+weapons = ["air_missile", "bombs", "radar_killer"]
+radar_sea_km = 160
+ai_weight = 3
+tech = "fly_by_wire"
+
+[attack_plane]
+like = "strike_fighter"
+name = "Ground attack flight"
+cost = 2900
+upkeep_per_year = 430
+speed_kmh = 640
+range_km = 1900
+hp = 120
+weapons = ["tank_missile", "autocannon", "bombs"]
+radar_air_km = 0
+radar_sea_km = 0
+carrier_capable = false
+ai_weight = 2
+tech = "attack_planes"
+
+[heavy_interceptor]
+like = "interceptor"
+name = "Heavy interceptor flight"
+cost = 6200
+build_days = 60
+upkeep_per_year = 920
+repair_cost = 2900
+hp = 85
+speed_kmh = 1500
+range_km = 2800
+weapons = ["long_air_missile", "air_missile"]
+radar_air_km = 330
+signature = 1.4
+ai_weight = 1
+tech = "long_air"
+
+[stealth_fighter]
+like = "fighter"
+name = "Stealth fighter flight"
+cost = 14000
+build_days = 100
+upkeep_per_year = 1900
+repair_cost = 6500
+hp = 90
+speed_kmh = 1200
+range_km = 3000
+weapons = ["air_missile", "bombs"]
+signature = 0.15
+carrier_capable = false
+ai_weight = 1
+tech = "stealth_fighters"
+
+[missile_bomber]
+like = "bomber"
+name = "Missile bomber flight"
+cost = 10500
+upkeep_per_year = 1500
+speed_kmh = 1050
+range_km = 8000
+weapons = ["cruise_missile", "fast_missile"]
+tech = "fast_missiles"
+
+[stealth_bomber]
+like = "bomber"
+name = "Stealth bomber flight"
+cost = 27000
+build_days = 170
+upkeep_per_year = 3200
+repair_cost = 12000
+weapons = ["cruise_missile", "bombs"]
+radar_sea_km = 90
+signature = 0.15
+tech = "stealth_bombers"
+
+[drones]
+like = "radar_plane"
+name = "Drone flight"
+cost = 1100
+build_days = 24
+upkeep_per_year = 150
+repair_cost = 500
+hp = 15
+speed_kmh = 170
+range_km = 3200
+sight_km = 95
+radar_air_km = 0
+radar_sea_km = 60
+radar_land_km = 70
+esm_km = 120
+signature = 0.3
+carrier_capable = false
+tech = "drones"
+
+[spy_plane]
+like = "radar_plane"
+name = "High-altitude spy plane"
+cost = 5200
+build_days = 70
+upkeep_per_year = 800
+speed_kmh = 1100
+range_km = 9500
+sight_km = 140
+radar_air_km = 0
+radar_sea_km = 200
+radar_land_km = 260
+esm_km = 350
+signature = 0.9
+carrier_capable = false
+tech = "high_flight"
+
+# Orbit.
+[radar_satellite]
+like = "recon_satellite"
+name = "Radar satellite"
+cost = 11000
+sight_km = 200
+radar_sea_km = 1300
+radar_land_km = 500
+tech = "radar_imaging"

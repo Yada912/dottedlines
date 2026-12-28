@@ -8,7 +8,7 @@ use dl_sim::NONE;
 use dl_sim::content::{Class, Domain, Guidance, UnitKind};
 use dl_sim::game::{Command, PLAYER, Tone};
 use dl_sim::units::{Behaviour, Fire, Host, Mission, Movement, Order, Unit, WhenLow};
-use egui::{Button, Color32, RichText, Sense, Ui, Vec2, vec2};
+use egui::{Button, Color32, Rect, RichText, Sense, Ui, Vec2, vec2};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -133,28 +133,36 @@ impl Play {
         let k = self.game.kind_of(u);
         let share = (u.hp / k.hp) as f32;
         let class = k.class;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 5.0;
-            let on = self.selected == Some(Select::Units) && self.picked.contains(&u.id);
-            picture(ui, Some(class), if on { ACCENT } else { TEXT });
-            let text = RichText::new(&u.name).color(if on { ACCENT } else { TEXT });
-            if ui.link(text).on_hover_text("Shift-click to add").clicked() {
-                let add = ui.input(|i| i.modifiers.shift);
-                self.pick_units(&[u.id], add);
-                if !add {
-                    let at = self.unit_pos(u);
-                    self.camera.look_at(at);
-                }
+        let on = self.selected == Some(Select::Units) && self.picked.contains(&u.id);
+        let size = vec2(ui.available_width(), 31.0);
+        let (rect, r) = ui.allocate_exact_size(size, Sense::click());
+        let color = match on || r.hovered() {
+            true => ACCENT,
+            false => TEXT,
+        };
+        let at = rect.left_center() + vec2(9.0, 0.0);
+        crate::symbols::icon(ui.painter(), at, 7.5, Some(class), color);
+        let wide = rect.width() - 24.0 - 40.0;
+        let kind = &self.game.nations[PLAYER as usize].science.designs[u.design].name;
+        let at = rect.min + vec2(24.0, 0.0);
+        line(ui, at, wide, &u.name, 13.0, color);
+        let text = format!("{kind}, {}", self.doing(u));
+        line(ui, at + vec2(0.0, 16.0), wide, &text, 10.5, DIM);
+        let bar = Rect::from_min_size(rect.right_center() - vec2(34.0, 2.5), vec2(34.0, 5.0));
+        ui.painter().rect_filled(bar, 0.0, BACK);
+        let mut full = bar;
+        full.set_width(bar.width() * share);
+        ui.painter().rect_filled(full, 0.0, health(share));
+        let tier = &self.game.content.rules.war.tiers[u.tier as usize].name;
+        let hint = format!("{kind}, {}. Shift-click to add", tier.to_lowercase());
+        if r.on_hover_text(hint).clicked() {
+            let add = ui.input(|i| i.modifiers.shift);
+            self.pick_units(&[u.id], add);
+            if !add {
+                let at = self.unit_pos(u);
+                self.camera.look_at(at);
             }
-            right(ui, |ui| {
-                let (r, _) = ui.allocate_exact_size(vec2(34.0, 5.0), Sense::hover());
-                ui.painter().rect_filled(r, 0.0, BACK);
-                let mut full = r;
-                full.set_width(r.width() * share);
-                ui.painter().rect_filled(full, 0.0, health(share));
-                ui.label(RichText::new(self.doing(u)).small().color(DIM));
-            });
-        });
+        }
     }
 
     /// What a unit is up to, in a word or two.
@@ -419,9 +427,34 @@ impl Play {
         self.change_plans(all, &change);
     }
 
+    /// Its name, which can be changed, and what it is.
+    fn unit_title(&mut self, ui: &mut Ui, u: &Unit) {
+        if let Some((_, text)) = self.rename.as_mut().filter(|r| r.0 == u.id) {
+            let edit = egui::TextEdit::singleline(text).desired_width(200.0);
+            let r = ui.add(edit.char_limit(28));
+            r.request_focus();
+            if ui.input(|i| i.key_pressed(egui::Key::Enter)) || r.clicked_elsewhere() {
+                let name = std::mem::take(text);
+                self.rename = None;
+                self.send(Command::RenameUnit { unit: u.id, name });
+            }
+        } else {
+            ui.horizontal(|ui| {
+                title(ui, &u.name);
+                right(ui, |ui| {
+                    if ui.small_button("Rename").clicked() {
+                        self.rename = Some((u.id, u.name.clone()));
+                    }
+                });
+            });
+        }
+        let kind = &self.game.nations[PLAYER as usize].science.designs[u.design].name;
+        ui.label(RichText::new(kind).color(DIM));
+    }
+
     fn one_unit(&mut self, ui: &mut Ui, u: &Unit) {
         let k = self.game.kind_of(u).clone();
-        title(ui, &u.name);
+        self.unit_title(ui, u);
         let share = u.hp / k.hp;
         let color = if share < 0.35 {
             BAD

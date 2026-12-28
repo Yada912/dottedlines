@@ -6,7 +6,7 @@ use crate::overlay::road_line;
 use crate::play::{Play, Select, Tool};
 use crate::style::*;
 use crate::symbols::{icon, structure};
-use dl_sim::content::{Domain, Role, Stands, UnitKind};
+use dl_sim::content::{Class, Domain, Role, Stands, UnitKind};
 use dl_sim::game::{Command, PLAYER, Upgrade};
 use dl_sim::province::Growth;
 use dl_sim::units::{Behaviour, Fire, Height, Host, Order, Radar, Throttle, Unit};
@@ -135,6 +135,15 @@ fn page_link(ui: &mut Ui, name: &str, on: bool) -> bool {
     }
     ui.add_space(6.0);
     r.clicked()
+}
+
+/// What the bar of a base lists to raise.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum Kinds {
+    #[default]
+    All,
+    Divisions,
+    Of(Class),
 }
 
 impl Play {
@@ -974,6 +983,48 @@ impl Play {
         }
     }
 
+    /// Which kinds of units to list, once a base can raise many.
+    fn raise_filter(&mut self, ui: &mut Ui, base: usize) -> Kinds {
+        let science = self.game.science(PLAYER);
+        let mut classes: Vec<Class> = Vec::new();
+        let mut count = 0;
+        for (i, d) in science.designs.iter().enumerate() {
+            let k = self.game.standard(PLAYER, i);
+            if k.from == base && !d.gone && science.has(k.tech) {
+                count += 1;
+                if !classes.contains(&k.class) {
+                    classes.push(k.class);
+                }
+            }
+        }
+        let show = match self.raise_kinds {
+            Kinds::Of(c) if !classes.contains(&c) => Kinds::All,
+            show => show,
+        };
+        if count < 6 || classes.len() < 2 {
+            return Kinds::All;
+        }
+        let text = |k: Kinds| match k {
+            Kinds::All => "Everything",
+            Kinds::Divisions => "Divisions",
+            Kinds::Of(c) => c.name(),
+        };
+        let b = Button::selectable(show != Kinds::All, format!("Show\n{}", text(show)));
+        let menu = egui::containers::menu::MenuButton::from_button(b.min_size(vec2(84.0, CARD.y)));
+        let r = menu.ui(ui, |ui| {
+            let all = [Kinds::All, Kinds::Divisions];
+            for k in all.into_iter().chain(classes.into_iter().map(Kinds::Of)) {
+                let b = Button::selectable(show == k, text(k));
+                if ui.add(b.min_size(vec2(130.0, 24.0))).clicked() {
+                    self.raise_kinds = k;
+                    ui.close();
+                }
+            }
+        });
+        r.0.on_hover_text("Which kinds of units to list here");
+        show
+    }
+
     /// A unit to select. Filled and ticked means it is selected.
     fn unit_card(&mut self, ui: &mut Ui, u: &Unit) {
         let k = self.game.kind_of(u).clone();
@@ -985,7 +1036,8 @@ impl Play {
         let at = rect.left_top() + vec2(35.0, 4.0);
         let width = rect.width() - 41.0 - if on { 12.0 } else { 0.0 };
         line(ui, at, width, &u.name, 12.0, color);
-        line(ui, at + vec2(0.0, 15.0), 126.0, self.doing(u), 10.5, DIM);
+        let what = format!("{}, {}", k.name, self.doing(u));
+        line(ui, at + vec2(0.0, 15.0), 126.0, &what, 10.5, DIM);
         let share = (u.hp / k.hp) as f32;
         let bar = Rect::from_min_size(at + vec2(0.0, 31.0), vec2(126.0, 3.0));
         bar_line(ui, bar, share, health(share));
@@ -1186,7 +1238,10 @@ impl Play {
                     self.full = !self.full;
                 }
             }
-            self.division_cards(ui, city, base, have, quick);
+            let show = self.raise_filter(ui, base);
+            if matches!(show, Kinds::All | Kinds::Divisions) {
+                self.division_cards(ui, city, base, have, quick);
+            }
             let mut locked = 0;
             for kind in 0..self.game.science(PLAYER).designs.len() {
                 let k = self.game.standard(PLAYER, kind).clone();
@@ -1196,6 +1251,9 @@ impl Play {
                 }
                 if !science.has(k.tech) {
                     locked += 1;
+                    continue;
+                }
+                if show != Kinds::All && show != Kinds::Of(k.class) {
                     continue;
                 }
                 let name = science.designs[kind].name.clone();

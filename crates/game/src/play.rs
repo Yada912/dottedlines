@@ -161,6 +161,8 @@ pub struct Play {
     pub fund: f64,
     /// Slows every speed: halved this many times.
     pub slow: u32,
+    /// The kinds of units a base lists.
+    pub raise_kinds: crate::bar::Kinds,
     /// Raise ships with what they usually carry.
     pub full: bool,
     /// What the ground shows, and which chart was sent last on which day.
@@ -253,6 +255,7 @@ impl Play {
             night: true,
             slow: 0,
             tips: None,
+            raise_kinds: Default::default(),
             tip_source: None,
             fund: 1000.0,
             full: true,

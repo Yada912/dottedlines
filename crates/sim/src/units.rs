@@ -544,7 +544,8 @@ impl Game {
             let crew = self.level(owner).crew;
             self.units.last_mut().expect("just added").tier = crew;
         }
-        let text = format!("{name} is ready");
+        let what = &self.nations[owner as usize].science.designs[job.design].name;
+        let text = format!("{what} ready: {name}");
         self.tell(owner, Tone::Good, job.cell, text);
         if job.full {
             for (design, count) in self.wing(owner, job.kind) {
@@ -570,12 +571,9 @@ impl Game {
     }
 
     fn add_design(&mut self, owner: u8, home: u32, design: usize, cell: u32) -> u32 {
-        let n = &mut self.nations[owner as usize];
-        n.raised.resize(n.science.designs.len(), 0);
-        n.raised[design] += 1;
-        let d = &n.science.designs[design];
-        let name = format!("{} {}", d.name, n.raised[design]);
-        let (kind, model) = (d.kind, d.model);
+        let d = &self.nations[owner as usize].science.designs[design];
+        let (kind, model, plain) = (d.kind, d.model, d.name.clone());
+        let name = self.unit_name(owner, home, kind, &plain);
         let id = self.new_id();
         let k = &self.models[model].stats;
         let pos = self.place_at(cell);

@@ -28,7 +28,7 @@ pub struct Division {
     pub name: String,
 }
 
-fn ordinal(n: u32) -> String {
+pub(crate) fn ordinal(n: u32) -> String {
     let end = match (n % 10, n % 100) {
         (_, 11..=13) => "th",
         (1, _) => "1st",
@@ -107,7 +107,7 @@ impl Game {
         if self.nations[nation as usize].money < cost {
             return self.pay(nation, cost);
         }
-        let id = self.new_division(nation, &p.name);
+        let id = self.new_division(nation, city, &p.name);
         let cut = self.content.rules.division.discount;
         for &(design, count) in &p.units {
             for _ in 0..count {
@@ -123,7 +123,8 @@ impl Game {
         Ok(())
     }
 
-    fn new_division(&mut self, nation: u8, kind: &str) -> u32 {
+    /// Counts divisions of a kind, and names them after a city.
+    fn new_division(&mut self, nation: u8, city: u32, kind: &str) -> u32 {
         let same = |d: &&Division| d.owner == nation && d.name.ends_with(kind);
         let taken: Vec<String> = self
             .divisions
@@ -131,13 +132,16 @@ impl Game {
             .filter(same)
             .map(|d| d.name.clone())
             .collect();
-        let name = |n: u32| format!("{} {kind}", ordinal(n));
-        let n = (1..).find(|&n| !taken.contains(&name(n))).unwrap_or(1);
+        let first = |n: u32| format!("{} ", ordinal(n));
+        let free = |&n: &u32| !taken.iter().any(|t| t.starts_with(&first(n)));
+        let n = (1..).find(free).unwrap_or(1);
+        let city = self.cities.get(city as usize).map_or("", |c| &c.name);
+        let name = format!("{}{city} {kind}", first(n));
         let id = self.new_id();
         self.divisions.push(Division {
             id,
             owner: nation,
-            name: name(n),
+            name,
         });
         id
     }
@@ -166,7 +170,8 @@ impl Game {
             Domain::Air => "Air Wing",
             _ => "Flotilla",
         };
-        let id = self.new_division(nation, name);
+        let home = self.units[all[0]].home;
+        let id = self.new_division(nation, home, name);
         for i in all {
             self.units[i].group = Some(id);
         }
@@ -280,7 +285,7 @@ impl Game {
     }
 }
 
-fn short_name(name: &str) -> Result<String, String> {
+pub(crate) fn short_name(name: &str) -> Result<String, String> {
     let name: String = name.trim().chars().take(28).collect();
     if name.is_empty() {
         return Err("It needs a name".into());

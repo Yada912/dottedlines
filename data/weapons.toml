@@ -1,4 +1,4 @@
-# What units shoot with. Technology stops at about 1995.
+# What units shoot with. Technology stops at year 35.
 #   targets       any of "land", "sea", "sub", "air", "missile", "ballistic"
 #   range_km      land weapons always reach the next cell
 #   damage        taken from the target's hp
@@ -222,3 +222,41 @@ hit = 0.45
 reload_hours = 2.5
 magazine = 6
 blast_km = 6
+
+[heavy_gun]
+name = "Heavy tank guns"
+targets = ["land"]
+range_km = 4.5
+damage = 20
+hit = 0.52
+reload_hours = 0.6
+
+[short_sam]
+name = "Short-range air defence missiles"
+targets = ["air", "missile"]
+range_km = 24
+damage = 45
+hit = 0.42
+reload_hours = 0.34
+magazine = 12
+
+[fast_missile]
+name = "Supersonic anti-ship missiles"
+targets = ["sea"]
+range_km = 280
+damage = 80
+hit = 0.72
+reload_hours = 1
+magazine = 4
+flight_kmh = 2800
+guidance = "radar"
+
+[long_air_missile]
+name = "Very long-range air missiles"
+targets = ["air", "missile"]
+range_km = 170
+damage = 55
+hit = 0.42
+reload_hours = 0.34
+magazine = 4
+guidance = "radar"

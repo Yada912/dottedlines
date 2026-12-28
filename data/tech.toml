@@ -41,7 +41,7 @@ days = 280
 about = "Tank guns that hit harder"
 slot = "gun"
 on = ["armour"]
-weapons = ["tank_gun"]
+weapons = ["tank_gun", "heavy_gun"]
 price = 0.04
 arms = { damage = 1.2 }
 
@@ -175,7 +175,7 @@ needs = ["smoothbore", "composite_armour"]
 about = "Dense darts that go through thick armour"
 slot = "gun"
 on = ["armour"]
-weapons = ["tank_gun"]
+weapons = ["tank_gun", "heavy_gun"]
 price = 0.06
 arms = { damage = 1.45 }
 
@@ -588,7 +588,7 @@ days = 270
 about = "Air combat beyond sight"
 slot = "air_missile"
 on = ["air"]
-weapons = ["air_missile"]
+weapons = ["air_missile", "long_air_missile"]
 price = 0.03
 arms = { range = 1.25, hit = 1.1 }
 
@@ -680,7 +680,7 @@ needs = ["radar_homing"]
 about = "A shot from any side"
 slot = "air_missile"
 on = ["air"]
-weapons = ["air_missile"]
+weapons = ["air_missile", "long_air_missile"]
 price = 0.05
 arms = { range = 1.35, hit = 1.25 }
 
@@ -722,7 +722,7 @@ needs = ["all_aspect"]
 about = "Fire it and turn away"
 slot = "air_missile"
 on = ["air"]
-weapons = ["air_missile"]
+weapons = ["air_missile", "long_air_missile"]
 price = 0.09
 arms = { range = 1.8, hit = 1.4 }
 
@@ -985,3 +985,313 @@ days = 540
 needs = ["microchips"]
 about = "Laboratories share what they know"
 nation = { research = 1.2, build = 1.05 }
+
+[mobile_sams]
+name = "Mobile air defence"
+branch = "land"
+year = 9
+cost = 20000
+days = 330
+about = "Missiles on tracks that keep up with tanks"
+
+[attack_planes]
+name = "Ground attack aircraft"
+branch = "air"
+year = 11
+cost = 26500
+days = 350
+needs = ["anti_tank", "swept_strike"]
+about = "Slow, armoured aircraft that hunt vehicles"
+
+[counter_radar]
+name = "Gun-finding radar"
+branch = "land"
+year = 13
+cost = 33500
+days = 370
+about = "Sees where shells come from, and where one's own land"
+slot = "spotter"
+on = ["artillery", "rocket_artillery"]
+price = 0.06
+arms = { hit = 1.15 }
+
+[autoloaders]
+name = "Autoloaders"
+branch = "land"
+year = 18
+cost = 53500
+days = 420
+needs = ["smoothbore"]
+about = "A machine loads the gun, faster than a man"
+slot = "loader"
+on = ["armour"]
+weapons = ["tank_gun", "heavy_gun"]
+price = 0.05
+arms = { reload = 0.82 }
+
+[smart_rockets]
+name = "Guided rockets"
+branch = "land"
+year = 27
+cost = 96000
+days = 510
+needs = ["rocket_artillery", "guided_shells"]
+about = "Rockets that steer, so fewer do more"
+slot = "rockets"
+on = ["rocket_artillery"]
+weapons = ["rockets"]
+price = 0.12
+arms = { range = 1.6, hit = 1.3 }
+
+[super_carriers]
+name = "Nuclear carriers"
+branch = "sea"
+year = 6
+cost = 11500
+days = 300
+needs = ["nuclear_boats"]
+about = "Ships as large as a town, for ten flights"
+
+[fast_missiles]
+name = "Supersonic ship missiles"
+branch = "sea"
+year = 20
+cost = 62500
+days = 440
+needs = ["sea_skimmers"]
+about = "Leave a ship seconds to defend itself"
+
+[point_defence]
+name = "Point defence missiles"
+branch = "sea"
+year = 22
+cost = 71500
+days = 460
+needs = ["missile_boats"]
+about = "Small missiles beside the last guns"
+slot = "last_line"
+on = ["warship", "carrier", "transport"]
+weapons = ["close_in"]
+price = 0.04
+arms = { hit = 1.3, range = 1.6 }
+
+[air_free_engines]
+name = "Engines without air"
+branch = "sea"
+year = 30
+cost = 111500
+days = 540
+needs = ["quiet_screws"]
+about = "Submarines stay down for weeks without a reactor"
+slot = "engine"
+on = ["coastal_submarine", "submarine"]
+price = 0.12
+unit = { speed = 1.2, signature = 0.8 }
+
+[high_flight]
+name = "High-altitude flight"
+branch = "air"
+year = 3
+cost = 4600
+days = 270
+about = "Above most of what could shoot at it"
+
+[drones]
+name = "Drones"
+branch = "air"
+year = 21
+cost = 67000
+days = 450
+needs = ["microchips"]
+about = "Nobody aboard, so nobody is lost"
+
+[infrared_search]
+name = "Infrared search"
+branch = "sensors"
+year = 25
+cost = 86000
+days = 490
+needs = ["pulse_doppler"]
+about = "Finds aircraft by their heat, and gives nothing away"
+slot = "irst"
+on = ["fighter"]
+price = 0.05
+unit = { sight = 1.5 }
+
+[helmet_sights]
+name = "Helmet sights"
+branch = "air"
+year = 27
+cost = 96000
+days = 510
+needs = ["all_aspect"]
+about = "A missile goes where the pilot looks"
+slot = "helmet"
+on = ["fighter"]
+weapons = ["air_missile"]
+price = 0.03
+arms = { hit = 1.1 }
+
+[stealth_bombers]
+name = "Stealth bombers"
+branch = "air"
+year = 30
+cost = 111500
+days = 540
+needs = ["stealth"]
+about = "Fly across a continent without being seen"
+
+[stealth_fighters]
+name = "Stealth fighters"
+branch = "air"
+year = 34
+cost = 133500
+days = 580
+needs = ["stealth", "supercruise"]
+about = "See first, shoot first, and are gone"
+
+[long_air]
+name = "Very long-range air missiles"
+branch = "missiles"
+year = 15
+cost = 41500
+days = 390
+needs = ["radar_homing"]
+about = "Reach an enemy before it knows"
+
+[decoy_warheads]
+name = "Decoy warheads"
+branch = "missiles"
+year = 26
+cost = 91000
+days = 500
+needs = ["many_warheads"]
+about = "Interceptors chase balloons while the real one lands"
+slot = "decoys"
+on = ["missile_site", "missile_submarine"]
+weapons = ["ballistic_missile", "icbm", "submarine_missile"]
+price = 0.08
+arms = { flight = 1.25, hit = 1.05 }
+
+[ramjets]
+name = "Ramjet missiles"
+branch = "missiles"
+year = 34
+cost = 133500
+days = 580
+needs = ["active_seekers"]
+about = "Burn all the way to the target"
+slot = "air_motor"
+on = ["air"]
+weapons = ["air_missile", "long_air_missile"]
+price = 0.08
+arms = { range = 1.35 }
+
+[far_radar]
+name = "Over-the-horizon radar"
+branch = "sensors"
+year = 12
+cost = 30000
+days = 360
+needs = ["pulse_doppler"]
+about = "Bounces off the sky to see a thousand km"
+
+[data_links]
+name = "Data links"
+branch = "sensors"
+year = 20
+cost = 62500
+days = 440
+needs = ["microchips"]
+about = "What one sees, all can aim at"
+slot = "link"
+on = ["warship", "carrier", "fighter", "bomber", "air_defence"]
+price = 0.04
+arms = { hit = 1.08 }
+
+[radar_imaging]
+name = "Radar satellites"
+branch = "space"
+year = 13
+cost = 33500
+days = 370
+needs = ["satellites"]
+about = "See ships through cloud and night"
+
+[prefab]
+name = "Prefabricated building"
+branch = "industry"
+year = 2
+cost = 2900
+days = 260
+about = "Walls and bridges come from a factory"
+nation = { build = 1.06 }
+
+[universities]
+name = "Technical universities"
+branch = "industry"
+year = 4
+cost = 6700
+days = 280
+about = "More people who can invent things"
+nation = { research = 1.08 }
+
+[supertankers]
+name = "Giant tankers"
+branch = "industry"
+year = 9
+cost = 20000
+days = 330
+needs = ["containers"]
+about = "One ship for a whole city's oil"
+nation = { transport = 1.08 }
+
+[irrigation]
+name = "Drip irrigation"
+branch = "industry"
+year = 12
+cost = 30000
+days = 360
+needs = ["high_yield"]
+about = "Every drop goes to a root"
+nation = { farms = 1.1 }
+
+[air_cargo]
+name = "Air cargo"
+branch = "industry"
+year = 14
+cost = 37500
+days = 380
+needs = ["turbofans"]
+about = "Goods that can't wait take a plane"
+nation = { transport = 1.06 }
+
+[lean_factories]
+name = "Just-in-time factories"
+branch = "industry"
+year = 20
+cost = 62500
+days = 440
+needs = ["machine_tools"]
+about = "Parts arrive when they are needed, not before"
+nation = { factories = 1.1 }
+
+[deep_drilling]
+name = "Sideways drilling"
+branch = "industry"
+year = 28
+cost = 101000
+days = 520
+needs = ["strip_mining", "offshore"]
+about = "One rig empties a whole field"
+nation = { mines = 1.15 }
+
+[route_software]
+name = "Route planning by computer"
+branch = "industry"
+year = 33
+cost = 128000
+days = 570
+needs = ["networks"]
+about = "No truck drives home empty"
+nation = { transport = 1.12, build = 1.04 }

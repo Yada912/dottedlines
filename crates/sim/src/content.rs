@@ -448,7 +448,7 @@ pub enum Domain {
     Ballistic,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Class {
     Infantry,
@@ -609,6 +609,8 @@ pub struct UnitKind {
     pub pad: bool,
     pub carrier_capable: bool,
     pub ai_weight: u32,
+    /// Patterns for its names, if not those of its class.
+    pub called: Vec<String>,
     /// The technology it needs.
     pub tech: Option<usize>,
 }
@@ -629,6 +631,8 @@ pub struct Names {
     #[serde(deserialize_with = "de_colors")]
     pub colors: Vec<Rgb>,
     pub cultures: BTreeMap<String, Culture>,
+    /// Patterns for the names of units, for each class.
+    pub units: BTreeMap<Class, Vec<String>>,
     /// Storms take these in turn.
     pub storms: Vec<String>,
 }
@@ -866,6 +870,8 @@ struct RawUnit {
     tech: String,
     #[serde(default)]
     ai_weight: u32,
+    #[serde(default)]
+    called: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -1216,6 +1222,7 @@ impl Content {
                 pad: u.pad,
                 tech: find_tech("units", &u.tech)?,
                 ai_weight: u.ai_weight,
+                called: u.called,
             });
         }
 

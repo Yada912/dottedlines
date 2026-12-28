@@ -31,6 +31,9 @@ never breaks a running game.
   big enough sea or lake.
 - **Names** come from cultures in `names.toml`. A new `[cultures.id]` with its own
   roots and endings appears on the start screen at once.
+- **Names of units** follow the patterns in `[units]` of `names.toml`, one list for each
+  class, with words from the `words` of each culture. `called` in `units.toml` gives one
+  kind of unit patterns of its own.
 - **Difficulty levels** are the `[[ai.levels]]` in `rules.toml`. You can add more.
 - **Speed, height and depth** settings, and what factories add to building speed,
   are in `rules.toml` too.
@@ -168,7 +171,7 @@ This is `mods/coastal-war`, which is included and turned off.
 | Mines, rigs, forward bases, airstrips, depots | `buildings.toml`, `role = "outpost"` |
 | How many small islands a world has | `[world]` in `rules.toml` |
 | Growth, crime, taxes, tariffs, game speeds | `rules.toml` |
-| Nation and city names | `names.toml` |
+| Names of nations, cities and units | `names.toml` |
 
 The limit at year 35 is only in the data: a mod can add newer weapons today. New kinds
 of behaviour, such as a new way of moving or a new class of unit with its own

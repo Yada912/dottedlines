@@ -78,10 +78,12 @@ province, or turn off automatic roads.
 - **Control:** the bottom bar builds, shows what is inside each base and ship, and
   gives orders: weapons free, tight or hold, EMCON, speed, height and depth. Groups
   can attack, defend or hunt by themselves, against a nation you choose.
-- **Forces:** companies, ships, submarines, flights, satellites and missile silos,
+- **Forces:** 67 kinds of companies, ships, submarines, flights, satellites and missile silos,
   with technology up to year 35. Each needs a base, costs upkeep, and moves at a pace
   set by the terrain.
-- **Technology:** 83 technologies in seven branches, from year 0 to 35. Research
+- **Names:** each unit is named after its nation's culture and its home, such as the 3rd
+  Hartmouth Rifles or the RCNS Aurora, and you can rename it.
+- **Technology:** 112 technologies in seven branches, from year 0 to 35. Research
   costs money and time, and runs by itself or by your queue. New units get the new
   parts at once. Units in service get them at a base or near supplies, a few at a
   time, and you choose who goes first.

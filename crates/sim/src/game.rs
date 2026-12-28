@@ -120,7 +120,7 @@ pub struct Nation {
     pub started: bool,
     /// Lost its last city in a war.
     pub fallen: bool,
-    /// Units raised so far of each kind, for their names.
+    /// Units raised so far of each class, for their names.
     pub(crate) raised: Vec<u32>,
     pub kills: u32,
     pub losses: u32,
@@ -575,6 +575,10 @@ pub enum Command {
     MoveCapital {
         city: u32,
     },
+    RenameUnit {
+        unit: u32,
+        name: String,
+    },
     RenameCity {
         city: u32,
         name: String,
@@ -970,6 +974,7 @@ impl Game {
                 treaty,
             } => self.end_treaty(nation, with, treaty),
             Command::MoveCapital { city } => self.move_capital(nation, city),
+            Command::RenameUnit { unit, name } => self.rename_unit(nation, unit, &name),
             Command::RenameCity { city, name } => {
                 let name: String = name.trim().chars().take(24).collect();
                 if name.is_empty() {

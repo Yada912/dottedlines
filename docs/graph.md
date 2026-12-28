@@ -20,11 +20,11 @@ Switches between the menu and a running game.
 - functions: new
 - uses: game/menu, game/play
 
-## game/bar (1850 lines)
+## game/bar (1900 lines)
 
 The bar along the bottom: building, what is inside a base, and orders.
 
-- types: Bar, Page, Rule, Side
+- types: Bar, Page, Rule, Side, Kinds
 - functions: segments, bottom_bar, open_base, deposits, base_list
 - uses: game/forces, game/hud, game/overlay, game/play, game/style, game/symbols, sim/content, sim/game, sim/province, sim/units
 - used by: game/diplomacy, game/government, game/hud, game/plans, game/play, game/provinces, game/spies
@@ -62,7 +62,7 @@ The Companies tab: company tax, who runs what, and deals with them.
 - functions: companies, owner_line, company
 - uses: game/forces, game/hud, game/play, game/style, sim/firms, sim/game, sim/support
 
-## game/forces (1000 lines)
+## game/forces (1050 lines)
 
 The panels for units, bases, contacts, war and peace.
 
@@ -218,7 +218,7 @@ Shooting, missiles, interception, and taking land.
 - uses: sim/content, sim/game, sim/grid, sim/province, sim/units
 - used by: game/symbols, sim/game, sim/sense
 
-## sim/content (1500 lines)
+## sim/content (1550 lines)
 
 Everything a mod can change, loaded from TOML files.
 
@@ -250,9 +250,9 @@ What nations are to each other: trade between them, treaties, embargoes and the 
 Divisions: presets of units that are raised, shown and sent as one.
 
 - types: Preset, Division
-- functions: face, division, preset_cost, can_raise_division, raise_division, form_division, forget_divisions, name_division, save_preset, drop_preset, save_design, drop_design
+- functions: face, ordinal, division, preset_cost, can_raise_division, raise_division, form_division, forget_divisions, name_division, save_preset, drop_preset, save_design, drop_design, short_name
 - uses: sim/content, sim/game, sim/tech
-- used by: game/lab, sim/content, sim/game
+- used by: game/lab, sim/content, sim/game, sim/names
 
 ## sim/economy (800 lines)
 
@@ -346,13 +346,13 @@ Two big neighbours growing together into one city.
 - uses: sim/content, sim/game, sim/grid, sim/units
 - used by: game/play, sim/plans
 
-## sim/names (150 lines)
+## sim/names (250 lines)
 
 Names for nations and cities. Each nation has a culture, and everything it founds is named from that culture's word parts.
 
 - types: Culture, Identity
-- functions: suggest, rivals, city_name
-- uses: sim/content, sim/game, sim/noise
+- functions: suggest, rivals, unit_name, rename_unit, city_name
+- uses: sim/content, sim/division, sim/game, sim/noise
 - used by: game/menu, sim/content, sim/game
 
 ## sim/network (200 lines)
@@ -520,4 +520,4 @@ Building a world, either from moving plates or from a height image.
 
 Every change a player or computer nation can make (`sim/game`):
 
-AddPlan, ChangePlan, MovePlan, DropPlan, StartPlan, PlansAtOnce, Start, Expand, FoundCity, Build, Remove, BuildRoad, UpgradeRoad, RemoveRoad, Upgrade, SetTax, SetSecurity, SetAuto, Diplomacy, Decline, EndTreaty, MoveCapital, RenameCity, Paint, ResetProvince, SetPlan, ShareProvince, SplitProvince, Merge, RouteVia, OpenRoute, AutoRoads, SetPolicy, GuardProvince, SetFirmTax, SetSupport, SupportBudget, FundFirm, Charter, TakeBack, Privatise, Raise, CancelRaise, Order, Behave, Drill, Group, PlaceRefuel, RemoveRefuel, Research, DropResearch, SetScience, SaveDesign, DropDesign, SavePreset, DropPreset, RaiseDivision, FormDivision, FundNetwork, TrainAgency, Operate, CallOff, NameDivision, Refit, Disband, DeclareWar, OfferPeace
+AddPlan, ChangePlan, MovePlan, DropPlan, StartPlan, PlansAtOnce, Start, Expand, FoundCity, Build, Remove, BuildRoad, UpgradeRoad, RemoveRoad, Upgrade, SetTax, SetSecurity, SetAuto, Diplomacy, Decline, EndTreaty, MoveCapital, RenameUnit, RenameCity, Paint, ResetProvince, SetPlan, ShareProvince, SplitProvince, Merge, RouteVia, OpenRoute, AutoRoads, SetPolicy, GuardProvince, SetFirmTax, SetSupport, SupportBudget, FundFirm, Charter, TakeBack, Privatise, Raise, CancelRaise, Order, Behave, Drill, Group, PlaceRefuel, RemoveRefuel, Research, DropResearch, SetScience, SaveDesign, DropDesign, SavePreset, DropPreset, RaiseDivision, FormDivision, FundNetwork, TrainAgency, Operate, CallOff, NameDivision, Refit, Disband, DeclareWar, OfferPeace
