@@ -113,6 +113,10 @@ province, or turn off automatic roads.
 - **Government:** it runs the nation by four priorities: economy, industry, land and
   military safety. It shows what comes next and what it costs. Each province can be
   left to it, follow a plan of its own or wait for you.
+- **Plans:** press Plan (J) and order as usual. Buildings, land, roads, units and borders
+  then wait in a queue, collect money and start on the day or at the share of the price
+  you choose. Others keep off free land you plan to use. The government and the
+  computer nations plan the same way, so nobody wins by clicking faster.
 - **Defence:** provinces post guards at cities, bases, mines or borders, and send
   aircraft, ships or troops when an enemy comes near.
 - **Experience:** units learn from fights and exercises and get better in small steps.

@@ -1,6 +1,6 @@
 //! A running game: time, tools and what a click does.
 
-use crate::bar::{Bar, Page};
+use crate::bar::{Bar, Page, Rule};
 use crate::charts::Chart;
 use crate::forces::Tab;
 use crate::lab::Lab;
@@ -143,8 +143,15 @@ pub struct Play {
     pub coverage: bool,
     /// Show the weather on the map.
     pub clouds: bool,
+    /// Orders become plans, which start with this share of their price
+    /// collected and after this many days.
+    pub planning: bool,
+    pub plan_share: f64,
+    pub plan_days: u64,
     /// Show day and night on the map.
     pub night: bool,
+    /// The open page of the Government tab.
+    pub rule: Rule,
     /// Slows every speed: halved this many times.
     pub slow: u32,
     /// Raise ships with what they usually carry.
@@ -231,6 +238,10 @@ impl Play {
             political: false,
             coverage: false,
             clouds: true,
+            planning: false,
+            plan_share: 1.0,
+            plan_days: 0,
+            rule: Rule::Priorities,
             night: true,
             slow: 0,
             full: true,
@@ -829,6 +840,9 @@ impl Play {
         if hit(Key::M) {
             self.camera.toggle();
         }
+        if hit(Key::J) && self.tool != Tool::Land {
+            self.toggle_planning();
+        }
         if hit(Key::N) {
             self.political ^= true;
         }
@@ -967,7 +981,9 @@ impl Play {
                     at: self.hover_at,
                 }) {
                     self.tool = Tool::Select;
-                    self.selected = Some(Select::City(self.game.cities.len() as u32 - 1));
+                    if !self.planning {
+                        self.selected = Some(Select::City(self.game.cities.len() as u32 - 1));
+                    }
                 }
             }
             (Tool::Road(level), Some(_)) => self.road_click(level),
@@ -1269,8 +1285,17 @@ impl Play {
 
     /// Gives an order. Shows the reason if it can't be done.
     pub fn send(&mut self, command: Command) -> bool {
+        let command = self.as_plan(command);
+        let planned = matches!(command, Command::AddPlan { .. });
         match self.game.apply(PLAYER, command) {
-            Ok(()) => true,
+            Ok(()) => {
+                let last = self.game.nations[PLAYER as usize].queue.last();
+                if let Some(p) = last.filter(|_| planned) {
+                    let text = format!("Planned: {}", p.text);
+                    self.say(&text, Tone::Good);
+                }
+                true
+            }
             Err(e) => {
                 self.say(&e, Tone::Bad);
                 false
@@ -1283,7 +1308,14 @@ impl Play {
     }
 
     pub fn budget(&self) -> f64 {
-        self.game.nations[PLAYER as usize].money.max(0.0) * self.budget_share as f64
+        let money = self.game.nations[PLAYER as usize].money.max(0.0);
+        // A plan can cost more than there is now.
+        let most = if self.planning {
+            money.max(3000.0)
+        } else {
+            money
+        };
+        most * self.budget_share as f64
     }
 
     /// The plan for expanding to the cell under the pointer.

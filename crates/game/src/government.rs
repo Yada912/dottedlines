@@ -159,6 +159,11 @@ impl Play {
         ui.horizontal(|ui| {
             if ui.button("Set priorities").clicked() {
                 self.bar = crate::bar::Bar::Government;
+                self.rule = crate::bar::Rule::Priorities;
+            }
+            let count = self.game.nations[PLAYER as usize].queue.len();
+            if ui.button(format!("See {count} plans")).clicked() {
+                self.open_plans();
             }
         });
     }

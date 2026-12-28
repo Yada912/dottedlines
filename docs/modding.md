@@ -230,6 +230,14 @@ What they earn and how tax, trust and wars change their plans is in `[firms]` of
 How a government divides its money is up to the player. How fast it spends, how much
 land it wants and what forces may cost is in `[policy]` of `rules.toml`.
 
+## Plans, roads and storms
+
+`[plans]` in `rules.toml` says how far ahead governments plan, how fast plans collect
+money and how long others keep off planned land. `[road.web]` holds what links, loops
+and better roads bring a city. In `units.toml`, `wing = { id = count }` gives a unit the
+aircraft or troops it comes with. In `weather.toml`, `classes` holds the categories of a
+kind of storm, whose names are in `names.toml`.
+
 ## Custom rules
 
 `settings.toml` holds the sliders of the Custom rules page and its presets. A setting

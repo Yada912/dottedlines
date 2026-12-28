@@ -3,6 +3,7 @@
 use crate::content::{Mode, Role};
 use crate::game::*;
 use crate::grid::NONE;
+use crate::plans::By;
 use serde::{Deserialize, Serialize};
 
 /// When a province enlarges its buildings by itself.
@@ -218,9 +219,17 @@ impl Game {
                 doing = format!("The treasury can't pay ${cost:.0}: {}", lower(&text));
                 break;
             }
+            if self.has_plan(nation, &command) {
+                continue;
+            }
             let before = self.nations[nation as usize].money;
-            if self.apply(nation, command).is_ok() {
+            if self.intend(nation, command, By::Province, cost) {
                 let paid = before - self.nations[nation as usize].money;
+                self.nations[nation as usize]
+                    .queue
+                    .last_mut()
+                    .expect("just added")
+                    .seat = Some(seat);
                 self.cities[seat as usize].spent += paid;
                 doing = text;
                 break;
@@ -554,6 +563,7 @@ impl Game {
                 || !grid
                     .near(c)
                     .any(|n| n != NONE && self.seat_of(n) == Some(seat))
+                || self.reserved(nation, c).is_some()
             {
                 continue;
             }

@@ -646,7 +646,7 @@ impl Play {
         let costs: Vec<f64> = costs.map(|c| c.0).collect();
         let cost: f64 = costs.iter().sum();
         if cost > 0.0 {
-            let have = self.game.nations[PLAYER as usize].money >= cost;
+            let have = self.funds() >= cost;
             let some = match costs.len() {
                 n if n == all.len() => String::new(),
                 n => format!("{n} "),

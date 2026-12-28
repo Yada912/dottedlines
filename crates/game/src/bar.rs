@@ -39,6 +39,13 @@ pub enum Page {
     Roads,
 }
 
+/// The pages of the Government tab.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Rule {
+    Priorities,
+    Plans,
+}
+
 /// The sides of a province.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Side {
@@ -48,7 +55,7 @@ pub enum Side {
 }
 
 const CARD: Vec2 = vec2(170.0, 44.0);
-const ROOM: f32 = 106.0;
+pub const ROOM: f32 = 106.0;
 /// Height of the whole bar and its gaps, for the panels above it.
 pub const BAR: f32 = 188.0;
 pub const CHOSEN: Color32 = Color32::from_rgb(24, 66, 92);
@@ -177,6 +184,8 @@ impl Play {
                 for &t in &tabs {
                     self.bar_tab(ui, t, city);
                 }
+                ui.add_space(4.0);
+                self.plan_switch(ui);
                 ui.add_space(8.0);
                 self.bar_note(ui, city);
             });
@@ -188,6 +197,7 @@ impl Play {
                     self.bar == Bar::Build,
                     self.page as u8,
                     self.side as u8,
+                    self.rule as u8,
                 ))
                 .auto_shrink([false, false])
                 .max_height(ROOM)
@@ -198,7 +208,10 @@ impl Play {
                         Bar::Build => self.build_cards(ui, city),
                         Bar::Base(b) => self.base_cards(ui, city.unwrap_or(0), b),
                         Bar::Site(id) => self.site_cards(ui, id),
-                        Bar::Government => self.government_cards(ui),
+                        Bar::Government => match self.rule {
+                            Rule::Priorities => self.government_cards(ui),
+                            Rule::Plans => self.plan_cards(ui),
+                        },
                         Bar::Province(p) => match self.side {
                             Side::Building => self.province_cards(ui, p),
                             Side::Defence => self.province_defence(ui, p),
@@ -268,6 +281,16 @@ impl Play {
                 if page_link(ui, name, on) && !on {
                     self.page = page;
                     self.tool = Tool::Select;
+                }
+            }
+            ui.add_space(8.0);
+        }
+        if self.bar == Bar::Government {
+            let count = self.game.nations[PLAYER as usize].queue.len();
+            let plans = format!("Plans {count}");
+            for (rule, name) in [(Rule::Priorities, "Priorities"), (Rule::Plans, &plans)] {
+                if page_link(ui, name, self.rule == rule) {
+                    self.rule = rule;
                 }
             }
             ui.add_space(8.0);
@@ -466,7 +489,7 @@ impl Play {
     // Building.
 
     fn build_cards(&mut self, ui: &mut Ui, city: Option<u32>) {
-        let have = self.game.nations[PLAYER as usize].money;
+        let have = self.funds();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             match self.page {
@@ -823,7 +846,7 @@ impl Play {
         ui.separator();
         // Everything of a lower level at once, the cheapest first.
         let levels = self.game.content.rules.road.levels.clone();
-        let have = self.game.nations[PLAYER as usize].money;
+        let have = self.funds();
         for to in 1..levels.len() as u8 {
             let own = |c: u32| self.game.cities[c as usize].owner == PLAYER;
             let lanes = self.game.lanes.iter();
@@ -876,7 +899,7 @@ impl Play {
             self.selected = None;
             return;
         };
-        let have = self.game.nations[PLAYER as usize].money;
+        let have = self.funds();
         let inside = self.units_in(Inside::Site(id));
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
@@ -1130,7 +1153,7 @@ impl Play {
                 }
             }
         });
-        let have = self.game.nations[PLAYER as usize].money;
+        let have = self.funds();
         let (room, used) = self.game.support(city, base);
         let quick = self.raise_speed(city, base);
         ui.horizontal(|ui| {

@@ -3,6 +3,7 @@
 
 use crate::content::{Domain, Role};
 use crate::game::*;
+use crate::plans::{By, Planned};
 use crate::province::{Growth, Plan, Step};
 use crate::sense::Contact;
 use crate::units::{Fire, Mission, Order, STEPS_PER_HOUR};
@@ -115,6 +116,14 @@ impl Game {
             return Err("That is not a number".into());
         }
         let n = &mut self.nations[nation as usize];
+        // Plans that no longer fit give their money back.
+        let fits = |p: &Planned| match p.by {
+            By::Government(area) => policy.on && policy.weights[area] > 0.0,
+            _ => true,
+        };
+        let gone: f64 = n.queue.iter().filter(|p| !fits(p)).map(|p| p.saved).sum();
+        n.money += gone;
+        n.queue.retain(fits);
         if !policy.on {
             n.agenda.next = Default::default();
             n.agenda.doing.clear();
@@ -164,6 +173,26 @@ impl Game {
         all
     }
 
+    /// Puts the government's purse into its plans, the one that waits longest
+    /// first.
+    fn fill_plans(&mut self, me: u8) {
+        let n = &mut self.nations[me as usize];
+        for p in &mut n.queue {
+            let By::Government(area) = p.by else { continue };
+            let some = (p.cost - p.saved).min(n.agenda.purse).min(n.money).max(0.0);
+            if some <= 0.0 || p.paused {
+                continue;
+            }
+            p.saved += some;
+            n.money -= some;
+            n.agenda.purse -= some;
+            n.agenda.spent[area] += some;
+            if let Some(s) = p.seat {
+                self.cities[s as usize].given += some;
+            }
+        }
+    }
+
     /// Spends on the area that is furthest behind its share.
     fn govern(&mut self, me: u8) {
         let n = &self.nations[me as usize];
@@ -175,51 +204,59 @@ impl Game {
         self.nations[me as usize].agenda.purse = spare;
         let n = &self.nations[me as usize];
         let income = n.last_month.taxes + n.last_month.trade + n.last_month.firms;
-        let due = |a: usize| n.agenda.spent[a] / policy.weights[a];
+        self.fill_plans(me);
+        let spare = self.nations[me as usize].agenda.purse;
+        let agenda = &self.nations[me as usize].agenda;
+        let due = |a: usize| agenda.spent[a] / policy.weights[a];
         let mut order: Vec<usize> = (0..AREAS).filter(|&a| policy.weights[a] > 0.0).collect();
         order.sort_by(|&a, &b| due(a).total_cmp(&due(b)));
         let seats = self.governed(me);
-        let mut doing = None;
-        let mut next: [Option<(String, f64)>; AREAS] = Default::default();
-        for area in order {
+        let ahead = self.content.rules.plans.ahead;
+        // What it could have saved soon.
+        let reach = spare.max(income * 0.5);
+        for &area in &order {
+            let queue = &self.nations[me as usize].queue;
+            let own = |p: &&Planned| matches!(p.by, By::Government(_));
+            let same = |p: &&Planned| p.by == By::Government(area);
+            let most = (policy.share(area) * ahead as f64).ceil() as usize;
+            if queue.iter().filter(own).count() >= ahead
+                || queue.iter().filter(same).count() >= most
+            {
+                continue;
+            }
+            let free = |s: &Step| !self.has_plan(me, &s.0);
             let step = match area {
-                SAFETY => self.arm_step(me, spare.max(0.0), 1.0).map(|s| (s, None)),
-                LAND => self.land_step(me, &seats, spare),
+                SAFETY => self.arm_step(me, reach, 1.0),
+                LAND => self.land_step(me, &seats, reach).map(|s| s.0),
                 _ => seats.iter().find_map(|&s| {
                     let step = match area {
                         ECONOMY => self.economy_step(s),
                         _ => self.industry_step(me, s),
                     };
-                    step.map(|x| (x, Some(s)))
+                    step.filter(free)
                 }),
             };
-            let Some(((command, cost, text), seat)) = step else {
+            let Some((command, cost, _)) = step else {
                 continue;
             };
-            next[area] = Some((text.clone(), cost));
-            if doing.is_some() {
-                continue;
-            }
-            if cost > spare {
-                // It saves for what is due, but not for years.
-                let patience = self.content.rules.policy.patience;
-                if cost < spare.max(0.0) + patience * income.max(500.0) {
-                    doing = Some(format!("Saving ${cost:.0}: {text}"));
-                }
-                continue;
-            }
-            let before = self.nations[me as usize].money;
-            if self.apply(me, command).is_ok() {
-                let paid = before - self.nations[me as usize].money;
-                let agenda = &mut self.nations[me as usize].agenda;
-                agenda.spent[area] += paid;
-                agenda.purse -= paid;
-                if let Some(s) = seat {
-                    self.cities[s as usize].given += paid;
-                }
-                doing = Some(text);
+            // It saves for what is due, but not for years.
+            let patience = self.content.rules.policy.patience;
+            if cost < spare.max(0.0) + patience * income.max(500.0) {
+                self.intend(me, command, By::Government(area), 0.0);
             }
         }
+        self.fill_plans(me);
+        let queue = &self.nations[me as usize].queue;
+        let first = |area: usize| {
+            let mut all = queue.iter().filter(|p| p.by == By::Government(area));
+            all.next().map(|p| (p.text.clone(), p.cost))
+        };
+        let next = std::array::from_fn(first);
+        let own = |p: &&Planned| matches!(p.by, By::Government(_));
+        let doing = queue.iter().find(own).map(|p| match p.saved < p.cost {
+            true => format!("Saving ${:.0} of ${:.0}: {}", p.saved, p.cost, p.text),
+            false => format!("Starts soon: {}", p.text),
+        });
         let agenda = &mut self.nations[me as usize].agenda;
         agenda.next = next;
         agenda.doing = doing.unwrap_or_else(|| "Nothing to do right now".into());

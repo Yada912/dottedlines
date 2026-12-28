@@ -2,6 +2,8 @@
 
 use crate::game::*;
 use crate::grid::NONE;
+use crate::plans::{By, Planned};
+use crate::policy::{ECONOMY, INDUSTRY, LAND};
 
 impl Game {
     /// How good a place is for a city: its land, a coast and a river.
@@ -93,17 +95,25 @@ impl Game {
         // Keep a month of running costs aside.
         let spare = money + self.nations[me as usize].last_month.running().min(0.0);
 
-        if money > self.city_cost(me) + if mine.is_empty() { 0.0 } else { 500.0 }
+        let queue = &self.nations[me as usize].queue;
+        let founds = |p: &Planned| matches!(p.command, Command::FoundCity { .. });
+        let claims = |p: &Planned| matches!(p.command, Command::Expand { .. });
+        let (founding, claiming) = (queue.iter().any(founds), queue.iter().any(claims));
+        if !founding
+            && money > self.city_cost(me) + if mine.is_empty() { 0.0 } else { 500.0 }
             && let Some(cell) = self.best_site(me)
         {
-            let _ = self.apply(me, Command::FoundCity { cell, at: None });
+            let cost = self.city_cost(me);
+            let found = Command::FoundCity { cell, at: None };
+            self.intend(me, found, By::Government(LAND), cost);
             return;
         }
         for &c in &mine {
             if let Some((build, cost, _)) = self.wants_port(c)
                 && spare > cost
+                && !self.has_plan(me, &build)
             {
-                let _ = self.apply(me, build);
+                self.intend(me, build, By::Government(ECONOMY), cost);
                 return;
             }
         }
@@ -113,10 +123,11 @@ impl Game {
                 .vehicles
                 .iter()
                 .any(|v| v.owner == me && v.settlers.is_some());
-        if !busy && cells < 45 + mine.len() * 55 && spare > 500.0 {
+        if !busy && !claiming && cells < 45 + mine.len() * 55 && spare > 500.0 {
             let budget = (spare * 0.4).min(1500.0);
             if let Some(target) = self.pick_target(me) {
-                let _ = self.apply(me, Command::Expand { target, budget });
+                let claim = Command::Expand { target, budget };
+                self.intend(me, claim, By::Government(LAND), budget);
                 return;
             }
         }
@@ -130,8 +141,9 @@ impl Game {
             .or_else(|| self.wants_airport(city))
             .or_else(|| self.wants_lab(city))
             && spare > cost + 300.0
+            && !self.has_plan(me, &build)
         {
-            let _ = self.apply(me, build);
+            self.intend(me, build, By::Government(INDUSTRY), cost);
             return;
         }
         if spare > 2500.0
@@ -139,8 +151,9 @@ impl Game {
                 .next_mine_road(me, city)
                 .or_else(|| self.pick_deposit(me, city))
             && spare > cost
+            && !self.has_plan(me, &work)
         {
-            let _ = self.apply(me, work);
+            self.intend(me, work, By::Government(INDUSTRY), cost);
             return;
         }
         let slot = if c.population > 0.75 * c.housing(&self.content) {
@@ -211,7 +224,7 @@ impl Game {
             } else {
                 self.rng.below(self.owner.len()) as u32
             };
-            if !self.free_land(c) {
+            if !self.free_land(c) || self.reserved(me, c).is_some() {
                 continue;
             }
             let score = self.site_score(c);

@@ -42,6 +42,10 @@ Don't read whole source files, `Cargo.lock` or `data/maps`.
   numbers in `[market]`. Sums are lists of causes (`Parts`), which `hud.rs` shows.
 - **Government, priorities, guards and reactions:** `policy.rs`, numbers in `[policy]`. The
   four areas are steps from `province.rs`, `ai.rs` and `war.rs`; screens in `government.rs`.
+- **Plans (things decided but not started):** `plans.rs`, numbers in `[plans]`. A command that
+  can wait gets an arm in `sketch` and in `as_plan` (`plans.rs` of `game`). Governments and
+  computers use `intend`, so they never build at once.
+- **Road webs:** `network.rs`, numbers in `[road.web]`.
 - **Custom rules:** only `data/settings.toml`; paths to numbers are changed before the data is
   read (`settings.rs`). A new number worth changing gets an entry there.
 - **What crews learn:** `crew.rs`, numbers in `[war.crews]` and `[[war.tiers]]`. Use

@@ -76,6 +76,15 @@ war_losses = 60                # units lost on both sides, for all of the way
 border_km = 1500               # longest road built by itself to another nation
 border_roads = 2               # for each pair of neighbours
 
+[plans]
+# What a nation decides to do waits in a queue, collects money and then starts.
+notice = 4                     # days between a government's plan and its start
+hold = 120                     # days that others keep off free land you plan to use
+pace = 0.2                     # share of the treasury your plans collect each day
+at_once = 3                    # plans that collect side by side, until you change it
+ahead = 6                      # plans a government makes in advance
+most = 60                      # plans of your own
+
 [policy]
 # How a government that runs the nation by itself spends its money.
 fade = 0.75                    # what it spent counts this much less each month

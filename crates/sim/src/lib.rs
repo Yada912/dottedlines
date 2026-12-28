@@ -25,6 +25,7 @@ pub mod names;
 pub mod network;
 mod noise;
 pub mod path;
+pub mod plans;
 mod plates;
 pub mod policy;
 pub mod province;

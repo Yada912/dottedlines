@@ -7,7 +7,7 @@ use crate::style::*;
 use crate::symbols::{Marker, corners, icon, structure};
 use crate::view::{Camera, Projection};
 use dl_sim::content::{Domain, Mode, Role};
-use dl_sim::game::{Building, Lane, PLAYER, Place, Vehicle};
+use dl_sim::game::{Building, Command, Lane, PLAYER, Place, Vehicle};
 use dl_sim::units::{Host, Unit};
 use dl_sim::{Grid, NONE};
 use eframe::egui_glow::CallbackFn;
@@ -117,6 +117,7 @@ impl Play {
         self.draw_vehicles(painter, size);
         self.draw_cities(painter, size);
         self.draw_forces(painter);
+        self.draw_plans(painter, size);
         self.draw_ghost(painter, size);
         self.draw_payments(painter);
     }
@@ -661,6 +662,86 @@ impl Play {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// What will be where. Of other nations only the place shows, on land that
+    /// has been seen.
+    fn draw_plans(&self, painter: &Painter, size: f32) {
+        let r = (size * 0.3).clamp(7.0, 10.0);
+        let dashes = |p: Pos2, r: f32, color: Color32| {
+            let ring: Vec<Pos2> = (0..=24)
+                .map(|i| p + r * Vec2::angled(i as f32 * std::f32::consts::TAU / 24.0))
+                .collect();
+            painter.circle_filled(p, r, BACK.gamma_multiply(0.75));
+            let s = Stroke::new(1.4, color);
+            painter.extend(Shape::dashed_line(&ring, s, 4.0, 3.0));
+        };
+        for (i, n) in self.game.nations.iter().enumerate() {
+            for p in &n.queue {
+                let Some(cell) = p.cell else { continue };
+                if i != PLAYER as usize {
+                    let seen = self.seen[cell as usize];
+                    let held = self.game.reserved(PLAYER, cell) == Some(i as u8);
+                    if seen
+                        && held
+                        && size > 5.0
+                        && let Some(at) = self.on_screen(cell)
+                    {
+                        dashes(at, r * 0.6, rgb(n.color));
+                    }
+                    continue;
+                }
+                let color = if p.stuck.is_empty() { WARN } else { BAD };
+                if p.path.len() > 1 {
+                    let grid = &self.game.world.grid;
+                    let s = Stroke::new(1.8, color.gamma_multiply(0.8));
+                    for line in route_lines(&self.camera, grid, &p.path, self.ends(&p.path)) {
+                        let points: Vec<Pos2> = line.iter().map(|p| p.0).collect();
+                        painter.extend(Shape::dashed_line(&points, s, 5.0, 5.0));
+                    }
+                    continue;
+                }
+                let Some(at) = self.on_screen(cell) else {
+                    continue;
+                };
+                match p.command {
+                    Command::Expand { .. } => {
+                        dashes(at, r, color);
+                        let flag = [
+                            vec2(-0.3, 0.55),
+                            vec2(-0.3, -0.6),
+                            vec2(0.5, -0.3),
+                            vec2(-0.3, 0.0),
+                        ];
+                        let flag = flag.map(|v| at + v * r).to_vec();
+                        painter.line(flag, Stroke::new(1.4, Color32::WHITE));
+                    }
+                    Command::FoundCity { .. } => {
+                        dashes(at, r, color);
+                        painter.circle_filled(at, r * 0.35, Color32::WHITE);
+                    }
+                    Command::Build { kind, .. } => {
+                        // Buildings in a city show in its own plan.
+                        if self.game.cities.iter().any(|c| c.cell == cell) {
+                            continue;
+                        }
+                        dashes(at, r, color);
+                        let icon = &self.game.content.buildings[kind].icon;
+                        structure(painter, at, r * 0.55, icon, Color32::WHITE);
+                    }
+                    Command::Raise {
+                        kind,
+                        cell: Some(_),
+                        ..
+                    } => {
+                        dashes(at, r, color);
+                        let class = self.game.standard(PLAYER, kind).class;
+                        icon(painter, at, r * 0.55, Some(class), Color32::WHITE);
+                    }
+                    _ => {}
+                }
+            }
         }
     }
 

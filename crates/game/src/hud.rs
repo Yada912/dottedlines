@@ -725,7 +725,7 @@ impl Play {
             let text = "None yet. Draw one with Roads and rails in the bar below.";
             ui.label(RichText::new(text).small().color(DIM));
         }
-        let have = self.game.nations[PLAYER as usize].money;
+        let have = self.funds();
         for (id, other, level, built, rise) in all {
             let levels = &self.game.content.rules.road.levels;
             let name = levels[level as usize].name.clone();
@@ -777,7 +777,7 @@ impl Play {
             return;
         }
         let count = levels.len() as u8;
-        let have = self.game.nations[PLAYER as usize].money;
+        let have = self.funds();
         for to in level + 1..count {
             let Some(cost) = self.game.road_upgrade_to(id, to) else {
                 continue;

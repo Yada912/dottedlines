@@ -463,6 +463,15 @@ name = "Risk for spies"
 about = "How often they are caught"
 scale = ["spies.*.caught"]
 
+[plan_hold]
+group = "Cities and land"
+name = "Land kept for plans"
+about = "How long others keep off free land you plan to use"
+scale = ["rules.plans.hold"]
+min = 0.1
+max = 5
+whole = true
+
 [road_web]
 group = "Cities and land"
 name = "Benefit of road webs"

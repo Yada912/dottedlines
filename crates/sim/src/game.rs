@@ -8,6 +8,7 @@ use crate::firms::{Asset, Firm};
 use crate::grid::NONE;
 use crate::names::Identity;
 use crate::noise::Rng;
+use crate::plans::{Planned, When};
 use crate::policy::{Agenda, Policy};
 use crate::province::Plan;
 use crate::sense::Contact;
@@ -130,6 +131,10 @@ pub struct Nation {
     pub firm_trust: f64,
     pub policy: Policy,
     pub agenda: Agenda,
+    /// What it has decided on, in order, and how many of them collect money
+    /// side by side.
+    pub queue: Vec<Planned>,
+    pub at_once: u32,
     pub(crate) borders_stale: bool,
 }
 
@@ -457,6 +462,31 @@ pub struct Payment {
 /// Everything a player or an AI can do.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Command {
+    /// Puts another command in the queue instead of doing it now.
+    AddPlan {
+        command: Box<Command>,
+        when: When,
+    },
+    ChangePlan {
+        id: u32,
+        when: When,
+        paused: bool,
+    },
+    /// Moves a plan to another place in the queue, counted from 0.
+    MovePlan {
+        id: u32,
+        to: usize,
+    },
+    DropPlan {
+        id: u32,
+    },
+    StartPlan {
+        id: u32,
+    },
+    /// How many plans collect money side by side.
+    PlansAtOnce {
+        count: u32,
+    },
     Start {
         cell: u32,
     },
@@ -741,6 +771,8 @@ impl Game {
             firm_trust: 1.0,
             policy: Policy::default(),
             agenda: Agenda::default(),
+            queue: Vec::new(),
+            at_once: content.rules.plans.at_once,
             borders_stale: false,
         };
         let mut nations = vec![nation(&player, false)];
@@ -811,7 +843,24 @@ impl Game {
         if self.nations[nation as usize].fallen {
             return Err("Your nation has fallen".into());
         }
+        if let Command::Expand { target: cell, .. } | Command::FoundCity { cell, .. } = command
+            && let Some(them) = self.reserved(nation, cell)
+        {
+            let name = &self.nations[them as usize].name;
+            return Err(format!(
+                "{name} has plans for that land. Choose another place"
+            ));
+        }
         match command {
+            Command::AddPlan { command, when } => self.add_plan(nation, *command, when),
+            Command::ChangePlan { id, when, paused } => self.change_plan(nation, id, when, paused),
+            Command::MovePlan { id, to } => self.move_plan(nation, id, to),
+            Command::DropPlan { id } => self.drop_plan(nation, id),
+            Command::StartPlan { id } => self.start_plan(nation, id),
+            Command::PlansAtOnce { count } => {
+                self.nations[nation as usize].at_once = count.clamp(1, 10);
+                Ok(())
+            }
             Command::Start { cell } => self.start(nation, cell),
             Command::Expand { target, budget } => self.expand(nation, target, budget),
             Command::FoundCity { cell, at } => self.found_city(nation, cell, at),
@@ -1025,6 +1074,7 @@ impl Game {
             self.think();
             self.run_provinces();
             self.run_governments();
+            self.run_plans();
             self.plan_wars();
             self.run_spies();
             self.plan_spies();

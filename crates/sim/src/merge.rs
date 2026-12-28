@@ -180,6 +180,7 @@ impl Game {
             }
         };
         self.cities.remove(city as usize);
+        self.renumber_plans(city, into);
         self.province.iter_mut().for_each(to);
         for c in &mut self.cities {
             to(&mut c.seat);

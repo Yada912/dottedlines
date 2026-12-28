@@ -160,9 +160,10 @@ impl Game {
         let (mut cells, mut cost) = (start.clone(), least);
         let taken: std::collections::HashSet<u32> = start.iter().copied().collect();
         let target = *start.last().ok_or("Nothing to claim")?;
+        let kept = self.reserved_cells(nation);
         let step = |c: u32| {
             self.free_step(nation, c)
-                .filter(|_| self.owner[c as usize] == NOBODY)
+                .filter(|_| self.owner[c as usize] == NOBODY && !kept.contains(&c))
                 // Uneven growth looks like exploration instead of a circle.
                 .map(|s| s + (c.wrapping_mul(2_654_435_761) >> 25))
         };

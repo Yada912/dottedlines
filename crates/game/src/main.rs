@@ -14,6 +14,7 @@ mod lab;
 mod map_gl;
 mod menu;
 mod overlay;
+mod plans;
 mod play;
 mod spies;
 mod style;
