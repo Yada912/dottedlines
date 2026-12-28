@@ -76,6 +76,67 @@ war_losses = 60                # units lost on both sides, for all of the way
 border_km = 1500               # longest road built by itself to another nation
 border_roads = 2               # for each pair of neighbours
 
+[govern]
+# How well a city is governed: the sum of these, from 0 to 1.
+usual = 0.2
+capital = 0.4                  # in the capital itself
+near = 0.35                    # right beside it, less with distance
+far_km = 1500                  # and about a third of it this far away
+linked = 0.1                   # with the best roads and rails
+office = 0.3                   # from offices in its own province
+ministry = 0.2                 # from ministries in the capital, everywhere
+levels = 3                     # office levels that give half of the most
+# What a perfectly governed city gets, as shares:
+growth = 0.25
+tax = 0.12
+crime = 0.08                   # less crime
+work = 0.2                     # faster building
+# The capital:
+move_cost = 2500               # and a fifth more for each city
+move_days = 60
+fall = 0.15                    # happiness lost everywhere when it is taken
+people = 60                    # thousand in a province before it wants an office
+
+# What a province can put first. `weights` multiply the national priorities
+# (economy, industry, land, military safety). The rest is added to what its
+# cities do: mines, factories, growth, wealth and units (how fast they are raised).
+# A province that only leans halfway to its focus gets half of all this.
+[[focus]]
+name = "Minerals"
+about = "Mines and rigs first, and more out of each"
+weights = [0.6, 2.2, 1.3, 0.7]
+mines = 0.3
+growth = -0.12
+
+[[focus]]
+name = "Industry"
+about = "Factories first, and more out of each"
+weights = [0.8, 2.2, 0.6, 0.8]
+factories = 0.25
+growth = -0.08
+
+[[focus]]
+name = "Trade"
+about = "Ports, airports and roads first, and wealthier people"
+weights = [2.2, 0.8, 0.6, 0.7]
+wealth = 0.12
+mines = -0.1
+factories = -0.05
+
+[[focus]]
+name = "People"
+about = "Larger and happier cities that grow faster"
+weights = [1.8, 0.6, 1.2, 0.6]
+growth = 0.35
+factories = -0.1
+
+[[focus]]
+name = "Defence"
+about = "Bases and units first, raised faster"
+weights = [0.7, 0.8, 0.8, 2.4]
+units = 0.3
+wealth = -0.05
+
 [plans]
 # What a nation decides to do waits in a queue, collects money and then starts.
 notice = 4                     # days between a government's plan and its start

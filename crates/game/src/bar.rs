@@ -50,6 +50,7 @@ pub enum Rule {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Side {
     Building,
+    Focus,
     Defence,
     Borders,
 }
@@ -214,6 +215,7 @@ impl Play {
                         },
                         Bar::Province(p) => match self.side {
                             Side::Building => self.province_cards(ui, p),
+                            Side::Focus => self.focus_cards(ui, p),
                             Side::Defence => self.province_defence(ui, p),
                             Side::Borders => {
                                 ui.vertical(|ui| self.border_buttons(ui, p));
@@ -298,6 +300,7 @@ impl Play {
         if let Bar::Province(_) = self.bar {
             for (side, name) in [
                 (Side::Building, "Building"),
+                (Side::Focus, "Focus"),
                 (Side::Defence, "Defence"),
                 (Side::Borders, "Borders"),
             ] {

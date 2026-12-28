@@ -740,6 +740,7 @@ impl Game {
         for v in self.vehicles.iter_mut().filter(|v| v.home == city) {
             v.owner = to;
         }
+        self.lose_capital(city, from);
         self.drop_firms(city);
         self.jobs.retain(|j| j.city != city);
         let next = self.cities.iter().position(|c| c.owner == from);

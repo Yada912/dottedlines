@@ -32,6 +32,11 @@ pub struct Plan {
     pub by_hand: bool,
     /// How much it matters to the government, against the others: -1 to 1.
     pub push: f64,
+    /// What it puts first, how far it goes its own way in that, 0 to 1, and
+    /// whether someone chose it.
+    pub focus: Option<usize>,
+    pub lean: f64,
+    pub chosen: bool,
     /// Its own rules for defence, if it has some.
     pub defence: Option<crate::policy::Defence>,
 }
@@ -143,12 +148,14 @@ impl Game {
 
     pub(crate) fn set_plan(&mut self, nation: u8, city: u32, plan: Plan) -> Done {
         let seat = self.own_city(nation, city)?.seat;
-        if !plan.budget.is_finite() || !plan.push.is_finite() {
+        let bad = [plan.budget, plan.push, plan.lean];
+        if bad.iter().any(|v| !v.is_finite()) {
             return Err("That is not a number".into());
         }
         let c = &mut self.cities[seat as usize];
         c.plan = Plan {
             budget: plan.budget.max(0.0),
+            lean: plan.lean.clamp(0.0, 1.0),
             ..plan
         };
         c.doing.clear();
@@ -526,6 +533,7 @@ impl Game {
                 k.harvest > 0.0 && dear(good)
             }
             Role::Research => b.size < c.buildings[0].size / 2,
+            Role::Government => c.ruled < 0.6 && b.size < c.buildings[0].size / 2,
             Role::Airport => {
                 b.size < c.buildings[0].size && c.waiting > r.full * 12.0 * self.travellers(c)
             }
@@ -536,6 +544,7 @@ impl Game {
         let plain = match k.role {
             Role::Center => c.happiness < r.unhappy,
             Role::Port | Role::Industry | Role::Airport | Role::Research => true,
+            Role::Government => c.ruled < 0.6,
             // Units wait in line there.
             Role::Military => {
                 let line = self.jobs.iter().filter(|j| j.city == city);

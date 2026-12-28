@@ -15,6 +15,7 @@ pub mod division;
 pub mod economy;
 pub mod firms;
 pub mod game;
+pub mod govern;
 pub mod grid;
 pub mod ice;
 pub mod land;

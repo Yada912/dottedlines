@@ -542,6 +542,8 @@ fn ships_need_a_yard_on_open_water() {
 #[test]
 fn factories_speed_up_work_and_attacks_slow_it() {
     let mut w = setup(9.0);
+    // Only factories count here, not how well the city is governed.
+    w.g.content.rules.govern.work = 0.0;
     w.hours(24);
     let plain = w.g.cities[0].work_speed();
     assert_eq!(plain, 1.0);

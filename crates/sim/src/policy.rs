@@ -158,7 +158,7 @@ impl Game {
     }
 
     /// Provinces a government looks after, those that got least first.
-    fn governed(&self, nation: u8) -> Vec<u32> {
+    fn governed(&self, nation: u8, area: usize) -> Vec<u32> {
         let mut all: Vec<u32> = (0..self.cities.len() as u32)
             .filter(|&s| {
                 let c = &self.cities[s as usize];
@@ -167,7 +167,7 @@ impl Game {
             .collect();
         let due = |s: u32| {
             let c = &self.cities[s as usize];
-            c.given / c.plan.push().max(0.01)
+            c.given / (c.plan.push().max(0.01) * self.focus_push(s, area))
         };
         all.sort_by(|&a, &b| due(a).total_cmp(&due(b)));
         all
@@ -210,7 +210,6 @@ impl Game {
         let due = |a: usize| agenda.spent[a] / policy.weights[a];
         let mut order: Vec<usize> = (0..AREAS).filter(|&a| policy.weights[a] > 0.0).collect();
         order.sort_by(|&a, &b| due(a).total_cmp(&due(b)));
-        let seats = self.governed(me);
         let ahead = self.content.rules.plans.ahead;
         // What it could have saved soon.
         let reach = spare.max(income * 0.5);
@@ -225,6 +224,7 @@ impl Game {
                 continue;
             }
             let free = |s: &Step| !self.has_plan(me, &s.0);
+            let seats = self.governed(me, area);
             let step = match area {
                 SAFETY => self.arm_step(me, reach, 1.0),
                 LAND => self.land_step(me, &seats, reach).map(|s| s.0),
@@ -265,8 +265,9 @@ impl Game {
     fn economy_step(&self, seat: u32) -> Option<Step> {
         let cities = self.province_cities(seat);
         let port = cities.iter().find_map(|&c| self.wants_port(c));
-        let grow = [Role::Center, Role::Port, Role::Airport];
-        port.or_else(|| self.grow_step(seat, &grow))
+        let grow = [Role::Center, Role::Port, Role::Airport, Role::Government];
+        port.or_else(|| self.wants_office(seat))
+            .or_else(|| self.grow_step(seat, &grow))
             .or_else(|| cities.iter().find_map(|&c| self.wants_airport(c)))
             .or_else(|| self.next_road(seat))
     }

@@ -452,6 +452,7 @@ impl Play {
         .on_hover_text("Raise the size of its centre to house more");
         row(ui, "Province", format!("{} cells", c.cells));
         if mine {
+            self.capital_line(ui, id);
             self.merge_buttons(ui, id);
         }
         meter(
@@ -515,6 +516,8 @@ impl Play {
         );
 
         if mine {
+            self.rule_meter(ui, id);
+            self.work_list(ui, &[id]);
             section(ui, "Policy");
             // Whole numbers, so that showing a value never counts as changing it.
             let percent = |v: f64| (v * 100.0).round() as i32;
@@ -859,6 +862,7 @@ impl Play {
         row(ui, "People", people(sum(&|c| c.population)));
         let (used, all) = self.deposits(seat);
         row(ui, "Deposits worked", format!("{used} of {all}"));
+        self.rule_meter(ui, seat);
         let plan = c.plan;
         if plan.active() {
             let spent = c.spent;
@@ -866,6 +870,12 @@ impl Play {
             meter(ui, "Budget", share, ACCENT, "Spent this month by its plan");
         }
 
+        self.work_list(ui, &cities);
+        self.policy_lines(ui, seat);
+        let c = &self.game.cities;
+        let sum = |f: &dyn Fn(&dl_sim::game::City) -> f64| -> f64 {
+            cities.iter().map(|&i| f(&c[i as usize])).sum()
+        };
         let goods = &self.game.content.goods;
         if sum(&|c| c.made.iter().chain(&c.used).sum()) > 0.0 {
             section(ui, "Goods a day, made / used");
@@ -1561,6 +1571,8 @@ pub fn size_hint(k: &dl_sim::content::BuildingKind) -> String {
         Role::Airport => "Flies people between cities, larger airliners as it grows".into(),
         Role::Industry => "Adds a production line".into(),
         Role::Research => "Speeds up research further".into(),
+        Role::Government if k.nationwide => "Every province is governed better".into(),
+        Role::Government => "Its province is governed better".into(),
         Role::Military => format!("Supports {} more units", k.supports),
         Role::Outpost => k.about.clone(),
     }
@@ -1573,6 +1585,7 @@ pub fn facilities_hint(k: &dl_sim::content::BuildingKind) -> String {
         Role::Airport => "Turns airliners around faster".into(),
         Role::Industry => "Makes more from the same inputs".into(),
         Role::Research => "Gets more out of each laboratory".into(),
+        Role::Government => "Gets more out of its officials".into(),
         Role::Military => "Raises more units at once, and trains and repairs them faster".into(),
         Role::Outpost if k.harvest > 0.0 => "Gets more out of the ground".into(),
         Role::Outpost => "Works on units faster".into(),

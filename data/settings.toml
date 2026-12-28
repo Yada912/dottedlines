@@ -463,6 +463,14 @@ name = "Risk for spies"
 about = "How often they are caught"
 scale = ["spies.*.caught"]
 
+[good_government]
+group = "Cities and land"
+name = "Benefit of good government"
+about = "What capitals and offices bring the cities they run"
+scale = ["rules.govern.growth", "rules.govern.tax", "rules.govern.crime", "rules.govern.work"]
+min = 0
+max = 3
+
 [plan_hold]
 group = "Cities and land"
 name = "Land kept for plans"

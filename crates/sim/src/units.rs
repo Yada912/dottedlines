@@ -430,6 +430,9 @@ impl Game {
     pub(crate) fn run_military(&mut self) {
         let mut ready = Vec::new();
         let mut busy: Vec<(u32, usize, u32)> = Vec::new();
+        let drill = self.cities.iter();
+        let drill = drill.map(|c| 1.0 + self.focus_gain(c, |f| f.units));
+        let drill: Vec<f64> = drill.collect();
         for (i, j) in self.jobs.iter_mut().enumerate() {
             let c = &self.cities[j.city as usize];
             let science = &self.nations[c.owner as usize].science;
@@ -451,7 +454,8 @@ impl Game {
                 continue;
             }
             busy[line].2 += 1;
-            j.done += c.work_speed() * (1.0 + 0.2 * (b.facilities as f64 - 1.0));
+            j.done +=
+                drill[j.city as usize] * c.work_speed() * (1.0 + 0.2 * (b.facilities as f64 - 1.0));
             if j.done >= k.build_days {
                 ready.push(i);
             }

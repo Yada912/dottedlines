@@ -342,6 +342,7 @@ impl Game {
             support: 0.0,
             linked: 0.0,
             looped: false,
+            ruled: 0.3,
             food_met: 1.0,
             comfort_met: 0.0,
             power: 0.9,
@@ -384,6 +385,10 @@ impl Game {
             doing: String::new(),
             given: 0.0,
         });
+        let seat = &mut self.nations[nation as usize].capital;
+        if *seat == NONE {
+            *seat = self.cities.len() as u32 - 1;
+        }
         let id = self.cities.len() as u32 - 1;
         // A new neighbour settles in the province it was founded in.
         let host = self.province[cell as usize];

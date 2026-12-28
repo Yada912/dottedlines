@@ -64,6 +64,7 @@ impl Game {
             ("Goods passing through", r.power_trade * trade.min(1.0)),
             ("Roads and rails", r.power_roads * c.linked),
             ("Visitors", r.power_visitors * guests.min(1.0)),
+            ("Focus of the province", self.focus_gain(c, |f| f.wealth)),
             ("Taxes", -r.power_tax * c.tax),
             ("Crime", -r.power_crime * c.crime),
         ]
@@ -95,6 +96,7 @@ impl Game {
             ("Unhappy people", 0.3 * (0.6 - c.happiness)),
             ("People without work", 0.08 * (1.0 - self.employment(c))),
             ("Security", -0.45 * c.security),
+            ("Well governed", -self.content.rules.govern.crime * c.ruled),
         ]
     }
 

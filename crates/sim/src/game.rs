@@ -135,6 +135,9 @@ pub struct Nation {
     /// side by side.
     pub queue: Vec<Planned>,
     pub at_once: u32,
+    /// The city it is run from, and where that moves to, with the days left.
+    pub capital: u32,
+    pub moving: Option<(u32, u32)>,
     pub(crate) borders_stale: bool,
 }
 
@@ -202,6 +205,8 @@ pub struct City {
     /// loop of them.
     pub linked: f64,
     pub looped: bool,
+    /// How well the nation governs it, 0 to 1.
+    pub ruled: f64,
     pub food_met: f64,
     pub comfort_met: f64,
     /// What people here can buy, where 1 is usual.
@@ -542,6 +547,9 @@ pub enum Command {
         city: u32,
         auto: bool,
     },
+    MoveCapital {
+        city: u32,
+    },
     RenameCity {
         city: u32,
         name: String,
@@ -773,6 +781,8 @@ impl Game {
             agenda: Agenda::default(),
             queue: Vec::new(),
             at_once: content.rules.plans.at_once,
+            capital: NONE,
+            moving: None,
             borders_stale: false,
         };
         let mut nations = vec![nation(&player, false)];
@@ -900,6 +910,7 @@ impl Game {
                 self.own_city(nation, city)?.auto = auto;
                 Ok(())
             }
+            Command::MoveCapital { city } => self.move_capital(nation, city),
             Command::RenameCity { city, name } => {
                 let name: String = name.trim().chars().take(24).collect();
                 if name.is_empty() {
@@ -1073,6 +1084,7 @@ impl Game {
             self.forget_divisions();
             self.think();
             self.run_provinces();
+            self.run_rule();
             self.run_governments();
             self.run_plans();
             self.plan_wars();

@@ -230,6 +230,10 @@ What they earn and how tax, trust and wars change their plans is in `[firms]` of
 How a government divides its money is up to the player. How fast it spends, how much
 land it wants and what forces may cost is in `[policy]` of `rules.toml`.
 
+`[govern]` holds what makes a city well governed and what that brings. Each `[[focus]]` is
+something a province can put first; add your own. Buildings with `role = "government"`
+help their province, or every province with `nationwide = true`.
+
 ## Plans, roads and storms
 
 `[plans]` in `rules.toml` says how far ahead governments plan, how fast plans collect

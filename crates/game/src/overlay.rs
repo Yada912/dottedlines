@@ -434,7 +434,12 @@ impl Play {
                 continue;
             }
             let font = FontId::proportional(if size > 14.0 { 13.0 } else { 11.0 });
-            let text = painter.layout_no_wrap(c.name.clone(), font, TEXT);
+            let seat = self.game.nations[c.owner as usize].capital == i as u32;
+            let name = match seat {
+                true => format!("★ {}", c.name),
+                false => c.name.clone(),
+            };
+            let text = painter.layout_no_wrap(name, font, TEXT);
             // Beside the city, on the side where the fewest units are in the way.
             let gap = r + 6.0;
             let spots = [

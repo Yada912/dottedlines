@@ -113,6 +113,12 @@ province, or turn off automatic roads.
 - **Government:** it runs the nation by four priorities: economy, industry, land and
   military safety. It shows what comes next and what it costs. Each province can be
   left to it, follow a plan of its own or wait for you.
+- **Capital and offices:** cities near the capital, on good roads or with government offices
+  are governed better, which brings growth, taxes, faster building and less crime. The
+  capital can move, and losing it in a war shakes the whole nation.
+- **Focus:** each province can put minerals, industry, trade, people or defence first and
+  still follow the nation in part. Click its land to see what it builds side by side, what
+  comes next, and how far it strays from national policy.
 - **Plans:** press Plan (J) and order as usual. Buildings, land, roads, units and borders
   then wait in a queue, collect money and start on the day or at the share of the price
   you choose. Others keep off free land you plan to use. The government and the

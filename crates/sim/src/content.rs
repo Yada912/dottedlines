@@ -73,6 +73,8 @@ pub enum Role {
     Airport,
     /// Speeds up research.
     Research,
+    /// Helps to run its province, or the whole nation from the capital.
+    Government,
     /// Raises and supports units.
     Military,
     /// Stands on its own away from a city: mines, rigs, depots, forward bases.
@@ -134,6 +136,8 @@ pub struct BuildingKind {
     /// Buildings whose units only refill here.
     pub supplies: Vec<usize>,
     pub sight_km: f32,
+    /// A government building that helps every province, from the capital.
+    pub nationwide: bool,
     pub about: String,
     /// Goods per day and size level.
     pub inputs: Vec<(usize, f64)>,
@@ -199,6 +203,9 @@ pub struct Rules {
     pub firms: crate::firms::FirmRules,
     pub policy: crate::policy::PolicyRules,
     pub plans: crate::plans::PlanRules,
+    pub govern: crate::govern::GovernRules,
+    #[serde(default)]
+    pub focus: Vec<crate::govern::Focus>,
     pub road: RoadRules,
     pub ai: AiRules,
     pub war: WarRules,
@@ -760,6 +767,8 @@ struct RawBuilding {
     #[serde(default)]
     stands: Stands,
     #[serde(default)]
+    nationwide: bool,
+    #[serde(default)]
     harvest: f64,
     #[serde(default)]
     serves: Vec<String>,
@@ -1105,6 +1114,7 @@ impl Content {
             buildings.push(BuildingKind {
                 tech: find_tech("buildings", &b.tech)?,
                 stands: b.stands,
+                nationwide: b.nationwide,
                 harvest: b.harvest,
                 serves: ids(&b.serves)?,
                 supplies: ids(&b.supplies)?,

@@ -64,7 +64,7 @@ impl Game {
             let k = &content.buildings[b.kind];
             let good = self.world.deposit[b.cell as usize] as usize;
             if k.harvest > 0.0 && b.broken <= 0.0 && good < c.made.len() {
-                let dug = self.output(b);
+                let dug = self.output(b) * (1.0 + self.focus_gain(c, |f| f.mines));
                 c.made[good] += dug;
                 paid.push((b.firm, self.sales(c, b, &[(good, dug)])));
             }
@@ -75,6 +75,7 @@ impl Game {
 
         // Factories run as far as their inputs last.
         let mut wants = vec![0.0; content.goods.len()];
+        let focus = 1.0 + self.focus_gain(c, |f| f.factories);
         for b in &c.buildings {
             let kind = &content.buildings[b.kind];
             if kind.outputs.is_empty() || b.size == 0 || b.broken > 0.0 {
@@ -88,7 +89,7 @@ impl Game {
             } else {
                 1.0
             };
-            let skill = skill * own * science.bonus(Bonus::Factories);
+            let skill = skill * own * science.bonus(Bonus::Factories) * focus;
             let mut run = 1.0f64;
             for &(g, rate) in &kind.inputs {
                 wants[g] += rate * lines;
@@ -148,7 +149,9 @@ impl Game {
             let fed = (c.food_met - 0.75) * 4.0;
             let mood = ((c.happiness - 0.3) * 2.5).clamp(-1.0, 1.0);
             let roads = 1.0 + content.rules.road.web.growth * c.linked;
-            rules.growth_per_month * mood * fed * room.max(-0.3) * roads
+            let ruled = 1.0 + content.rules.govern.growth * c.ruled;
+            let focus = 1.0 + self.focus_gain(c, |f| f.growth);
+            rules.growth_per_month * mood * fed * room.max(-0.3) * roads * ruled * focus
         };
         c.population = (c.population * (1.0 + growth / 30.0)).max(1.0);
 
@@ -161,6 +164,7 @@ impl Game {
 
         let wealth = 0.4 + 0.4 * c.comfort_met + 0.7 * c.power;
         let taxes = c.population * rules.tax_base * wealth * c.tax * (1.0 - 0.5 * c.crime);
+        let taxes = taxes * (1.0 + content.rules.govern.tax * c.ruled);
         let guards = c.population * rules.security_cost * c.security;
         let mut upkeep = 0.0;
         for b in &c.buildings {
@@ -257,6 +261,9 @@ impl Game {
         let one = capital(&a(&name));
         if k.role == Role::Outpost {
             return self.outpost_site(city, kind, cell.unwrap_or(c.cell));
+        }
+        if k.nationwide && self.nations[nation as usize].capital != city {
+            return Err(format!("{one} only works in the capital"));
         }
         // A company may work beside the state, but only one of each.
         let both = matches!(k.role, Role::Industry | Role::Research);
@@ -622,12 +629,14 @@ impl Game {
             .collect();
         let heals = self.content.rules.war.damage_heals;
         let web = self.content.rules.road.web;
+        let govern = self.content.rules.govern;
         for (c, s) in self.cities.iter_mut().zip(support) {
             // Factories and technology together.
             let better = self.nations[c.owner as usize].science.bonus(Bonus::Build);
             // Material and crews get to well connected cities faster.
             let roads = 1.0 + web.work * c.linked;
-            c.support = (1.0 + s) * better * roads - 1.0;
+            let ruled = 1.0 + govern.work * c.ruled;
+            c.support = (1.0 + s) * better * roads * ruled - 1.0;
             c.damage = (c.damage - heals).max(0.0);
         }
     }
@@ -723,6 +732,7 @@ fn placeholder() -> City {
         support: 0.0,
         linked: 0.0,
         looped: false,
+        ruled: 0.0,
         food_met: 0.0,
         comfort_met: 0.0,
         power: 0.9,

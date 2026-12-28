@@ -16,6 +16,7 @@ mod menu;
 mod overlay;
 mod plans;
 mod play;
+mod provinces;
 mod spies;
 mod style;
 mod symbols;

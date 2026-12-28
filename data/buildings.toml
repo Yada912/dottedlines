@@ -6,6 +6,8 @@
 # `jobs` is work for that many thousand people per size level. `bigger` lists larger
 # vehicles it gets once its size reaches their `berth` in vehicles.toml.
 # `earns` is what a company running it gets from customers a day, per size level.
+# `nationwide = true` is for a government building that only stands in the capital
+# and helps every province. Others help the province they are in.
 # `tech` is an id in tech.toml it needs.
 # The price of an upgrade is cost * level ^ 1.5.
 #
@@ -216,3 +218,24 @@ upkeep_per_year = 120
 build_days = 10
 max_level = 3
 about = "Units nearby refill their weapons here, but it can't repair them"
+
+[office]
+name = "Government office"
+icon = "columns"
+role = "government"
+cost = 1100
+upkeep_per_year = 420
+build_days = 35
+max_level = 6
+jobs = 3
+
+[ministry]
+name = "Ministry"
+icon = "dome"
+role = "government"
+nationwide = true            # only in the capital, for all provinces
+cost = 3200
+upkeep_per_year = 1100
+build_days = 70
+max_level = 6
+jobs = 5

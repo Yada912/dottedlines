@@ -211,6 +211,8 @@ impl Game {
             to(&mut j.city);
         }
         for n in &mut self.nations {
+            to(&mut n.capital);
+            n.moving.iter_mut().for_each(|m| to(&mut m.0));
             for o in &mut n.agency.operations {
                 o.mark.city.iter_mut().for_each(to);
             }

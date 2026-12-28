@@ -138,6 +138,7 @@ impl Game {
         let c = &self.cities[city as usize];
         if let Some((build, cost, _)) = self
             .wants_industry(city)
+            .or_else(|| self.wants_office(self.cities[city as usize].seat))
             .or_else(|| self.wants_airport(city))
             .or_else(|| self.wants_lab(city))
             && spare > cost + 300.0
