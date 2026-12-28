@@ -234,6 +234,12 @@ land it wants and what forces may cost is in `[policy]` of `rules.toml`.
 something a province can put first; add your own. Buildings with `role = "government"`
 help their province, or every province with `nationwide = true`.
 
+## Diplomacy
+
+`[diplomacy]` in `rules.toml` holds what treaties, embargoes and broken promises do to
+trust. Each `[[diplomacy.acts]]` is a step on the Diplomacy screen, with its price, what it
+does to trust and the trust others need to agree.
+
 ## Plans, roads and storms
 
 `[plans]` in `rules.toml` says how far ahead governments plan, how fast plans collect

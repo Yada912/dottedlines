@@ -2,6 +2,7 @@
 //! trade. Every sum here is a list of causes, so the game can show them.
 
 use crate::content::{Mode, Role};
+use crate::diplomacy::Ledger;
 use crate::game::*;
 use crate::grid::NONE;
 use crate::path;
@@ -134,9 +135,9 @@ impl Game {
         }
         let [a, b] = [lane.a, lane.b].map(|c| self.cities[c as usize].owner);
         let cut = self
-            .war_cut(a, b)
-            .max(self.war_cut(a, owner))
-            .max(self.war_cut(b, owner));
+            .trade_cut(a, b)
+            .max(self.trade_cut(a, owner))
+            .max(self.trade_cut(b, owner));
         match lane.mode {
             Mode::Air if cut > 0.0 => 0.0,
             _ => 1.0 - cut,
@@ -277,7 +278,7 @@ impl Game {
         c.visitors += people / 30.0;
         let (host, cell) = (c.owner, c.cell);
         if host != owner && fares > 0.0 {
-            let tariff = fares * self.content.rules.trade.tariff;
+            let tariff = fares * self.tariff(host, owner);
             fares -= tariff;
             let n = &mut self.nations[host as usize];
             n.money += tariff;
@@ -285,6 +286,23 @@ impl Game {
             let by = self.content.rules.spies.trade;
             self.change_trust(host, owner, by);
             self.change_trust(owner, host, by);
+            let state = self.vehicles[i].firm.is_none() as u8 as f64;
+            let mine = Ledger {
+                sales: fares + tariff,
+                profit: fares * state,
+                firms: fares * (1.0 - state),
+                tariffs: 0.0,
+            };
+            self.book(owner, host, mine);
+            let tariffs = tariff;
+            self.book(
+                host,
+                owner,
+                Ledger {
+                    tariffs,
+                    ..Ledger::default()
+                },
+            );
         }
         let firm = self.vehicles[i].firm;
         self.earn(firm, owner, fares);
@@ -329,7 +347,11 @@ impl Game {
         for a in (0..self.cities.len() as u32).filter(|&c| owner(c) == nation) {
             for b in 0..self.cities.len() as u32 {
                 let them = owner(b);
-                if them == nation || self.at_war(nation, them) || self.trust(nation, them) < -20.0 {
+                if them == nation
+                    || self.at_war(nation, them)
+                    || self.embargo(nation, them)
+                    || self.trust(nation, them) < -20.0
+                {
                     continue;
                 }
                 let [x, y] = [a, b].map(|c| self.cities[c as usize].cell);

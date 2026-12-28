@@ -137,6 +137,93 @@ weights = [0.7, 0.8, 0.8, 2.4]
 units = 0.3
 wealth = -0.05
 
+[diplomacy]
+deal_tariff = 0.25             # of the usual tariff, under a trade deal
+# Trust moves back to 0 with time. These move the point where it rests:
+deal_rest = 12
+pact_rest = 15
+alliance_rest = 30
+embargo_rest = -25
+break_trust = -40              # what everyone thinks of attacking in spite of a pact
+no_cause = -10                 # and of a war without a reason
+cause_days = 180               # a refused ultimatum or an attack on an ally is one this long
+offer_days = 60                # until an offer to a player lapses
+bow = 1.8                      # how many times stronger makes others give in
+tribute = 0.35                 # of their treasury, which they pay then
+
+# Steps to take. `trust` is how much their trust changes; steps that lower it are
+# listed as pressure. `needs` is the trust they need to agree, less if you are
+# strong. `days` until it can be done again. Effects: words, gift, trade_deal, pact,
+# alliance, embargo, lift_embargo, expel, ultimatum.
+[[diplomacy.acts]]
+name = "Hold talks"
+about = "Diplomats meet and clear up what stands between you"
+effect = "words"
+cost = 250
+trust = 8
+days = 45
+
+[[diplomacy.acts]]
+name = "Send aid"
+about = "Money for their treasury, which they will remember"
+effect = "gift"
+cost = 1500
+trust = 16
+days = 30
+
+[[diplomacy.acts]]
+name = "Lift the embargo"
+about = "Merchants may trade with them again"
+effect = "lift_embargo"
+trust = 10
+days = 10
+
+[[diplomacy.acts]]
+name = "Trade deal"
+about = "A quarter of the usual tariffs for both sides"
+effect = "trade_deal"
+trust = 6
+days = 20
+needs = 5
+
+[[diplomacy.acts]]
+name = "Pact not to attack"
+about = "Neither starts a war. Who breaks it loses the trust of everyone"
+effect = "pact"
+trust = 8
+days = 20
+needs = 18
+
+[[diplomacy.acts]]
+name = "Alliance"
+about = "You help each other in war, and your troops may cross their land"
+effect = "alliance"
+trust = 12
+days = 30
+needs = 45
+
+[[diplomacy.acts]]
+name = "Expel their spies"
+about = "Their network in your nation loses two thirds of its depth"
+effect = "expel"
+cost = 300
+trust = -14
+days = 90
+
+[[diplomacy.acts]]
+name = "Embargo"
+about = "Stops all trade between you. It hurts both"
+effect = "embargo"
+trust = -22
+days = 30
+
+[[diplomacy.acts]]
+name = "Ultimatum"
+about = "Pay or face war. Much weaker nations give in; a refusal is a reason for war"
+effect = "ultimatum"
+trust = -35
+days = 180
+
 [plans]
 # What a nation decides to do waits in a queue, collects money and then starts.
 notice = 4                     # days between a government's plan and its start

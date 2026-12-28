@@ -53,9 +53,11 @@ impl Play {
         self.top_bar(ctx);
         if self.tool == Tool::Land {
             self.landing(ctx);
-        } else if self.lab.open || self.desk.open {
+        } else if self.lab.open || self.desk.open || self.embassy.open {
             if self.lab.open {
                 self.lab(ctx);
+            } else if self.embassy.open {
+                self.embassy(ctx);
             } else {
                 self.desk(ctx);
             }
@@ -122,13 +124,6 @@ impl Play {
                 }
                 self.speed_buttons(ui);
                 ui.separator();
-                if self.game.world.grid.is_globe() {
-                    let globe = self.camera.is_globe();
-                    let text = if globe { "Flat map" } else { "Globe" };
-                    if ui.button(text).on_hover_text("M").clicked() {
-                        self.camera.toggle();
-                    }
-                }
                 if self.tool != Tool::Land {
                     self.lab_button(ui);
                     let mut open = self.desk.open;
@@ -137,11 +132,29 @@ impl Play {
                     if r.clicked() {
                         self.open_desk(open);
                     }
+                    let mut open = self.embassy.open;
+                    let text = match self.letters() {
+                        true => RichText::new("Diplomacy •").color(WARN),
+                        false => RichText::new("Diplomacy"),
+                    };
+                    let hint = "Trade, treaties and the state of other nations (O)";
+                    let r = ui.toggle_value(&mut open, text).on_hover_text(hint);
+                    if r.clicked() {
+                        self.open_embassy(open);
+                    }
                 }
-                ui.toggle_value(&mut self.political, "Nations")
-                    .on_hover_text("Colour land by nation (N)");
-                ui.toggle_value(&mut self.coverage, "Radar")
-                    .on_hover_text("Show the reach of all your radars and jammers (B)");
+                ui.menu_button("Map", |ui| {
+                    if self.game.world.grid.is_globe() {
+                        let globe = self.camera.is_globe();
+                        let text = if globe { "Flat map (M)" } else { "Globe (M)" };
+                        if ui.button(text).clicked() {
+                            self.camera.toggle();
+                        }
+                    }
+                    ui.checkbox(&mut self.political, "Colours of nations (N)");
+                    ui.checkbox(&mut self.coverage, "Reach of your radars (B)");
+                    ui.checkbox(&mut self.night, "Day and night");
+                });
                 let mut open = self.weather_open;
                 let hint = "Clouds, temperature, rain and sea ice (K)";
                 if ui

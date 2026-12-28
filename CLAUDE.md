@@ -47,6 +47,8 @@ Don't read whole source files, `Cargo.lock` or `data/maps`.
   computers use `intend`, so they never build at once.
 - **Capital, offices, focus of a province:** `govern.rs`, numbers in `[govern]` and `[[focus]]`;
   panels in `provinces.rs` of `game`.
+- **Treaties, embargoes, trade books between nations:** `diplomacy.rs`, steps in
+  `[[diplomacy.acts]]`. Ask `trade_cut` and `tariff`, not the numbers in the data.
 - **Road webs:** `network.rs`, numbers in `[road.web]`.
 - **Custom rules:** only `data/settings.toml`; paths to numbers are changed before the data is
   read (`settings.rs`). A new number worth changing gets an entry there.

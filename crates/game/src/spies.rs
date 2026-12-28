@@ -37,6 +37,7 @@ impl Play {
         self.desk.open = open;
         if open {
             self.lab.open = false;
+            self.embassy.open = false;
         }
     }
 
@@ -454,7 +455,7 @@ impl Play {
 }
 
 /// A column that scrolls by itself.
-fn column(ui: &mut Ui, id: &str, size: Vec2, add: impl FnOnce(&mut Ui)) {
+pub fn column(ui: &mut Ui, id: &str, size: Vec2, add: impl FnOnce(&mut Ui)) {
     ui.allocate_ui(size, |ui| {
         ui.vertical(|ui| {
             ui.set_width(size.x);

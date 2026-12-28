@@ -137,6 +137,14 @@ impl Game {
         *t = (*t + by).clamp(-100.0, 100.0);
     }
 
+    /// Leaves a network of `me` in another nation with this share of its depth.
+    pub(crate) fn shrink_network(&mut self, me: u8, on: u8, share: f64) {
+        let all = &mut self.nations[me as usize].agency.networks;
+        if let Some(n) = all.get_mut(on as usize) {
+            n.depth *= share;
+        }
+    }
+
     fn can_spy_on(&self, me: u8, on: u8) -> Done {
         let n = self.nations.get(on as usize);
         if me == on || n.is_none_or(|n| !n.started || n.fallen) {
@@ -288,8 +296,10 @@ impl Game {
         let n = self.nations.len();
         let heal = self.content.rules.spies.heal;
         self.trust.resize(n * n, 0.0);
-        for t in &mut self.trust {
-            *t -= t.clamp(-heal, heal);
+        for i in 0..n * n {
+            let rest = self.rest_parts((i / n) as u8, (i % n) as u8);
+            let off = self.trust[i] - crate::market::total(&rest);
+            self.trust[i] -= off.clamp(-heal, heal);
         }
         for me in 0..n as u8 {
             if !self.nations[me as usize].started || self.nations[me as usize].fallen {

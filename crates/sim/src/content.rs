@@ -204,6 +204,7 @@ pub struct Rules {
     pub policy: crate::policy::PolicyRules,
     pub plans: crate::plans::PlanRules,
     pub govern: crate::govern::GovernRules,
+    pub diplomacy: crate::diplomacy::DiplomacyRules,
     #[serde(default)]
     pub focus: Vec<crate::govern::Focus>,
     pub road: RoadRules,

@@ -203,7 +203,14 @@ impl Game {
     /// The strongest weather at a place, and how deep in it that is.
     pub fn sky_at(&self, at: Vec3) -> Option<(&Sky, f32)> {
         let mut best: Option<(&Sky, f32)> = None;
+        // A chord is never longer than its arc, so this rules out most of
+        // them without working out the arc.
+        let unit = self.world.grid.spacing / self.world.cell_km;
         for s in &self.skies {
+            let reach = s.km * unit;
+            if s.pos.distance_squared(at) > reach * reach {
+                continue;
+            }
             let depth = self.depth(s, at);
             if depth > best.map_or(0.05, |b| b.1) {
                 best = Some((s, depth));

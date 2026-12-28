@@ -6,6 +6,7 @@ mod app;
 mod bar;
 mod charts;
 mod custom;
+mod diplomacy;
 mod firms;
 mod forces;
 mod government;

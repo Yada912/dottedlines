@@ -987,6 +987,9 @@ impl Play {
                         if ui.small_button("Spies").clicked() {
                             self.show_desk(i as u8);
                         }
+                        if ui.small_button("Diplomacy").clicked() {
+                            self.show_embassy(i as u8);
+                        }
                     });
                 });
                 let foes: Vec<&str> = self

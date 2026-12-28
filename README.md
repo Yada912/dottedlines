@@ -119,6 +119,10 @@ province, or turn off automatic roads.
 - **Focus:** each province can put minerals, industry, trade, people or defence first and
   still follow the nation in part. Click its land to see what it builds side by side, what
   comes next, and how far it strays from national policy.
+- **Diplomacy:** a screen (O) shows what you earn from each nation, what state it is in and
+  how much it trusts you. Talks, aid, trade deals, pacts and alliances calm things down;
+  expelled spies, embargoes and ultimatums put pressure on. Allies join your wars, and
+  a war without a reason costs the trust of everyone.
 - **Plans:** press Plan (J) and order as usual. Buildings, land, roads, units and borders
   then wait in a queue, collect money and start on the day or at the share of the price
   you choose. Others keep off free land you plan to use. The government and the

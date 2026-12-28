@@ -2,6 +2,7 @@
 
 use crate::bar::{Bar, Page, Rule};
 use crate::charts::Chart;
+use crate::diplomacy::Embassy;
 use crate::forces::Tab;
 use crate::lab::Lab;
 use crate::map_gl::{Land, MAX_NATIONS, MapGl, Paint};
@@ -183,6 +184,7 @@ pub struct Play {
     pub menu_open: bool,
     pub lab: Lab,
     pub desk: Desk,
+    pub embassy: Embassy,
     pub saves: Vec<Save>,
     pub save_name: String,
     pub rename: Option<(u32, String)>,
@@ -263,6 +265,7 @@ impl Play {
             uploaded: (0, 0, 0),
             lab: Lab::default(),
             desk: Desk::default(),
+            embassy: Embassy::default(),
             menu_open: false,
             saves: Vec::new(),
             save_name: game.nations[PLAYER as usize].name.clone(),
@@ -752,6 +755,8 @@ impl Play {
                 self.menu_open = false;
             } else if self.lab.open {
                 self.lab.open = false;
+            } else if self.embassy.open {
+                self.embassy.open = false;
             } else if self.desk.open {
                 self.desk.open = false;
             } else if !matches!(self.tool, Tool::Select | Tool::Land) {
@@ -787,7 +792,10 @@ impl Play {
         if self.tool != Tool::Land && hit(Key::I) {
             self.open_desk(!self.desk.open);
         }
-        if self.lab.open || self.desk.open {
+        if self.tool != Tool::Land && hit(Key::O) {
+            self.open_embassy(!self.embassy.open);
+        }
+        if self.lab.open || self.desk.open || self.embassy.open {
             return;
         }
         if self.tool != Tool::Land {

@@ -3,6 +3,7 @@
 use crate::air::RefuelPoint;
 use crate::combat::{Missile, Shot};
 use crate::content::{BuildingKind, Content, Level, Mode, Rgb, Role, VehicleRole};
+use crate::diplomacy::{Offer, Side, Signed, Treaty};
 use crate::division::{Division, Preset};
 use crate::firms::{Asset, Firm};
 use crate::grid::NONE;
@@ -74,6 +75,10 @@ pub struct Game {
     pub skies: Vec<Sky>,
     /// What each nation thinks of each other one, row by row.
     pub(crate) trust: Vec<f64>,
+    /// How each one deals with each other one, the same way.
+    pub(crate) sides: Vec<Side>,
+    pub signed: Vec<Signed>,
+    pub offers: Vec<Offer>,
     pub(crate) next_id: u32,
     /// Goes up when `owner` or `province` changes, so the map can be redrawn.
     #[serde(skip)]
@@ -547,6 +552,20 @@ pub enum Command {
         city: u32,
         auto: bool,
     },
+    /// A step from `[[diplomacy.acts]]`. An offer they made is accepted by
+    /// the same step.
+    Diplomacy {
+        nation: u8,
+        act: usize,
+    },
+    /// Turns down all they have offered.
+    Decline {
+        nation: u8,
+    },
+    EndTreaty {
+        nation: u8,
+        treaty: Treaty,
+    },
     MoveCapital {
         city: u32,
     },
@@ -818,6 +837,9 @@ impl Game {
             points: Vec::new(),
             skies: Vec::new(),
             trust: Vec::new(),
+            sides: Vec::new(),
+            signed: Vec::new(),
+            offers: Vec::new(),
             vehicles: Vec::new(),
             firms: Vec::new(),
             fronts: Vec::new(),
@@ -910,6 +932,12 @@ impl Game {
                 self.own_city(nation, city)?.auto = auto;
                 Ok(())
             }
+            Command::Diplomacy { nation: with, act } => self.act(nation, with, act),
+            Command::Decline { nation: from } => self.decline(nation, from),
+            Command::EndTreaty {
+                nation: with,
+                treaty,
+            } => self.end_treaty(nation, with, treaty),
             Command::MoveCapital { city } => self.move_capital(nation, city),
             Command::RenameCity { city, name } => {
                 let name: String = name.trim().chars().take(24).collect();
@@ -1088,6 +1116,7 @@ impl Game {
             self.run_governments();
             self.run_plans();
             self.plan_wars();
+            self.run_diplomacy();
             self.run_spies();
             self.plan_spies();
             if self.day().is_multiple_of(5) {

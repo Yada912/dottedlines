@@ -1,6 +1,7 @@
 //! War and peace, and how computer nations arm themselves and fight.
 
 use crate::content::{Class, Domain, Guidance, Role, UnitKind};
+use crate::diplomacy::Treaty;
 use crate::game::*;
 use crate::province::Step;
 use crate::units::*;
@@ -40,6 +41,17 @@ impl Game {
     }
 
     pub(crate) fn declare_war(&mut self, me: u8, on: u8) -> Done {
+        self.start_war(me, on, false)?;
+        self.call_allies(on, me);
+        Ok(())
+    }
+
+    /// Joins a war to help an ally.
+    pub(crate) fn join_war(&mut self, me: u8, on: u8) -> Done {
+        self.start_war(me, on, true)
+    }
+
+    fn start_war(&mut self, me: u8, on: u8, called: bool) -> Done {
         let target = self.nations.get(on as usize);
         if me == on || target.is_none_or(|n| !n.started || n.fallen) {
             return Err("There is nobody to fight".into());
@@ -47,6 +59,7 @@ impl Game {
         if self.at_war(me, on) {
             return Err("You are already at war".into());
         }
+        self.war_shocks(me, on, called);
         self.wars.push(War {
             a: me,
             b: on,
@@ -105,12 +118,17 @@ impl Game {
             let cell = self.seat(other);
             self.tell(me, Tone::Good, cell, text);
         }
+        self.send_home(w.a, w.b);
+    }
+
+    /// Troops of two nations leave each other's land.
+    pub(crate) fn send_home(&mut self, a: u8, b: u8) {
         for i in 0..self.units.len() {
             // Troops on foreign land go home at once: nobody may stay.
             let u = &self.units[i];
             let o = self.owner[u.cell as usize];
             let land = self.kind_of(u).domain == Domain::Land && u.aboard.is_none();
-            if land && [w.a, w.b].contains(&u.owner) && o != u.owner && o != NOBODY {
+            if land && [a, b].contains(&u.owner) && !self.may_enter(u.owner, o) && o != NOBODY {
                 let home = self
                     .cities
                     .iter()
@@ -414,7 +432,8 @@ impl Game {
                     r[a.cell as usize] == r[b.cell as usize]
                 })
             });
-            if them == me || !n.started || n.fallen || !(neighbour || naval) {
+            let bound = self.has_treaty(me, them, Treaty::Pact);
+            if them == me || !n.started || n.fallen || bound || !(neighbour || naval) {
                 continue;
             }
             let edge = ours / self.strength(them);

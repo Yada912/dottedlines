@@ -1,6 +1,7 @@
 //! Routes, and the vehicles that carry goods along them.
 
 use crate::content::{Mode, Role};
+use crate::diplomacy::Ledger;
 use crate::game::*;
 use crate::grid::NONE;
 use crate::path;
@@ -712,7 +713,7 @@ impl Game {
             city.incoming[g] = (city.incoming[g] - cargo.amount).max(0.0);
             let mut profit = sale - cargo.paid;
             if host != owner {
-                let tariff = sale * self.content.rules.trade.tariff;
+                let tariff = sale * self.tariff(host, owner);
                 profit -= tariff;
                 let n = &mut self.nations[host as usize];
                 n.money += tariff;
@@ -721,6 +722,23 @@ impl Game {
                 let by = self.content.rules.spies.trade;
                 self.change_trust(host, owner, by);
                 self.change_trust(owner, host, by);
+                let state = self.vehicles[i].firm.is_none() as u8 as f64;
+                let mine = Ledger {
+                    sales: sale,
+                    profit: profit * state,
+                    firms: profit * (1.0 - state),
+                    tariffs: 0.0,
+                };
+                self.book(owner, host, mine);
+                let tariffs = tariff;
+                self.book(
+                    host,
+                    owner,
+                    Ledger {
+                        tariffs,
+                        ..Ledger::default()
+                    },
+                );
             }
             let firm = self.vehicles[i].firm;
             self.earn(firm, owner, profit);
@@ -770,7 +788,7 @@ impl Game {
             }
             let mut sell = self.price_at(b, g, there);
             if b.owner != owner {
-                sell *= 1.0 - self.content.rules.trade.tariff;
+                sell *= 1.0 - self.tariff(b.owner, owner);
             }
             let profit = (sell - buy) * amount;
             if best.as_ref().is_none_or(|b| profit > b.1) {

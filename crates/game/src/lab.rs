@@ -104,6 +104,7 @@ impl Play {
         self.lab.open = open;
         if open {
             self.desk.open = false;
+            self.embassy.open = false;
             self.lab.draft = None;
             self.lab.preset = None;
         }

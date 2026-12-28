@@ -990,7 +990,7 @@ impl Game {
             return Err("Troops land on a coast".into());
         }
         let o = self.owner[cell as usize];
-        if o != NOBODY && o != u.owner && !self.at_war(o, u.owner) {
+        if o != NOBODY && !self.may_enter(u.owner, o) {
             let n = &self.nations[o as usize].name;
             return Err(format!("You are not at war with {n}"));
         }
@@ -1012,7 +1012,7 @@ impl Game {
         match self.kind_of(u).domain {
             Domain::Land => {
                 let o = self.owner[c as usize];
-                if water || (o != NOBODY && o != u.owner && !self.at_war(o, u.owner)) {
+                if water || (o != NOBODY && !self.may_enter(u.owner, o)) {
                     return None;
                 }
                 if let Some(r) = self.road_at(c) {
