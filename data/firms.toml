@@ -1,0 +1,67 @@
+# Private companies. Each entry is a trade that companies work in.
+#   name       what the trade is called
+#   about      shown in the game
+#   names      what companies are called; {city} is where they were founded
+#   builds     buildings.toml ids they put up and run. Mines and rigs go to deposits
+#   ships      buildings.toml id of the port or airport where they keep vehicles
+#              of their own
+#   money      what the founders bring
+#   weight     how often such a company is founded, against the others
+# How they earn, and how eager they are, is in rules.toml, [firms].
+
+[mining]
+name = "Mining"
+about = "Digs up deposits and sells what it finds"
+names = ["{city} Mining", "{city} Minerals", "{city} Coal and Iron", "{city} Resources"]
+builds = ["mine", "oil_rig"]
+money = 3200
+weight = 3
+
+[industry]
+name = "Industry"
+about = "Builds factories, which give work and make goods"
+names = ["{city} Works", "{city} Industries", "{city} Manufacturing", "{city} Steel"]
+builds = ["factory"]
+money = 3600
+weight = 3
+
+[shipping]
+name = "Shipping"
+about = "Trades between ports with ships of its own"
+names = ["{city} Lines", "{city} Shipping", "{city} Steamship Company", "{city} Trading House"]
+ships = "port"
+money = 2600
+weight = 3
+
+[aviation]
+name = "Aviation"
+about = "Builds airports and flies people between them"
+names = ["{city} Airways", "Air {city}", "{city} Aviation"]
+builds = ["airport"]
+ships = "airport"
+money = 4200
+weight = 1.5
+
+[research]
+name = "Research"
+about = "Runs laboratories that speed up your research"
+names = ["{city} Laboratories", "{city} Technologies", "{city} Institute"]
+builds = ["research_centre"]
+money = 4200
+weight = 1.5
+
+[retail]
+name = "Retail"
+about = "Opens shops where people have money to spend, which gives work and comfort"
+names = ["{city} Stores", "{city} Trading Company", "{city} Markets", "{city} Department Stores"]
+builds = ["shops"]
+money = 2400
+weight = 3
+
+[banking]
+name = "Banking"
+about = "Runs banks. The more people they serve, the readier all companies are to build"
+names = ["Bank of {city}", "{city} Savings Bank", "{city} Credit"]
+builds = ["bank"]
+money = 4600
+weight = 1.5

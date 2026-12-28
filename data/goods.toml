@@ -1,0 +1,51 @@
+# Goods that cities produce, consume and trade.
+#   price       base price per unit; the local price moves around it with supply
+#   demand      units used per day by every 1,000 people
+#   need        how that demand affects people: "food" (growth), "comfort" (happiness) or "none"
+#   deposit     optional: where natural deposits of this good can appear. `rarity`
+#               goes from 0, everywhere, to 1; `sea_rarity` is for shallow sea
+
+[food]
+name = "Food"
+price = 10.0
+demand = 0.17
+need = "food"
+color = "#9BC26B"
+
+[timber]
+name = "Timber"
+price = 12.0
+demand = 0.07
+need = "comfort"
+color = "#B98B5A"
+
+[ore]
+name = "Ore"
+price = 20.0
+demand = 0.0
+need = "none"
+color = "#C77B58"
+deposit = { terrains = ["mountain", "highland", "desert", "taiga"], rarity = 0.90, yield = 2.6 }
+
+[oil]
+name = "Oil"
+price = 30.0
+demand = 0.045
+need = "comfort"
+color = "#8E86C9"
+deposit = { terrains = ["desert", "steppe", "tundra", "taiga", "rainforest"], rarity = 0.92, yield = 2.6, sea_rarity = 0.97 }
+
+[luxuries]
+name = "Luxuries"
+price = 45.0
+demand = 0.03
+need = "comfort"
+color = "#D59BC0"
+deposit = { terrains = ["rainforest", "savanna", "highland", "forest"], rarity = 0.93, yield = 2.6 }
+
+[wares]
+name = "Manufactured goods"
+price = 62.0
+demand = 0.05
+need = "comfort"
+color = "#5FB7C9"

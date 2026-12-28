@@ -1,0 +1,268 @@
+# Buildings stack inside a city. Each has two levels:
+#   size        how much it supports (ships, housing, factory lines)
+#   facilities  how well it supports them (loading speed, efficiency)
+# `icon` names a drawing in icons.toml. `water` is for buildings on a coast: the
+# smallest sea or lake that will do, in map cells. They can't be built elsewhere.
+# `jobs` is work for that many thousand people per size level. `bigger` lists larger
+# vehicles it gets once its size reaches their `berth` in vehicles.toml.
+# `earns` is what a company running it gets from customers a day, per size level.
+# `customers` is how many thousand people a size level can serve; with fewer people
+# around it earns less. The state earns less with such a building than a company.
+# `nationwide = true` is for a government building that only stands in the capital
+# and helps every province. Others help the province they are in.
+# `tech` is an id in tech.toml it needs.
+# The price of an upgrade is cost * level ^ 1.5.
+#
+# Outposts (role = "outpost") stand on their own, as many as you like:
+#   stands    "land" you own (the default), "abroad" for free land too, or "sea"
+#   harvest   times a deposit's yield it adds per size level; needs a deposit
+#   serves    buildings whose units can use it as a base: repairs, aircraft, room
+#   supplies  buildings whose units refill weapons here
+#   sight_km  how far it sees
+#   about     what it is for, shown in the game
+
+[center]
+name = "Town centre"
+icon = "town"
+role = "center"              # every city starts with one
+cost = 700
+upkeep_per_year = 240
+build_days = 25
+max_level = 8
+housing = 45                 # thousand people per size level
+storage = 220                # units of each good per size level
+vehicle = "truck"
+jobs = 7
+vehicles_per_size = 1
+facilities_comfort = 0.03    # happiness per facilities level
+
+[port]
+name = "Port"
+icon = "anchor"
+water = 60
+role = "port"                # needs a coastal cell in the city's province
+cost = 800
+upkeep_per_year = 400
+build_days = 30
+max_level = 8
+storage = 160
+vehicle = "freighter"
+bigger = ["bulk_carrier", "container_ship", "super_freighter"]
+jobs = 5
+vehicles_per_size = 2
+facilities_comfort = 0.0
+
+[factory]
+name = "Factory"
+icon = "factory"
+role = "industry"
+cost = 1300
+upkeep_per_year = 700
+build_days = 40
+max_level = 8
+storage = 60
+inputs = { ore = 2.4, timber = 1.2 }   # per day, per size level
+outputs = { wares = 4.0 }
+jobs = 12
+earns = 1.5
+
+[research_centre]
+name = "Research centre"
+icon = "flask"
+role = "research"            # speeds up research; private ones pay for part of it
+cost = 2400
+upkeep_per_year = 520
+build_days = 50
+max_level = 6
+jobs = 4
+earns = 11.0
+
+[shops]
+name = "Shops"
+icon = "shop"
+role = "shops"               # companies open them where people have money
+cost = 900
+upkeep_per_year = 260
+build_days = 30
+max_level = 8
+facilities_comfort = 0.015
+jobs = 9
+earns = 4.6
+customers = 28
+
+[bank]
+name = "Bank"
+icon = "bank"
+role = "bank"                # lends to companies, which then build more
+cost = 1900
+upkeep_per_year = 380
+build_days = 45
+max_level = 6
+jobs = 4
+earns = 9.0
+customers = 90
+
+[airport]
+name = "Airport"
+icon = "airliner"
+role = "airport"             # flies people between cities, not units
+cost = 1700
+upkeep_per_year = 420
+build_days = 35
+max_level = 6
+vehicle = "airliner"
+bigger = ["jetliner", "wide_body"]
+earns = 3.0
+vehicles_per_size = 1
+jobs = 5
+
+# Military buildings: size is how many units they support and raise at once,
+# facilities make training and repairs faster.
+[barracks]
+jobs = 2
+name = "Army base"
+icon = "tent"
+role = "military"
+cost = 1000
+upkeep_per_year = 260
+build_days = 25
+max_level = 8
+supports = 5
+
+[naval_yard]
+jobs = 6
+name = "Naval yard"
+icon = "shipyard"
+water = 60
+role = "military"
+cost = 1500
+upkeep_per_year = 420
+build_days = 35
+max_level = 8
+supports = 4                 # warships and submarines
+
+[airbase]
+jobs = 3
+name = "Airbase"
+icon = "runway"
+role = "military"
+cost = 2200
+upkeep_per_year = 520
+build_days = 40
+max_level = 8
+supports = 4
+
+[space_centre]
+jobs = 5
+tech = "icbm"
+name = "Space centre"
+icon = "rocket"
+role = "military"
+cost = 9000
+upkeep_per_year = 1600
+build_days = 120
+max_level = 4
+supports = 3
+
+[mine]
+jobs = 5
+name = "Mine"
+icon = "mine"
+role = "outpost"
+harvest = 1.0
+cost = 900
+upkeep_per_year = 260
+build_days = 25
+max_level = 5
+about = "Digs up the deposit it stands on"
+
+[oil_rig]
+jobs = 3
+tech = "offshore"
+name = "Offshore rig"
+icon = "rig"
+role = "outpost"
+stands = "sea"
+harvest = 1.5
+sight_km = 40
+cost = 1900
+upkeep_per_year = 520
+build_days = 45
+max_level = 5
+about = "Pumps up a deposit under the sea"
+
+[platform]
+tech = "offshore"
+name = "Offshore base"
+icon = "platform"
+role = "outpost"
+stands = "sea"
+serves = ["airbase"]
+supplies = ["naval_yard"]
+supports = 1
+sight_km = 110
+cost = 2600
+upkeep_per_year = 600
+build_days = 50
+max_level = 4
+about = "A platform at sea. Aircraft can land on it and ships refill weapons"
+
+[fob]
+name = "Forward base"
+icon = "fob"
+role = "outpost"
+stands = "abroad"
+serves = ["barracks"]
+supports = 2
+sight_km = 70
+cost = 1100
+upkeep_per_year = 300
+build_days = 18
+max_level = 4
+about = "Repairs and refills army units far from a city. Also on land nobody owns"
+
+[airstrip]
+name = "Airstrip"
+icon = "airstrip"
+role = "outpost"
+stands = "abroad"
+serves = ["airbase"]
+supports = 2
+cost = 1500
+upkeep_per_year = 340
+build_days = 25
+max_level = 4
+about = "A small airbase. Put it on a forward base to join them"
+
+[depot]
+name = "Supply depot"
+icon = "depot"
+role = "outpost"
+stands = "abroad"
+supplies = ["barracks", "naval_yard"]
+cost = 500
+upkeep_per_year = 120
+build_days = 10
+max_level = 3
+about = "Units nearby refill their weapons here, but it can't repair them"
+
+[office]
+name = "Government office"
+icon = "columns"
+role = "government"
+cost = 1100
+upkeep_per_year = 420
+build_days = 35
+max_level = 6
+jobs = 3
+
+[ministry]
+name = "Ministry"
+icon = "dome"
+role = "government"
+nationwide = true            # only in the capital, for all provinces
+cost = 3200
+upkeep_per_year = 1100
+build_days = 70
+max_level = 6
+jobs = 5

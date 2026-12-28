@@ -1,0 +1,125 @@
+# What spies can do. Agencies, networks and how nations feel about each other
+# are in rules.toml, [spies].
+#
+#   at       what it is aimed at: "nation", "city" or "structure"
+#   group    "steal" or "sabotage", for its place on the screen
+#   depth    how deep the network has to be, 0 to 1
+#   cost     price; days: how long it takes
+#   chance   of success for a new agency against an unguarded nation
+#   caught   chance of being found out
+#   anger    how much the victim's trust falls then. War is likely below the limit
+#            in rules.toml
+#
+# What success does. A better agency does more:
+#   tech     true: brings home a technology the victim knows
+#   reveal   days for which you see all of the victim's units
+#   breaks   days the structure stands still
+#   damage   to the city, 0 to 1. It slows all building and raising there
+#   unrest   taken from the city's happiness and added to its crime
+#   setback  share of the victim's running research that is lost
+#   units    share of their strength that units in the city's bases lose
+#   money    share of the victim's treasury you get
+
+[steal_technology]
+name = "Steal technology"
+about = "Brings home the plans for something they know and you don't"
+group = "steal"
+at = "nation"
+depth = 0.5
+cost = 4000
+days = 45
+chance = 0.6
+caught = 0.3
+anger = 25
+tech = true
+
+[report_forces]
+name = "Report on their forces"
+about = "Shows you where all their units are for a while"
+group = "steal"
+at = "nation"
+depth = 0.25
+cost = 900
+days = 10
+chance = 0.8
+caught = 0.12
+anger = 10
+reveal = 20
+
+[empty_accounts]
+name = "Empty their accounts"
+about = "Moves part of their treasury to yours"
+group = "steal"
+at = "nation"
+depth = 0.6
+cost = 2500
+days = 30
+chance = 0.5
+caught = 0.35
+anger = 25
+money = 0.12
+
+[break_structure]
+name = "Break a structure"
+about = "A factory, port, mine or base stands still until it is repaired"
+group = "sabotage"
+at = "structure"
+depth = 0.3
+cost = 1500
+days = 15
+chance = 0.65
+caught = 0.25
+anger = 25
+breaks = 25
+
+[damage_city]
+name = "Damage the power grid"
+about = "Slows all building and raising of units in a city"
+group = "sabotage"
+at = "city"
+depth = 0.4
+cost = 2000
+days = 20
+chance = 0.6
+caught = 0.28
+anger = 30
+damage = 0.45
+
+[hit_units]
+name = "Blow up a depot"
+about = "Damages the units that stand in a city's bases"
+group = "sabotage"
+at = "city"
+depth = 0.55
+cost = 3000
+days = 25
+chance = 0.5
+caught = 0.35
+anger = 45
+units = 0.4
+
+[delay_research]
+name = "Sabotage research"
+about = "Destroys part of what they are working on"
+group = "sabotage"
+at = "nation"
+depth = 0.45
+cost = 2500
+days = 30
+chance = 0.55
+caught = 0.28
+anger = 30
+setback = 0.4
+
+[stir_unrest]
+name = "Stir up unrest"
+about = "Makes a city unhappy and unsafe"
+group = "sabotage"
+at = "city"
+depth = 0.3
+cost = 1200
+days = 20
+chance = 0.65
+caught = 0.2
+anger = 20
+unrest = 0.25

@@ -1,0 +1,8 @@
+# A new id adds a new good.
+[spices]
+name = "Spices"
+price = 80.0
+demand = 0.01
+need = "comfort"
+color = "#E08A3C"
+deposit = { terrains = ["rainforest", "savanna"], rarity = 0.96, yield = 1.5 }

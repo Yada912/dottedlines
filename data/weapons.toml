@@ -1,0 +1,262 @@
+# What units shoot with. Technology stops at year 35.
+#   targets       any of "land", "sea", "sub", "air", "missile", "ballistic"
+#   range_km      land weapons always reach the next cell
+#   damage        taken from the target's hp
+#   hit           chance to hit an average target, 0 to 1
+#   reload_hours  time between shots; the war runs in steps of 10 minutes
+#   magazine      shots before a resupply; leave out for no limit
+#   flight_kmh    set it for missiles that cross the map and can be shot down
+#   guidance      "radar" is weakened by jamming, "antiradar" only homes on
+#                 switched-on radars, "none" ignores both
+#   ballistic     only weapons that target "ballistic" can intercept it
+#   blast_km      also hurts everything this close to the impact
+#   strategic     only fired by a direct order
+#   nuclear       devastates a city
+#   tech          id in tech.toml; units carry it once that is known
+
+[rifles]
+name = "Small arms"
+targets = ["land"]
+range_km = 3
+damage = 5
+hit = 0.45
+reload_hours = 0.5
+
+[autocannon]
+name = "Autocannon"
+targets = ["land", "air"]
+range_km = 4
+damage = 7
+hit = 0.4
+reload_hours = 0.5
+
+[tank_gun]
+name = "Tank guns"
+targets = ["land"]
+range_km = 4
+damage = 14
+hit = 0.5
+reload_hours = 0.5
+
+[howitzer]
+name = "155 mm howitzers"
+targets = ["land"]
+range_km = 80
+damage = 13
+hit = 0.4
+reload_hours = 1
+
+[shoulder_sam]
+name = "Shoulder-fired missiles"
+targets = ["air"]
+range_km = 8
+damage = 25
+hit = 0.18
+reload_hours = 1
+magazine = 6
+
+[long_sam]
+name = "Long-range air defence missiles"
+targets = ["air", "missile", "ballistic"]
+range_km = 160
+damage = 55
+hit = 0.5
+reload_hours = 0.34
+magazine = 16
+guidance = "radar"
+
+[ship_sam]
+name = "Ship air defence missiles"
+targets = ["air", "missile"]
+range_km = 120
+damage = 50
+hit = 0.48
+reload_hours = 0.34
+magazine = 24
+guidance = "radar"
+
+[close_in]
+name = "Close-in guns"
+targets = ["missile"]
+range_km = 5
+damage = 40
+hit = 0.38
+reload_hours = 0.17
+
+[ship_gun]
+name = "127 mm gun"
+targets = ["sea", "land"]
+range_km = 24
+damage = 9
+hit = 0.45
+reload_hours = 0.5
+
+[ship_missile]
+name = "Anti-ship missiles"
+targets = ["sea"]
+range_km = 160
+damage = 48
+hit = 0.7
+reload_hours = 0.5
+magazine = 8
+flight_kmh = 950
+guidance = "radar"
+
+[torpedo]
+name = "Torpedoes"
+targets = ["sea", "sub"]
+range_km = 45
+damage = 50
+hit = 0.5
+reload_hours = 1
+magazine = 12
+
+[light_torpedo]
+name = "Light torpedoes"
+targets = ["sub"]
+range_km = 30
+damage = 40
+hit = 0.4
+reload_hours = 1
+magazine = 6
+
+[air_missile]
+name = "Air-to-air missiles"
+targets = ["air", "missile"]
+range_km = 75
+damage = 45
+hit = 0.5
+reload_hours = 0.17
+magazine = 8
+guidance = "radar"
+
+[bombs]
+name = "Bombs"
+targets = ["land", "sea"]
+range_km = 25
+damage = 34
+hit = 0.65
+reload_hours = 0.17
+magazine = 4
+
+[radar_killer]
+name = "Anti-radar missiles"
+targets = ["land", "sea"]
+range_km = 140
+damage = 55
+hit = 0.75
+reload_hours = 0.17
+magazine = 4
+flight_kmh = 2200
+guidance = "antiradar"
+
+[cruise_missile]
+tech = "cruise"
+name = "Cruise missiles"
+targets = ["land"]
+range_km = 1600
+damage = 45
+hit = 0.85
+reload_hours = 0.5
+magazine = 8
+flight_kmh = 880
+blast_km = 1
+strategic = true
+
+[ballistic_missile]
+name = "Theatre ballistic missiles"
+targets = ["land"]
+range_km = 600
+damage = 60
+hit = 0.7
+reload_hours = 2
+magazine = 4
+flight_kmh = 5000
+ballistic = true
+blast_km = 3
+strategic = true
+
+[icbm]
+name = "Intercontinental missile"
+targets = ["land"]
+range_km = 13000
+damage = 400
+hit = 0.95
+reload_hours = 6
+magazine = 1
+flight_kmh = 18000
+ballistic = true
+nuclear = true
+blast_km = 30
+strategic = true
+
+[submarine_missile]
+name = "Submarine-launched missiles"
+targets = ["land"]
+range_km = 7400
+damage = 300
+hit = 0.9
+reload_hours = 1
+magazine = 4
+flight_kmh = 17000
+ballistic = true
+nuclear = true
+blast_km = 20
+strategic = true
+
+[tank_missile]
+name = "Anti-tank missiles"
+targets = ["land"]
+range_km = 8
+damage = 20
+hit = 0.55
+reload_hours = 0.5
+magazine = 12
+
+[rockets]
+name = "Rocket salvos"
+targets = ["land"]
+range_km = 95
+damage = 34
+hit = 0.45
+reload_hours = 2.5
+magazine = 6
+blast_km = 6
+
+[heavy_gun]
+name = "Heavy tank guns"
+targets = ["land"]
+range_km = 4.5
+damage = 20
+hit = 0.52
+reload_hours = 0.6
+
+[short_sam]
+name = "Short-range air defence missiles"
+targets = ["air", "missile"]
+range_km = 24
+damage = 45
+hit = 0.42
+reload_hours = 0.34
+magazine = 12
+
+[fast_missile]
+name = "Supersonic anti-ship missiles"
+targets = ["sea"]
+range_km = 280
+damage = 80
+hit = 0.72
+reload_hours = 1
+magazine = 4
+flight_kmh = 2800
+guidance = "radar"
+
+[long_air_missile]
+name = "Very long-range air missiles"
+targets = ["air", "missile"]
+range_km = 170
+damage = 55
+hit = 0.42
+reload_hours = 0.34
+magazine = 4
+guidance = "radar"

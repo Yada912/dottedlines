@@ -1,0 +1,6 @@
+# `like` copies another entry, so only the differences are written here.
+[coastal_missile]
+like = "ship_missile"
+name = "Coastal anti-ship missiles"
+range_km = 220
+magazine = 6

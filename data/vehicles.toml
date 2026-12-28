@@ -1,0 +1,102 @@
+# Anything that moves on the map.
+#   mode              "sea", "road" or "air". Aircraft carry people instead of goods
+#   capacity          units of goods, or people, it can carry
+#   speed_kmh         cruising speed
+#   load_days         days to load or unload at facilities level 1
+#   upkeep_per_year   maintenance
+#   price             what a company pays for one
+#   berth             the smallest port or airport that can take it, 1 by default
+#   running           cost of a km, as a multiple of a freighter's
+
+[freighter]
+name = "Freighter"
+mode = "sea"
+capacity = 24
+speed_kmh = 38
+load_days = 1.5
+upkeep_per_year = 200
+price = 700
+
+[bulk_carrier]
+name = "Bulk carrier"
+mode = "sea"
+capacity = 55
+speed_kmh = 32
+load_days = 2.0
+upkeep_per_year = 330
+berth = 3
+running = 1.5
+price = 1300
+
+[container_ship]
+name = "Container ship"
+mode = "sea"
+capacity = 100
+speed_kmh = 42
+load_days = 2.0
+upkeep_per_year = 560
+berth = 5
+running = 2.3
+price = 2300
+
+[super_freighter]
+name = "Super freighter"
+mode = "sea"
+capacity = 180
+speed_kmh = 36
+load_days = 2.6
+upkeep_per_year = 820
+berth = 7
+running = 3.2
+price = 3800
+
+[airliner]
+name = "Airliner"
+mode = "air"
+capacity = 70
+speed_kmh = 500
+load_days = 0.4
+upkeep_per_year = 150
+running = 1.0
+price = 800
+
+[jetliner]
+name = "Jet airliner"
+mode = "air"
+capacity = 150
+speed_kmh = 850
+load_days = 0.5
+upkeep_per_year = 300
+berth = 3
+running = 1.7
+price = 1700
+
+[wide_body]
+name = "Wide-body airliner"
+mode = "air"
+capacity = 380
+speed_kmh = 900
+load_days = 0.7
+upkeep_per_year = 620
+berth = 5
+running = 3.4
+price = 3600
+
+[truck]
+name = "Truck convoy"
+mode = "road"
+capacity = 10
+speed_kmh = 45
+load_days = 0.5
+upkeep_per_year = 60
+price = 250
+
+[settler]
+name = "Settler ship"
+mode = "sea"
+role = "settler"             # carries an overseas expansion
+capacity = 0
+speed_kmh = 34
+load_days = 0
+upkeep_per_year = 0
+cost = 350

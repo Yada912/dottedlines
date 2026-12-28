@@ -1,0 +1,712 @@
+# Numbers that shape the pace of a game. One tick is one hour.
+
+start_money = 5000
+start_radius = 3               # cells granted at the landing site
+hours_per_second = [0.5, 4, 12, 36, 120]  # the five speed settings
+
+[tech]
+start_year = 0
+skirmish_year = 25             # a skirmish starts then, with everything of its time
+skirmish_price = 0.12          # of research, since its nations are small
+teams = 3                      # projects at once
+early = 0.15                   # added to price and time for each year ahead
+reserve = 2.0                  # research by itself waits until the treasury holds
+                               # this many times the price
+spare = 0.5                    # and pauses when it holds less than this share of
+                               # what is left to pay
+refit_cost = 0.6               # of what the new parts add to a unit's price
+refit_days = 4                 # for each new part
+refit_share = 0.15             # of all units can be refitted at once
+
+[division]
+discount = 0.1                 # raising units as a division is cheaper
+units = 12                     # at most
+
+[land]
+claim_cost = 7.0               # per cell, times the terrain's claim multiplier
+claim_growth = 0.0025          # extra cost per cell already owned
+claims_per_day = 12
+upkeep_per_year = 3.0          # per cell
+
+[city]
+min_distance = 1               # cells between cities
+merge_size = 4                 # two neighbours with centres of this size can
+merge_distance = 3             # become one city, when no more cells apart
+cost_growth = 0.35             # each further city costs this much more
+start_population = 12.0        # thousands
+growth_per_month = 0.075
+cells_per_1000 = 1.6           # land worked by every 1,000 people
+tax_base = 1.5                 # daily income per 1,000 people at 100% tax
+security_cost = 0.16           # daily cost per 1,000 people at 100% security
+# What a settlement is called, by the size of its centre.
+ranks = [
+  { name = "Village", size = 1 },
+  { name = "Town", size = 2 },
+  { name = "City", size = 4 },
+  { name = "Metropolis", size = 7 },
+]
+
+[trade]
+min_profit = 12.0              # vehicles wait instead of sailing for less
+cost_per_1000km = 6.0
+foreign_partners = 3           # nearest foreign ports a new port links to
+own_partners = 6
+
+[market]
+# People find work in fields and buildings, and buy goods with what they earn.
+workers = 0.4                  # share of people who want work
+land_jobs = 0.12               # thousand people per worked cell
+power = 0.5                    # buying power without anything else; 1 is usual
+power_work = 0.45              # added when everyone has work
+power_trade = 0.35             # and when a lot of goods pass through
+power_roads = 0.18             # and in the middle of a web of railways
+power_visitors = 0.12          # and when many people fly in
+power_tax = 0.7                # taken by a tax of 100%
+power_firms = 0.2              # added when companies give work to everyone
+power_crime = 0.4
+trade_per_1000 = 8.0           # daily money in goods that counts as a lot
+travel = 0.25                  # people per 1,000 who want to fly, each day
+fare = 0.45                    # for every person and 1,000 km
+# War cuts the trade between the two sides at once by the first number, and in
+# the end by the second. It gets there with time and with the units lost.
+war_cut = 0.5
+war_deepest = 0.95
+war_months = 24                # brings a war half of the way
+war_losses = 60                # units lost on both sides, for all of the way
+border_km = 1500               # longest road built by itself to another nation
+border_roads = 2               # for each pair of neighbours
+
+[govern]
+# How well a city is governed: the sum of these, from 0 to 1.
+usual = 0.2
+capital = 0.4                  # in the capital itself
+near = 0.35                    # right beside it, less with distance
+far_km = 1500                  # and about a third of it this far away
+linked = 0.1                   # with the best roads and rails
+office = 0.3                   # from offices in its own province
+ministry = 0.2                 # from ministries in the capital, everywhere
+levels = 3                     # office levels that give half of the most
+# What a perfectly governed city gets, as shares:
+growth = 0.25
+tax = 0.12
+crime = 0.08                   # less crime
+work = 0.2                     # faster building
+# The capital:
+move_cost = 2500               # and a fifth more for each city
+move_days = 60
+fall = 0.15                    # happiness lost everywhere when it is taken
+people = 60                    # thousand in a province before it wants an office
+
+# What a province can put first. `weights` multiply the national priorities
+# (economy, industry, land, military safety). The rest is added to what its
+# cities do: mines, factories, growth, wealth and units (how fast they are raised).
+# A province that only leans halfway to its focus gets half of all this.
+[[focus]]
+name = "Minerals"
+about = "Mines and rigs first, and more out of each"
+weights = [0.6, 2.2, 1.3, 0.7]
+mines = 0.3
+growth = -0.12
+
+[[focus]]
+name = "Industry"
+about = "Factories first, and more out of each"
+weights = [0.8, 2.2, 0.6, 0.8]
+factories = 0.25
+growth = -0.08
+
+[[focus]]
+name = "Trade"
+about = "Ports, airports and roads first, and wealthier people"
+weights = [2.2, 0.8, 0.6, 0.7]
+wealth = 0.12
+mines = -0.1
+factories = -0.05
+
+[[focus]]
+name = "People"
+about = "Larger and happier cities that grow faster"
+weights = [1.8, 0.6, 1.2, 0.6]
+growth = 0.35
+factories = -0.1
+
+[[focus]]
+name = "Defence"
+about = "Bases and units first, raised faster"
+weights = [0.7, 0.8, 0.8, 2.4]
+units = 0.3
+wealth = -0.05
+
+# What the whole nation is after when it runs by itself. `weights` are the
+# priorities the government starts with, `mood` is the happiness its taxes leave
+# people with, `forces` how much it likes army, navy and air force, `study` the
+# branches of technology that come first, `attack` the share of its forces that
+# attack in a war and `war` how eager it is to start one (it never does without).
+[[aim]]
+name = "Balance"
+about = "A bit of everything"
+weights = [0.5, 0.5, 0.5, 0.5]
+mood = 0.62
+forces = [1.0, 1.0, 1.0]
+attack = 0.66
+
+[[aim]]
+name = "Prosperity"
+about = "Rich and happy cities, much trade and low taxes"
+weights = [1.0, 0.6, 0.35, 0.25]
+mood = 0.72
+forces = [0.75, 1.25, 1.0]
+study = ["industry", "sea"]
+attack = 0.5
+
+[[aim]]
+name = "Industry"
+about = "Mines and factories first, and what they need"
+weights = [0.6, 1.0, 0.5, 0.3]
+mood = 0.6
+forces = [1.0, 1.0, 1.0]
+study = ["industry"]
+attack = 0.6
+
+[[aim]]
+name = "Expansion"
+about = "New villages and as much land as it can hold"
+weights = [0.5, 0.45, 1.0, 0.3]
+mood = 0.62
+forces = [1.25, 1.0, 0.75]
+attack = 0.66
+
+[[aim]]
+name = "Fortress"
+about = "Strong defences at home. It attacks nobody"
+weights = [0.5, 0.5, 0.3, 1.0]
+mood = 0.6
+forces = [1.25, 0.75, 1.25]
+study = ["land", "sensors", "missiles"]
+attack = 0.0
+
+[[aim]]
+name = "Sea power"
+about = "Trade across the seas and a navy that guards it"
+weights = [0.8, 0.4, 0.3, 0.8]
+mood = 0.62
+forces = [0.5, 2.0, 0.75]
+study = ["sea", "sensors"]
+attack = 0.6
+
+[[aim]]
+name = "Conquest"
+about = "Forces first. It may start wars with weaker nations"
+weights = [0.4, 0.6, 0.4, 1.0]
+mood = 0.55
+forces = [1.5, 1.0, 1.25]
+study = ["land", "air", "missiles"]
+attack = 0.8
+war = 1.0
+
+# The high command leads units that have no orders of their own.
+[staff]
+near_km = 600                  # enemies this close make a sea route dangerous
+seen = 0.25                    # danger a day from each enemy seen there
+sunk = 1.5                     # and from each merchant that is sunk
+enemy = 0.5                    # an enemy port near a route keeps it at this
+risky = 0.4                    # from here on a route counts as dangerous
+fade = 0.9                     # danger left after a day
+guards = 2                     # most ships for one route
+home = 0.34                    # share of the ships that stay near their ports
+cover = 0.35                   # chance to hit a merchant with a warship beside it
+cover_km = 150
+area_km = 900                  # provinces this close to the capital are its home area
+moves = 3                      # units sent off at once
+
+[diplomacy]
+deal_tariff = 0.25             # of the usual tariff, under a trade deal
+# Trust moves back to 0 with time. These move the point where it rests:
+deal_rest = 12
+pact_rest = 15
+alliance_rest = 30
+embargo_rest = -25
+break_trust = -40              # what everyone thinks of attacking in spite of a pact
+no_cause = -10                 # and of a war without a reason
+cause_days = 180               # a refused ultimatum or an attack on an ally is one this long
+offer_days = 60                # until an offer to a player lapses
+bow = 1.8                      # how many times stronger makes others give in
+tribute = 0.35                 # of their treasury, which they pay then
+
+# Steps to take. `trust` is how much their trust changes; steps that lower it are
+# listed as pressure. `needs` is the trust they need to agree, less if you are
+# strong. `days` until it can be done again. Effects: words, gift, trade_deal, pact,
+# alliance, embargo, lift_embargo, expel, ultimatum.
+[[diplomacy.acts]]
+name = "Hold talks"
+about = "Diplomats meet and clear up what stands between you"
+effect = "words"
+cost = 250
+trust = 8
+days = 45
+
+[[diplomacy.acts]]
+name = "Send aid"
+about = "Money for their treasury, which they will remember"
+effect = "gift"
+cost = 1500
+trust = 16
+days = 30
+
+[[diplomacy.acts]]
+name = "Lift the embargo"
+about = "Merchants may trade with them again"
+effect = "lift_embargo"
+trust = 10
+days = 10
+
+[[diplomacy.acts]]
+name = "Trade deal"
+about = "A quarter of the usual tariffs for both sides"
+effect = "trade_deal"
+trust = 6
+days = 20
+needs = 5
+
+[[diplomacy.acts]]
+name = "Pact not to attack"
+about = "Neither starts a war. Who breaks it loses the trust of everyone"
+effect = "pact"
+trust = 8
+days = 20
+needs = 18
+
+[[diplomacy.acts]]
+name = "Alliance"
+about = "You help each other in war, and your troops may cross their land"
+effect = "alliance"
+trust = 12
+days = 30
+needs = 45
+
+[[diplomacy.acts]]
+name = "Expel their spies"
+about = "Their network in your nation loses two thirds of its depth"
+effect = "expel"
+cost = 300
+trust = -14
+days = 90
+
+[[diplomacy.acts]]
+name = "Embargo"
+about = "Stops all trade between you. It hurts both"
+effect = "embargo"
+trust = -22
+days = 30
+
+[[diplomacy.acts]]
+name = "Ultimatum"
+about = "Pay or face war. Much weaker nations give in; a refusal is a reason for war"
+effect = "ultimatum"
+trust = -35
+days = 180
+
+[plans]
+# What a nation decides to do waits in a queue, collects money and then starts.
+notice = 4                     # days between a government's plan and its start
+hold = 120                     # days that others keep off free land you plan to use
+pace = 0.2                     # share of the treasury your plans collect each day
+at_once = 3                    # plans that collect side by side, until you change it
+ahead = 6                      # plans a government makes in advance
+most = 60                      # plans of your own
+
+[policy]
+# How a government that runs the nation by itself spends its money.
+fade = 0.75                    # what it spent counts this much less each month
+pace = 1.0                     # share of the free treasury it may use in a month
+quick = 6.0                    # the same on autopilot, where nobody else spends,
+rounds = 3                     # and how many things it decides in a day
+settle_days = 400              # on autopilot land comes first until then
+core = 4                       # and before that it saves for this many cities
+enough = 0.8                   # and later it arms until it is this strong, against
+                               # what others have on average
+patience = 4.0                 # months of income it saves for one thing
+cells = 70                     # land it wants for each city in a province
+claim = 150                    # it saves at least this much for a bit of new land
+army = 0.7                     # most the forces may cost, as a share of income,
+                               # times the share of military safety. Twice in war
+deposit = 60                   # what a deposit adds to land when industry matters
+border = 160                   # and a foreign border when safety does
+guards_km = 400                # how far troops go to meet enemies; ships go twice that
+
+[firms]
+sale = 0.14                    # of the value of what a private mine or factory
+state_sale = 0.05              # makes is profit, and of what a state one makes
+floor = 0.3                    # goods that nobody needs still sell for this share
+thrive = 0.12                  # yearly profit on what they own that makes them grow
+skill = 1.25                   # private mines and factories make this much more
+price = 0.85                   # they build for less
+days = 0.6                     # and in less time
+first = 0.7                    # chance of a new company each time people try
+founders = 400                 # thousand people for each try more than one a month
+people = 130                   # thousand people for each company
+prosper = 1.5                  # times how much richer than usual people are: more
+                               # room for companies in rich nations, less in poor ones
+most = 40                      # companies in a nation
+reserve = 0.5                  # months of costs they keep aside
+bankrupt = -900                # they close with less money than this
+ships = 2                      # private ones for each size level of a port
+buy = 1.25                     # price when the state buys, times the value
+sell = 0.75                    # and when it sells
+rent = 0.14                    # of its value a year, for a lease
+seize = 0.16                   # trust lost by taking something for free
+forget = 0.03                  # trust that comes back each month
+# How eager companies are, from 0 to 1. Each check for a new project succeeds
+# this often.
+eager = 1.05
+eager_tax = 1.25               # taken by a tax of 100%
+eager_trust = 0.9              # taken when all trust is lost
+eager_wealth = 0.3             # added when people have twice the usual wealth
+eager_war = 0.1                # taken by each war, up to three
+eager_banks = 0.15             # added when banks serve everyone
+lab_days = 0.07                # research speed from each size level of a research
+lab_money = 0.05               # centre, and share of the price private ones pay
+
+# Taxes of the whole nation. `on` says what a tax is taken from:
+#   wages     what people earn; a city finds its own rate unless the nation sets one
+#   goods     what they buy
+#   property  homes and private works, a year
+#   profit    what companies earn
+#   visitors  what foreign merchants sell in your cities
+# `rate` is where it starts and `most` the highest. The rest is what a tax of 100%
+# takes: mood and wealth of people, growth of cities, eagerness of companies, trade
+# with visitors, and trust of other nations.
+[[levy]]
+name = "Income tax"
+about = "Taken from what people earn. Left alone, every city finds the rate its people can bear"
+on = "wages"
+rate = 0.2
+most = 0.6
+
+[[levy]]
+name = "Sales tax"
+about = "Taken from all that people buy. Rich cities with full shops bring the most"
+on = "goods"
+rate = 0.0
+most = 0.3
+mood = 0.5
+wealth = 0.6
+
+[[levy]]
+name = "Property tax"
+about = "Taken each year from homes and from what companies have built. It slows building, not work"
+on = "property"
+rate = 0.0
+most = 0.1
+mood = 1.0
+growth = 5.0
+eager = 2.5
+
+[[levy]]
+name = "Company tax"
+about = "Taken from the profit of companies. The less you take, the faster they build and the more are founded"
+on = "profit"
+rate = 0.25
+most = 0.8
+trade = 0.6
+
+[[levy]]
+name = "Tariffs"
+about = "Taken from what foreign merchants sell here. High ones keep them away and annoy their nations"
+on = "visitors"
+rate = 0.1
+most = 0.5
+trade = 1.6
+trust = 60
+
+[taxes]
+goods = 0.5                    # money each 1,000 people spend a day in good shops
+homes = 45                     # worth of the homes of 1,000 people
+most_local = 1.5               # largest share of the national rates a city can pay
+step = 0.2                     # by which the game suggests to change a share
+content = 0.62                 # a city this happy can pay more
+unhappy = 0.5                  # and below this it needs relief
+most_sales = 0.1               # the highest sales tax a government picks by itself
+
+# What the state can do for companies.
+[support]
+grant = 0.6                    # the largest share of a price the state pays
+budget = 0.05                  # of the state's income a month for grants, at first
+most_budget = 0.4
+eager = 0.6                    # eagerness added by a grant of the whole price
+founders = 6                   # a grant of the whole price brings this many times
+                               # more founders to a trade
+auto_grant = 0.3               # what the government gives when it picks by itself,
+auto_trades = 2                # and to how many trades
+charter = 1.4                  # price of a new company, times what founders bring
+interest = 0.05                # a year, on loans
+months = 36                    # to pay a loan back
+stake = 0.49                   # largest part of a company the state can hold
+gift_trust = 0.1               # trust won by a gift as large as the company
+
+[road]
+cost_per_cell = 26.0
+days_per_cell = 1.6
+max_cells = 34                 # longest road built automatically
+auto_money = 6000              # with this much, roads are improved by themselves
+auto_share = 0.12              # and one road may take this share of it
+# Each level multiplies the numbers above. `pace` is the time units need for a
+# km, with 1 for open ground. `speed` multiplies the speed of trucks and trains.
+# `haul` is how much more a mine gives once such a road reaches it. Provinces that
+# upgrade by themselves build it between two centres of the size in `town`. `link`
+# is how much it counts for the web below.
+levels = [
+  { name = "Road", cost = 1.0, days = 1.0, pace = 0.7, speed = 1.0, haul = 0.2, link = 1.0, town = 1 },
+  { name = "Highway", cost = 2.2, days = 1.4, pace = 0.5, speed = 1.5, haul = 0.35, link = 1.7, town = 3 },
+  { name = "Railway", cost = 3.6, days = 1.8, pace = 0.32, speed = 2.3, haul = 0.6, link = 2.6, town = 5 },
+]
+
+# Roads that form a web. Each city gets a value from 0 to 1 for its links, and the
+# rest of these say what a value of 1 brings.
+[road.web]
+links = 4.0                    # links that make about two thirds of the value
+loops = 0.25                   # share of it for a second way round
+growth = 0.5                   # people come faster
+work = 0.35                    # everything is built faster
+trucks = 5                     # more trucks
+eager = 0.7                    # and they leave for this much less profit
+detour = 1.8                   # when the way by road is this much longer than
+reach_km = 700                 # the straight line, nations add a road by themselves
+most = 6                       # roads to one city, and no more than its size + 1
+
+[ai]
+
+# Difficulty, chosen for each rival on the start screen.
+#   think_days    how often it plans; fewer days is quicker
+#   income        multiplies its taxes
+#   start_money   multiplies what it starts with
+#   war           multiplies ai_war_chance
+#   war_edge      how much stronger it wants to be before it attacks
+#   crew          training of its new units, counted from 0 in war.tiers
+[[ai.levels]]
+name = "Easy"
+about = "Plans slowly, earns less and rarely attacks"
+think_days = 10
+income = 0.75
+start_money = 0.8
+war = 0.3
+war_edge = 2.2
+crew = 0
+[[ai.levels]]
+name = "Normal"
+about = "Plays by exactly the same rules as you"
+think_days = 6
+income = 1.0
+start_money = 1.0
+war = 1.0
+war_edge = 1.5
+crew = 0
+[[ai.levels]]
+name = "Hard"
+about = "Plans faster, earns more and starts with trained crews"
+think_days = 4
+income = 1.25
+start_money = 1.5
+war = 2.0
+war_edge = 1.3
+crew = 1
+[[ai.levels]]
+name = "Brutal"
+about = "Earns far more, trains well and looks for wars"
+think_days = 3
+income = 1.6
+start_money = 2.5
+war = 4.0
+war_edge = 1.1
+crew = 2
+
+[war]
+lines = 1                      # units a base raises at once, plus one for each
+                               # level of its facilities
+march_off_road = 1.0           # multiplies how much rough ground slows units
+resupply_days = 3.0            # to refill every magazine at a base
+repair_days = 30.0             # from wreck to full, at facilities level 1
+repair_price = 0.4             # of the repair cost in units.toml
+repair_broke = 0.25            # pace of repairs while the treasury is empty
+base_km = 160                  # how close to a base counts as being at it
+tanker_km = 450                # how far around a refuelling point aircraft are served
+loiter = 0.35                  # fuel use of aircraft that circle, as a share
+escort_km = 120                # how far from its charge an escort meets enemies
+jam_strength = 0.55            # how much one jammer cuts radar and guidance
+lost_after_hours = 60          # forget a contact nobody has seen for this long
+satellite_years = 4
+orbit_hours = 9.0              # one turn around the world
+ai_first_war_year = 3          # computer nations keep the peace until then
+ai_war_chance = 0.03           # per nation and month
+damage_per_hit = 0.004         # work a city loses per point of damage it takes
+damage_heals = 0.04            # of that, regained per day
+
+# Speed and height settings. Each multiplies, 1 when left out:
+#   speed   how fast it goes          seen   how far away others notice it
+#   fuel    what a km costs aircraft  sense  how far its radar and sonar reach
+[war.slow]
+speed = 0.6
+seen = 0.75
+fuel = 0.8
+[war.full]
+speed = 1.35
+seen = 1.35
+sense = 0.8
+fuel = 1.6
+[war.low_flight]
+seen = 0.5
+sense = 0.65
+fuel = 1.3
+[war.high_flight]
+seen = 1.3
+sense = 1.2
+fuel = 0.9
+[war.deep]
+speed = 0.8
+seen = 0.55
+sense = 0.7
+
+# Training. `cost` is a share of the unit's price and buys the next tier.
+#   hit, dodge      multiply its own aim and the enemy's
+#   initiative_km   how far it goes on its own to meet an enemy
+[war.crews]
+# How crews learn. `xp` in the levels below is the experience a unit needs before
+# it can be trained for that level, `exercise` what a day of practice adds, `upkeep`
+# what better crews cost.
+steps = 5                      # small steps between two levels
+gain = 0.4                     # share of the next level that all steps bring
+hit = 45                       # experience from taking a whole enemy's health
+kill = 25                      # and from destroying it
+taken = 30                     # and from losing all of its own
+exercise_cost = 0.0012         # a day, as a share of the unit's price
+
+[[war.tiers]]
+name = "Recruit"
+hit = 0.75
+dodge = 1.1
+initiative_km = 90
+cost = 0.0
+days = 0
+xp = 0
+exercise = 0
+upkeep = 1.0
+[[war.tiers]]
+name = "Trained"
+hit = 1.0
+dodge = 1.0
+initiative_km = 220
+cost = 0.25
+days = 6
+xp = 100
+exercise = 2.5
+upkeep = 1.1
+[[war.tiers]]
+name = "Veteran"
+hit = 1.2
+dodge = 0.85
+initiative_km = 400
+cost = 0.45
+days = 10
+xp = 160
+exercise = 1.2
+upkeep = 1.25
+[[war.tiers]]
+name = "Elite"
+hit = 1.4
+dodge = 0.7
+initiative_km = 650
+cost = 0.8
+days = 16
+xp = 260
+exercise = 0.5
+upkeep = 1.45
+
+# What each side of a skirmish starts with: unit id and how many.
+[war.skirmish]
+tanks = 3
+mechanised = 2
+infantry = 2
+marines = 2
+artillery = 2
+air_defence = 2
+attack_helicopter = 1
+jammer_company = 1
+radar_station = 1
+silo = 1
+frigate = 2
+destroyer = 1
+submarine = 1
+landing_ship = 1
+carrier = 1
+fighter = 3
+strike_fighter = 2
+radar_plane = 1
+tanker = 1
+naval_helicopter = 1
+jammer_plane = 1
+recon_satellite = 1
+
+# Factories speed up all work on buildings and units. Every size level counts,
+# more with better facilities: in full in its own city, `linked` over a road or
+# sea route, `near` within near_km. `half` levels give half of `most`.
+[industry]
+most = 1.5
+half = 6.0
+linked = 0.6
+near = 0.25
+near_km = 500
+
+# How far from the nearest city structures at sea and on unclaimed land may be,
+# and how close units must be to one to use it.
+[outposts]
+sea_km = 900
+abroad_km = 3500
+reach_km = 90
+
+# Provinces: how many cities can share one, and the plans that run them.
+[province]
+cities = 4                     # that can share one
+share_km = 600                 # cities further apart can't share
+budget = 800                   # a month, until the player changes it
+cells = 80                     # the size it grows to, until the player changes it
+save_months = 5                # unspent money is kept for this long
+claim_step = 500               # most money for one bit of new land
+stay_close = 5.0               # how much it dislikes land far from its city
+# When a building counts as needed:
+crowded = 0.85                 # people, as a share of housing
+unhappy = 0.55                 # happiness below this wants better facilities
+full = 0.9                     # share of storage or of room for units in use
+dear = 1.25                    # local price, as a multiple of the normal one
+
+[world]
+islands = 1.5                  # lone small islands per 1,000 cells of open sea
+
+[weather]
+cover = 0.13                   # share of the world under some weather
+most = 48                      # systems at once, at most
+km = [160, 600]                # the smallest and the largest usual radius
+season = 15.0                  # degrees between the yearly mean and midsummer at
+                               # 60 degrees north or south, on land
+
+[ice]
+thick = 0.35                   # ice above this stops ships, 0 to 1
+service_km = 900               # harbours this close to winter ice get icebreakers
+                               # by themselves, and keep their routes open this far
+channel_days = 5               # until a way behind an icebreaker freezes again
+channel_speed = 0.55           # of ships in such a way
+breaking = 2.6                 # an icebreaker takes this many times longer
+stuck = 9.0                    # and a ship that froze in this many times
+
+[spies]
+levels = 5                     # of the agency, and of the guard against others
+upgrade_cost = 1800            # times the level it leads to
+upgrade_days = 40              # the same
+network_cost = 140             # a month for each step of funding, 1 to 3
+network_days = 160             # until a network is as deep as it gets on step 1
+skill = 0.12                   # each level of the agency adds this to its chances
+guard = 0.16                   # each level of guard takes this from others'
+city_guard = 0.35              # and a city's own security up to this
+early_operations = 1           # at once, and one more for every two levels
+heal = 0.12                    # trust won back a day
+trade = 0.02                   # and for each delivery between two nations
+war_below = -45                # computer nations may declare war below this trust

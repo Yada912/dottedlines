@@ -1,0 +1,47 @@
+# Divisions that can be raised as a whole. Every player can change them in the
+# game and add more. All units of one have to come from the same building.
+# The discount and its limits are in rules.toml, [division].
+
+[infantry_division]
+name = "Infantry Division"
+units = { infantry = 4, tanks = 1, artillery = 1, flak_company = 1 }
+
+[armoured_division]
+name = "Armoured Division"
+units = { tanks = 3, mechanised = 2, artillery = 1, flak_company = 1 }
+
+[marine_brigade]
+name = "Marine Brigade"
+units = { marines = 3, tanks = 1, flak_company = 1 }
+
+[airmobile_brigade]
+name = "Airmobile Brigade"
+units = { airmobile = 3, attack_helicopter = 1, artillery = 1 }
+
+[escort_flotilla]
+name = "Escort Flotilla"
+units = { destroyer = 1, frigate = 2, corvette = 1 }
+
+[landing_flotilla]
+name = "Landing Flotilla"
+units = { landing_ship = 2, frigate = 1, destroyer = 1 }
+
+[heavy_brigade]
+name = "Heavy Brigade"
+units = { heavy_tanks = 2, mechanised = 2, artillery = 1, short_sam_battery = 1 }
+
+[scout_group]
+name = "Scout Group"
+units = { recon_company = 2, light_tanks = 1, tank_hunters = 1 }
+
+[carrier_group]
+name = "Carrier Group"
+units = { carrier = 1, guard_destroyer = 1, hunter_frigate = 1, frigate = 1 }
+
+[submarine_pack]
+name = "Submarine Pack"
+units = { nuclear_submarine = 1, coastal_submarine = 2 }
+
+[strike_wing]
+name = "Strike Wing"
+units = { multirole = 2, strike_fighter = 2, jammer_plane = 1 }

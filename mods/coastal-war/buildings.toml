@@ -1,0 +1,6 @@
+# A new building. Units say in units.toml that they come from it.
+[coast_guard]
+like = "barracks"
+name = "Coast guard base"
+cost = 1600
+supports = 4

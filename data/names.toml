@@ -1,0 +1,195 @@
+# Names. Every nation has a culture, and all its cities are named from it.
+#   roots       what names begin with; a capital shares its country's root
+#   land        ends a country's name
+#   city        ends a city's name
+#   coast       ends the name of a city by the sea
+#   titles      what a country is called in full
+#   daughters   a city named after an older one nearby
+#   words       what its units are called, for the patterns in [units]
+# Parts are joined without doubled vowels: "Nova" and "ara" make "Novara".
+
+player_color = "#5AB4E5"
+# One for each rival, so this is also how many there can be.
+colors = ["#D9774A", "#B9A33F", "#A86FB5", "#C9566B", "#6FA86A", "#8C9BD6", "#CF9A5E", "#5FA69A", "#B5C26A", "#D58BB0", "#9C7B5B"]
+
+# Storms and hurricanes take these in turn.
+storms = ["Adara", "Bram", "Cela", "Dorin", "Esk", "Fenna", "Galen", "Hesta", "Ivo", "Jorun", "Kael", "Lunet", "Marek", "Nerys", "Orlo", "Petra", "Quill", "Rhona", "Soren", "Tamsin", "Ulric", "Vela", "Wystan", "Xanthe", "Yorick", "Zelda"]
+
+# How new units are named, for each class (see units.toml). They are tried in turn
+# until a name is free. A unit can have patterns of its own there, as `called`.
+#   {nth} {n}    how many of its class the nation has raised: "3rd" or "3"
+#   {city}       the city that raised it
+#   {navy}       the first letters of the nation and NS, such as "RCNS"
+#   {kind}       what the unit is
+# Any other word in braces is taken from the culture's `words`. A city keeps to the
+# same one for its troops and squadrons, so its units can be told by their name.
+[units]
+infantry = ["{nth} {city} {infantry}"]
+armour = ["{nth} {city} {armour}"]
+artillery = ["{nth} {city} {artillery}"]
+air_defence = ["{nth} {city} {defence}"]
+electronic = ["{nth} {city} Signals"]
+radar = ["{city} Radar {n}"]
+missile_site = ["{city} Silo {n}"]
+warship = ["{navy} {ships}"]
+carrier = ["{navy} {ships}"]
+transport = ["{navy} {city}", "{navy} {ships}"]
+submarine = ["{navy} {subs}"]
+fighter = ["{nth} {city} {squadrons}"]
+bomber = ["{nth} {city} {squadrons}"]
+helicopter = ["{nth} {city} {helicopters}"]
+support = ["{nth} {city} Eyes"]
+tanker = ["{nth} {city} Pelicans"]
+satellite = ["{stars} {n}"]
+
+[cultures.northern]
+name = "Northern"
+roots = ["Hal", "Sund", "Vest", "Nor", "Skar", "Bjorn", "Fjel", "Ask", "Torv", "Ulv", "Grim", "Eid", "Lang", "Stor", "Ry"]
+land = ["mark", "land", "rike"]
+city = ["heim", "stad", "by", "berg", "dal", "lund", "rud"]
+coast = ["vik", "havn", "sund", "nes"]
+titles = ["{}", "{}", "Kingdom of {}", "{} Union"]
+daughters = ["Nye {}", "Store {}"]
+[cultures.northern.words]
+infantry = ["Skirmishers", "Guards", "Rangers", "Grenadiers"]
+armour = ["Hussars", "Iron Guard", "Wolverines"]
+artillery = ["Thunderers", "Gunners"]
+defence = ["Shieldwall", "Watchmen"]
+squadrons = ["Ravens", "Valkyries", "Snow Owls", "Lynxes", "Wolves", "Sea Eagles"]
+helicopters = ["Dragonflies", "Petrels"]
+ships = ["Fenris", "Sleipner", "Skald", "Jarl", "Nordlys", "Stormfugl", "Valkyrien", "Isbjorn", "Havorn", "Draken", "Mjolner", "Hugin", "Munin", "Vinterlys", "Tordenskrall", "Ymir"]
+subs = ["Hai", "Sel", "Narhval", "Spekkhogger", "Orm", "Kraken", "Ulke", "Steinbit"]
+stars = ["Himmel", "Polaris"]
+
+[cultures.island]
+name = "Island"
+roots = ["Ash", "Wes", "Brad", "Kings", "Hart", "Mill", "Black", "Stan", "East", "Red", "Win", "Clay", "Thorn", "Old", "Pem"]
+land = ["mere", "moor", "wold"]
+city = ["ford", "ton", "bury", "wick", "ham", "field", "ley"]
+coast = ["port", "mouth", "haven", "pool", "cliff"]
+titles = ["{}", "Commonwealth of {}", "{} Dominion"]
+daughters = ["New {}", "Upper {}", "Little {}"]
+[cultures.island.words]
+infantry = ["Rifles", "Fusiliers", "Foot Guards", "Borderers", "Light Infantry"]
+armour = ["Lancers", "Dragoons", "Yeomanry"]
+artillery = ["Horse Artillery", "Royal Guns"]
+defence = ["Sentinels", "Wardens"]
+squadrons = ["Kestrels", "Harriers", "Hornets", "Red Foxes", "Greyhounds", "Swifts"]
+helicopters = ["Gannets", "Mayflies"]
+ships = ["Intrepid", "Resolute", "Audacious", "Vigilant", "Steadfast", "Defiant", "Valiant", "Courageous", "Dauntless", "Relentless", "Formidable", "Triumph", "Endeavour", "Tempest", "Venturer", "Swiftsure"]
+subs = ["Trident", "Turbulent", "Triton", "Talisman", "Sceptre", "Spartan", "Sovereign", "Splendid"]
+stars = ["Skylark", "Morning Star"]
+
+[cultures.southern]
+name = "Southern"
+roots = ["Val", "Mont", "Cor", "Bel", "Aur", "Ser", "Tor", "Cast", "Luc", "Mar", "Ver", "Fior", "Al", "Pal"]
+land = ["ia", "aria", "entia"]
+city = ["ano", "ena", "ella", "ova", "ina", "etto"]
+coast = ["amare", "aporto", "essa", "ola"]
+titles = ["{}", "Republic of {}", "{} Republic"]
+daughters = ["Nuova {}", "Alta {}"]
+[cultures.southern.words]
+infantry = ["Cacciatori", "Bersaglieri", "Granatieri", "Alpini"]
+armour = ["Cavalieri", "Corazzieri", "Leoni"]
+artillery = ["Bombardieri", "Vulcani"]
+defence = ["Scudi", "Sentinelle"]
+squadrons = ["Aquile", "Falchi", "Vespe", "Pantere", "Grifoni", "Saette"]
+helicopters = ["Libellule", "Gabbiani"]
+ships = ["Aurora", "Vittoria", "Fulmine", "Audace", "Impavido", "Maestrale", "Scirocco", "Grecale", "Libeccio", "Espero", "Orizzonte", "Stella Maris", "Ardito", "Fiero", "Bella Nova", "Tramontana"]
+subs = ["Squalo", "Murena", "Barracuda", "Delfino", "Tritone", "Nautilo", "Orca", "Medusa"]
+stars = ["Stella", "Galileo"]
+
+[cultures.eastern]
+name = "Eastern"
+roots = ["Bel", "Nov", "Krasn", "Vol", "Zel", "Dobr", "Yar", "Stan", "Kam", "Vlad", "Tver", "Rad", "Mil", "Bor"]
+land = ["ovia", "inia", "avia"]
+city = ["ograd", "insk", "opol", "ovo", "ava", "itsa"]
+coast = ["omorsk", "ozersk", "omir"]
+titles = ["{}", "{} Federation", "{} Union"]
+daughters = ["Novo-{}", "Stary {}"]
+[cultures.eastern.words]
+infantry = ["Streltsy", "Grenadiers", "Guards", "Rangers"]
+armour = ["Cossacks", "Bogatyrs", "Iron Bears"]
+artillery = ["Kanoniers", "Hammers"]
+defence = ["Bastion", "Rampart"]
+squadrons = ["Sokol", "Berkut", "Strizhi", "Volki", "Vityaz", "Molniya"]
+helicopters = ["Strekoza", "Shershen"]
+ships = ["Besstrashny", "Grozny", "Smely", "Bystry", "Burya", "Slava", "Groza", "Admiral Volkov", "Varyag", "Rassvet", "Uragan", "Gordy", "Stoyky", "Bditelny", "Otvazhny", "Svet"]
+subs = ["Akula", "Kasatka", "Skat", "Morzh", "Tigr", "Pantera", "Leopard", "Osetr"]
+stars = ["Zarya", "Molniya", "Orbita"]
+
+[cultures.desert]
+name = "Desert"
+roots = ["Qas", "Zar", "Mir", "Kar", "Shah", "Dar", "Nad", "Far", "Tab", "Sul", "Ham", "Raz", "Kaz", "Bas"]
+land = ["istan", "aban", "ur"]
+city = ["abad", "ira", "ud", "an", "iyah", "oun"]
+coast = ["amar", "una", "essin"]
+titles = ["{}", "Emirate of {}", "{} Sultanate"]
+daughters = ["New {}", "Bab {}"]
+[cultures.desert.words]
+infantry = ["Desert Guards", "Janissaries", "Swords", "Camel Corps"]
+armour = ["Mamluks", "Scimitars", "Sand Lions"]
+artillery = ["Thunder", "Drums"]
+defence = ["Shields", "Watchtowers"]
+squadrons = ["Falcons", "Scorpions", "Jackals", "Simooms", "Vipers", "Oryxes"]
+helicopters = ["Hoopoes", "Locusts"]
+ships = ["Al Sahra", "Al Fahd", "Najm", "Saif", "Al Rih", "Badr", "Al Bahr", "Zafar", "Al Nasr", "Hilal", "Asad", "Jabal", "Al Noor", "Rukh", "Barq", "Al Qamar"]
+subs = ["Hut", "Qirsh", "Al Afaa", "Dulfin", "Al Zill", "Saqr", "Tannin", "Lulu"]
+stars = ["Suhail", "Thurayya"]
+
+[cultures.river]
+name = "River"
+roots = ["Aka", "Kuro", "Taka", "Haru", "Miya", "Shira", "Fuji", "Hina", "Matsu", "Kita", "Oka", "Ishi"]
+land = ["kuni", "shima", "wa"]
+city = ["yama", "kawa", "moto", "mura", "da", "no", "zawa"]
+coast = ["saki", "hama", "ura", "tsu"]
+titles = ["{}", "Empire of {}", "{} State"]
+daughters = ["Shin-{}", "Kami-{}"]
+[cultures.river.words]
+infantry = ["Ashigaru", "Mountain Guards", "Bamboo Rifles", "Swords"]
+armour = ["Samurai", "Red Horse", "Tigers"]
+artillery = ["Taiko", "Thunder Drums"]
+defence = ["Fans", "Torii Guard"]
+squadrons = ["Cranes", "Hayabusa", "White Tigers", "Dragons", "Kitsune", "Raijin"]
+helicopters = ["Tombo", "Swallows"]
+ships = ["Akatsuki", "Hibiki", "Yukikaze", "Asagiri", "Hayate", "Kagero", "Shiranui", "Murakumo", "Harukaze", "Tsukuyomi", "Suzukaze", "Arashi", "Minazuki", "Oboro", "Umigiri", "Hoshizora"]
+subs = ["Kuroshio", "Oyashio", "Soryu", "Unryu", "Hakuryu", "Zuiryu", "Kokuryu", "Seiryu"]
+stars = ["Himawari", "Hoshi"]
+
+[cultures.classic]
+name = "Classic"
+roots = ["Ther", "Kor", "Del", "Lys", "Myk", "Ark", "Phil", "Eph", "Kal", "Sym", "Per", "Tal", "Xan"]
+land = ["onia", "aia", "essa"]
+city = ["opolis", "os", "ene", "ion", "yra", "akis"]
+coast = ["issos", "aria", "alos"]
+titles = ["{}", "{} League", "Republic of {}"]
+daughters = ["Nea {}", "Ano {}"]
+[cultures.classic.words]
+infantry = ["Hoplites", "Peltasts", "Evzones", "Phalanx"]
+armour = ["Companions", "Myrmidons", "Chariots"]
+artillery = ["Titans", "Cyclopes"]
+defence = ["Aegis", "Spears"]
+squadrons = ["Gorgons", "Harpies", "Pegasi", "Hydras", "Furies", "Griffins"]
+helicopters = ["Cicadas", "Hermes"]
+ships = ["Argo", "Achilles", "Ajax", "Hector", "Odyssey", "Nike", "Perseus", "Orion", "Atalanta", "Leonidas", "Heracles", "Andromeda", "Artemis", "Calypso", "Daedalus", "Theseus"]
+subs = ["Proteus", "Nereus", "Glaucos", "Poseidon", "Triton", "Scylla", "Charybdis", "Amphitrite"]
+stars = ["Helios", "Selene"]
+
+[cultures.archipelago]
+name = "Archipelago"
+roots = ["Sura", "Banda", "Kali", "Jaya", "Mega", "Indra", "Sri", "Wana", "Purwa", "Cakra", "Bima", "Tirta", "Maha"]
+land = ["raya", "tara", "nusa"]
+city = ["karta", "pura", "negara", "baya", "sari", "wangi"]
+coast = ["laut", "pantai", "labuh"]
+titles = ["{}", "{} Federation", "Republic of {}"]
+daughters = ["Tanjung {}", "{} Baru"]
+[cultures.archipelago.words]
+infantry = ["Garuda Guards", "Banteng Rifles", "Kris Company", "Rajawali"]
+armour = ["Badak", "Harimau", "Iron Buffalo"]
+artillery = ["Krakatau", "Gunung"]
+defence = ["Perisai", "Benteng"]
+squadrons = ["Garudas", "Elang", "Komodos", "Cendrawasih", "Tigers", "Naga"]
+helicopters = ["Capung", "Camar"]
+ships = ["Gajah Mada", "Majapahit", "Nusantara", "Samudra", "Bintang Laut", "Sriwijaya", "Halilintar", "Badai", "Mandala", "Merapi", "Cakrawala", "Pasopati", "Tirtayasa", "Bahari", "Gelombang", "Srikandi"]
+subs = ["Cakra", "Nanggala", "Ardadedali", "Alugoro", "Hiu", "Pari", "Nagabanda", "Trisula"]
+stars = ["Palapa", "Bintang"]

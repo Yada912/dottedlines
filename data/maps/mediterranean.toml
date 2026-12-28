@@ -1,0 +1,17 @@
+# A flat regional map, and an example of a custom map with a small area.
+name = "Mediterranean"
+description = "A flat regional map at 25 km per cell."
+shape = "flat"
+width = 190
+height = 92
+cell_km = 25
+heightmap = "mediterranean.png"
+height_range = [-11000, 9000]
+lon_range = [-10, 42]          # used for climate and for the straits below
+lat_range = [29, 47]
+straits = [
+  [-6.5, 35.95, -4.5, 36.0],
+  [25.6, 39.9, 27.4, 40.6],
+  [28.8, 40.8, 29.4, 41.6],
+  [15.55, 37.9, 15.7, 38.5],
+]

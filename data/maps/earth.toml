@@ -1,0 +1,20 @@
+# Earth. Elevation from the public Terrain Tiles dataset; see data/maps/CREDITS.md.
+name = "Earth"
+description = "Our planet at 73 km per cell."
+shape = "globe"
+size = 96                      # subdivisions; a globe has 10 * size^2 + 2 cells
+cell_km = 73
+heightmap = "earth.png"        # equirectangular greyscale, 8 or 16 bit
+height_range = [-11000, 9000]  # metres for black and white
+
+# Narrow straits that would close at this cell size: [lon, lat, lon, lat]
+straits = [
+  [-7.5, 35.9, -3.0, 36.0],    # Gibraltar
+  [25.0, 39.6, 30.5, 41.8],    # Dardanelles and Bosporus
+  [10.5, 57.6, 12.0, 54.5],    # Danish straits
+  [12.0, 54.5, 15.5, 55.2],
+  [42.0, 14.5, 45.0, 12.0],    # Bab-el-Mandeb
+  [54.5, 25.8, 58.0, 25.2],    # Hormuz
+  [98.0, 5.0, 104.5, 1.0],     # Malacca
+  [0.5, 50.6, 2.8, 51.8],      # Dover
+]

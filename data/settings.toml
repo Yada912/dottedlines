@@ -1,0 +1,498 @@
+# What players can change when they start a game. The game reads the data and the
+# mods first and then applies these.
+#   group, name, about   where it is shown and what it says
+#   scale   numbers it multiplies, as "file.entry.field". "*" stands for every entry
+#   divide  numbers it divides, for things that take longer when it goes down
+#   set     one number it replaces, instead of the two above
+#   min, max, step, unit   for `set`. Without `set` it goes from a quarter to four times
+#   whole   the game needs whole numbers here
+# `presets` are sets of changes with a name.
+
+presets = [
+  { name = "Usual", about = "Everything as it was made", values = {} },
+  { name = "Quick", about = "Builds, grows and learns faster", values = { build_speed = 2.0, raise_speed = 2.0, city_growth = 2.0, research_speed = 2.0, claim_price = 0.6, travel_speed = 1.3 } },
+  { name = "Slow and deep", about = "Everything takes its time and money counts", values = { build_speed = 0.6, raise_speed = 0.6, city_growth = 0.6, research_speed = 0.6, start_money = 0.6 } },
+  { name = "Traders", about = "Rich trade and strong companies, few wars", values = { trade_demand = 1.5, cargo = 1.5, company_growth = 2.0, company_number = 60, rival_wars = 0.25 } },
+  { name = "Total war", about = "Cheap forces, hard hits and rivals that attack early", values = { raise_speed = 2.0, unit_price = 0.6, unit_upkeep = 0.6, damage = 1.5, rival_wars = 3.0, first_war = 1 } },
+]
+
+[start_money]
+group = "Economy"
+name = "Starting money"
+about = "What every nation begins with"
+scale = ["rules.start_money"]
+
+[tax_income]
+group = "Economy"
+name = "Tax income"
+about = "What people pay at the same tax"
+scale = ["rules.city.tax_base"]
+
+[mine_yield]
+group = "Economy"
+name = "Mine yield"
+about = "What mines and rigs get out of the ground"
+scale = ["buildings.*.harvest"]
+
+[factory_output]
+group = "Economy"
+name = "Factory output"
+about = "What factories make from the same inputs"
+scale = ["buildings.*.outputs.*"]
+
+[farm_yield]
+group = "Economy"
+name = "Land yield"
+about = "Food and timber from land that cities work"
+scale = ["terrain.*.yields.*"]
+
+[prices]
+group = "Economy"
+name = "Prices of goods"
+about = "What goods are worth everywhere"
+scale = ["goods.*.price"]
+
+[upkeep]
+group = "Economy"
+name = "Upkeep of buildings"
+about = "What buildings cost each year"
+scale = ["buildings.*.upkeep_per_year"]
+
+[trade_demand]
+group = "Trade"
+name = "Demand"
+about = "How much of each good people use"
+scale = ["goods.*.demand"]
+
+[cargo]
+group = "Trade"
+name = "Cargo room"
+about = "What ships, trucks and airliners carry"
+scale = ["vehicles.*.capacity"]
+
+[travel_speed]
+group = "Trade"
+name = "Speed of vehicles"
+about = "How fast ships, trucks and airliners go"
+scale = ["vehicles.*.speed_kmh"]
+
+[shipping_cost]
+group = "Trade"
+name = "Cost of transport"
+about = "For each km a load travels"
+scale = ["rules.trade.cost_per_1000km"]
+
+[tariff]
+group = "Trade"
+name = "Tariffs"
+about = "Share of a foreign sale that the host keeps"
+set = "rules.levy.visitors.rate"
+min = 0
+max = 0.5
+step = 0.01
+unit = "%"
+
+[port_ships]
+group = "Trade"
+name = "Ships per port"
+about = "Ships and airliners a size level brings"
+whole = true
+scale = ["buildings.*.vehicles_per_size"]
+
+[air_travel]
+group = "Trade"
+name = "Air travel"
+about = "How many people want to fly"
+scale = ["rules.market.travel"]
+
+[war_cut]
+group = "Trade"
+name = "Trade lost to war"
+about = "Lost at once between two nations at war"
+set = "rules.market.war_cut"
+min = 0
+max = 0.95
+step = 0.05
+unit = "%"
+
+[partners]
+group = "Trade"
+name = "Foreign partners"
+about = "Foreign ports a new port links to"
+whole = true
+set = "rules.trade.foreign_partners"
+min = 0
+max = 12
+step = 1
+
+[company_growth]
+group = "Companies"
+name = "Eagerness"
+about = "How often companies start something new"
+scale = ["rules.firms.eager"]
+
+[company_number]
+group = "Companies"
+name = "Most companies"
+about = "In one nation. 0 means none are founded"
+whole = true
+set = "rules.firms.most"
+min = 0
+max = 120
+step = 1
+
+[company_profit]
+group = "Companies"
+name = "Profit"
+about = "What their mines and factories earn"
+scale = ["rules.firms.sale"]
+
+[company_skill]
+group = "Companies"
+name = "Output of private works"
+about = "Against the same works run by the state"
+set = "rules.firms.skill"
+min = 0.5
+max = 3
+step = 0.05
+unit = "x"
+
+[company_build]
+group = "Companies"
+name = "Price they build for"
+about = "Against what the state pays"
+set = "rules.firms.price"
+min = 0.3
+max = 2
+step = 0.05
+unit = "x"
+
+[seizing]
+group = "Companies"
+name = "Trust lost by seizing"
+about = "How much companies mind"
+scale = ["rules.firms.seize"]
+
+[company_most_tax]
+group = "Companies"
+name = "Highest company tax"
+about = "The most you can ask"
+set = "rules.levy.profit.most"
+min = 0.1
+max = 1
+step = 0.05
+unit = "%"
+
+[city_growth]
+group = "Cities and land"
+name = "City growth"
+about = "How fast people move in"
+scale = ["rules.city.growth_per_month"]
+
+[housing]
+group = "Cities and land"
+name = "Housing"
+about = "People that fit in a city"
+scale = ["buildings.*.housing"]
+
+[build_speed]
+group = "Cities and land"
+name = "Building speed"
+about = "How fast structures and roads are finished"
+divide = ["buildings.*.build_days", "rules.road.days_per_cell"]
+
+[build_price]
+group = "Cities and land"
+name = "Price of buildings"
+about = "For structures of every kind"
+scale = ["buildings.*.cost"]
+
+[max_level]
+group = "Cities and land"
+name = "Highest level"
+about = "How large and good structures can get"
+whole = true
+scale = ["buildings.*.max_level"]
+
+[road_price]
+group = "Cities and land"
+name = "Price of roads"
+about = "Roads, highways and railways"
+scale = ["rules.road.cost_per_cell"]
+
+[claim_price]
+group = "Cities and land"
+name = "Price of land"
+about = "What new land costs"
+scale = ["rules.land.claim_cost"]
+
+[claim_speed]
+group = "Cities and land"
+name = "Speed of expansion"
+about = "Land taken in a day"
+whole = true
+scale = ["rules.land.claims_per_day"]
+
+[city_distance]
+group = "Cities and land"
+name = "Room between cities"
+about = "Cells that must lie between two cities"
+whole = true
+set = "rules.city.min_distance"
+min = 1
+max = 15
+step = 1
+unit = "cells"
+
+[province_cities]
+group = "Cities and land"
+name = "Cities in a province"
+about = "The most that can share one"
+whole = true
+set = "rules.province.cities"
+min = 1
+max = 10
+step = 1
+
+[unit_price]
+group = "Forces"
+name = "Price of units"
+about = "What it costs to raise them"
+scale = ["units.*.cost"]
+
+[raise_speed]
+group = "Forces"
+name = "Raising speed"
+about = "How fast new units are ready"
+divide = ["units.*.build_days"]
+
+[unit_upkeep]
+group = "Forces"
+name = "Upkeep of units"
+about = "What they cost each year"
+scale = ["units.*.upkeep_per_year"]
+
+[unit_health]
+group = "Forces"
+name = "Health"
+about = "How much units can take"
+scale = ["units.*.hp"]
+
+[unit_speed]
+group = "Forces"
+name = "Speed of units"
+about = "On land, at sea and in the air"
+scale = ["units.*.speed_kmh"]
+
+[unit_room]
+group = "Forces"
+name = "Room at bases"
+about = "Units a size level of a base supports"
+whole = true
+scale = ["buildings.*.supports"]
+
+[learning]
+group = "Forces"
+name = "Learning"
+about = "Experience from fights and exercises"
+scale = ["rules.war.crews.hit", "rules.war.crews.kill", "rules.war.crews.taken", "rules.war.tiers.*.exercise"]
+
+[small_steps]
+group = "Forces"
+name = "Weight of experience"
+about = "Part of the next level it brings before the training"
+set = "rules.war.crews.gain"
+min = 0
+max = 1
+step = 0.05
+unit = "%"
+
+[training_price]
+group = "Forces"
+name = "Price of training"
+about = "For the next level"
+scale = ["rules.war.tiers.*.cost"]
+
+[damage]
+group = "Combat"
+name = "Damage"
+about = "What every weapon does"
+scale = ["weapons.*.damage"]
+
+[accuracy]
+group = "Combat"
+name = "Accuracy"
+about = "How often weapons hit"
+scale = ["weapons.*.hit"]
+min = 0.25
+max = 1.5
+
+[range]
+group = "Combat"
+name = "Range of weapons"
+about = "How far they reach"
+scale = ["weapons.*.range_km"]
+
+[reload]
+group = "Combat"
+name = "Rate of fire"
+about = "How fast weapons are ready again"
+divide = ["weapons.*.reload_hours"]
+
+[sight]
+group = "Combat"
+name = "Radar and sight"
+about = "How far units see"
+scale = ["units.*.sight_km", "units.*.radar_air_km", "units.*.radar_sea_km", "units.*.radar_land_km", "units.*.sonar_km"]
+
+[jamming]
+group = "Combat"
+name = "Jamming"
+about = "How much a jammer cuts radar and guidance"
+set = "rules.war.jam_strength"
+min = 0
+max = 0.95
+step = 0.05
+unit = "%"
+
+[repair_speed]
+group = "Combat"
+name = "Repair speed"
+about = "How fast units mend at a base"
+divide = ["rules.war.repair_days"]
+
+[resupply_speed]
+group = "Combat"
+name = "Resupply speed"
+about = "How fast magazines and tanks fill up"
+divide = ["rules.war.resupply_days"]
+
+[city_damage]
+group = "Combat"
+name = "Damage to cities"
+about = "Work a city loses under fire"
+scale = ["rules.war.damage_per_hit"]
+
+[first_war]
+group = "Rivals"
+name = "Years of peace"
+about = "Before computer nations start wars"
+whole = true
+set = "rules.war.ai_first_war_year"
+min = 0
+max = 20
+step = 1
+unit = "years"
+
+[rival_wars]
+group = "Rivals"
+name = "Eagerness for war"
+about = "How often computer nations attack"
+scale = ["rules.war.ai_war_chance"]
+
+[rival_income]
+group = "Rivals"
+name = "Income of rivals"
+about = "On top of their difficulty"
+scale = ["rules.ai.levels.*.income"]
+
+[rival_speed]
+group = "Rivals"
+name = "Pace of rivals"
+about = "How often they make plans"
+whole = true
+divide = ["rules.ai.levels.*.think_days"]
+
+[research_speed]
+group = "Science and world"
+name = "Research speed"
+about = "How fast technologies are ready"
+divide = ["tech.*.days"]
+
+[research_price]
+group = "Science and world"
+name = "Price of research"
+about = "What technologies cost"
+scale = ["tech.*.cost"]
+
+[projects]
+group = "Science and world"
+name = "Projects at once"
+about = "Technologies that are researched together"
+whole = true
+set = "rules.tech.teams"
+min = 1
+max = 10
+step = 1
+
+[start_year]
+group = "Science and world"
+name = "First year"
+about = "Technology of that time is known"
+whole = true
+set = "rules.tech.start_year"
+min = 0
+max = 35
+step = 1
+
+[weather]
+group = "Science and world"
+name = "Weather"
+about = "How much of the world has clouds, rain and storms"
+scale = ["weather.*.share"]
+min = 0.25
+max = 2.5
+
+[ice]
+group = "Science and world"
+name = "Sea ice"
+about = "Higher values freeze more of the sea"
+divide = ["rules.ice.thick"]
+min = 0.5
+max = 3
+
+[spy_price]
+group = "Science and world"
+name = "Price of spying"
+about = "Operations and networks"
+scale = ["spies.*.cost", "rules.spies.network_cost"]
+
+[spy_risk]
+group = "Science and world"
+name = "Risk for spies"
+about = "How often they are caught"
+scale = ["spies.*.caught"]
+
+[good_government]
+group = "Cities and land"
+name = "Benefit of good government"
+about = "What capitals and offices bring the cities they run"
+scale = ["rules.govern.growth", "rules.govern.tax", "rules.govern.crime", "rules.govern.work"]
+min = 0
+max = 3
+
+[plan_hold]
+group = "Cities and land"
+name = "Land kept for plans"
+about = "How long others keep off free land you plan to use"
+scale = ["rules.plans.hold"]
+min = 0.1
+max = 5
+whole = true
+
+[road_web]
+group = "Cities and land"
+name = "Benefit of road webs"
+about = "What many roads and rails bring a city"
+scale = ["rules.road.web.growth", "rules.road.web.work", "rules.road.web.trucks", "rules.market.power_roads"]
+min = 0.25
+max = 4
+
+[company_grants]
+group = "Companies"
+name = "Largest grant"
+about = "The part of what companies build that a state can pay"
+set = "rules.support.grant"
+min = 0
+max = 1
+step = 0.05
