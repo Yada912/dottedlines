@@ -153,6 +153,12 @@ pub struct Play {
     pub night: bool,
     /// The open page of the Government tab.
     pub rule: Rule,
+    /// Tips for the nation, and the day they were worked out.
+    pub tips: Option<(u64, Vec<dl_sim::advice::Tip>)>,
+    /// The source of income to show tips for.
+    pub tip_source: Option<String>,
+    /// The sum to give to a company.
+    pub fund: f64,
     /// Slows every speed: halved this many times.
     pub slow: u32,
     /// Raise ships with what they usually carry.
@@ -246,6 +252,9 @@ impl Play {
             rule: Rule::Priorities,
             night: true,
             slow: 0,
+            tips: None,
+            tip_source: None,
+            fund: 1000.0,
             full: true,
             chart: Chart::Ground,
             charted: (Chart::Ground, 0),

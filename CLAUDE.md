@@ -57,6 +57,9 @@ Don't read whole source files, `Cargo.lock` or `data/maps`.
 - **Companies:** trades in `data/firms.toml`, numbers in `[firms]` of `data/rules.toml`, the
   work in `firms.rs` of `sim` and the Companies tab in `firms.rs` of `game`. Pay whoever
   runs a building or vehicle with `earn(firm, nation, amount)`.
+- **Help for companies:** `support.rs`, numbers in `[support]`; screens in `firms.rs` of `game`.
+- **Tips and forecasts:** `advice.rs`; words in `data/tips.toml`. `outlook(city)` is what a city
+  comes to, so compare two of them to show what a change does.
 - **World shape:** `plates.rs`; look at it with `cargo run --release -p dl-sim --example world`.
 - **Sea ice:** `ice.rs`, numbers in `[ice]` of `data/rules.toml`. Charts: `charts.rs`.
 - **Spy operation:** only `data/spies.toml`; a new effect goes in `spies.rs`.

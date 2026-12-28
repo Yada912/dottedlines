@@ -5,6 +5,7 @@ use crate::play::{Play, Select};
 use crate::style::*;
 use dl_sim::firms::Asset;
 use dl_sim::game::{Command, PLAYER};
+use dl_sim::support::Fund;
 use egui::{Button, RichText, Sense, Slider, Ui, vec2};
 
 /// Something the state could sell or lease.
@@ -50,6 +51,7 @@ impl Play {
             ui.label(RichText::new(format!("{kind}. {doing}")).small().color(DIM));
             ui.add_space(3.0);
         }
+        self.support(ui);
         self.state_assets(ui);
     }
 
@@ -251,6 +253,7 @@ impl Play {
             .on_hover_text("Its money and all it owns");
         let start = self.game.start_year;
         row(ui, "Founded", crate::hud::date(start, f.founded));
+        self.fund_company(ui, &f);
         section(ui, "Now");
         ui.label(RichText::new(format!("{}.", f.doing)).small());
         section(ui, "Last month");
@@ -312,5 +315,143 @@ impl Play {
             self.selected = None;
             self.tab = crate::forces::Tab::Companies;
         }
+    }
+}
+
+impl Play {
+    /// Grants and tax breaks for each trade, and companies on order.
+    fn support(&mut self, ui: &mut Ui) {
+        section(ui, "Support for trades");
+        let rules = self.game.content.rules.support;
+        let s = self.game.nations[PLAYER as usize].support.clone();
+        let percent = |v: f64| (v * 100.0).round() as i32;
+        let (mut budget, mut auto) = (percent(s.budget), s.auto);
+        ui.horizontal(|ui| {
+            label(ui, 82.0, "Grants up to");
+            ui.spacing_mut().slider_width = 118.0;
+            let slider = Slider::new(&mut budget, 0..=percent(rules.most_budget)).suffix("%");
+            ui.add(slider)
+                .on_hover_text("The most that grants may take of a month's income");
+        });
+        ui.checkbox(&mut auto, "Pick the trades by itself")
+            .on_hover_text("Grants go to the trades you have least of, while you make a profit");
+        if budget != percent(s.budget) || auto != s.auto {
+            let share = budget as f64 / 100.0;
+            self.send(Command::SupportBudget { share, auto });
+        }
+        let left = self.game.grant_room(PLAYER);
+        let text = format!("{}, {} left", money(s.spent), money(left));
+        row(ui, "Paid this month", text);
+        ui.add_space(2.0);
+        let capital = self.game.nations[PLAYER as usize].capital;
+        ui.horizontal(|ui| {
+            label(ui, 88.0, "");
+            label(ui, 62.0, "Grant");
+            label(ui, 66.0, "Tax break");
+        });
+        for t in 0..self.game.content.trades.len() {
+            let trade = &self.game.content.trades[t];
+            let (name, about) = (trade.name.clone(), trade.about.clone());
+            let of = |all: &Vec<f64>| percent(all.get(t).copied().unwrap_or(0.0));
+            let (mut grant, mut relief) = (of(&s.grants), of(&s.relief));
+            let old = (grant, relief);
+            ui.horizontal(|ui| {
+                let (rect, r) = ui.allocate_exact_size(vec2(88.0, 26.0), Sense::hover());
+                line(ui, rect.min + vec2(0.0, 4.0), 86.0, &name, 13.0, TEXT);
+                if r.hovered() {
+                    let parts = self.game.eager_in(PLAYER, t);
+                    let why = causes("How ready its companies are to build", &parts);
+                    r.on_hover_text(format!("{about}.\n\n{why}"));
+                }
+                let size = vec2(62.0, 26.0);
+                let drag = egui::DragValue::new(&mut grant).suffix("%");
+                ui.add_sized(size, drag.range(0..=percent(rules.grant)))
+                    .on_hover_text("The part of everything they build that you pay");
+                let drag = egui::DragValue::new(&mut relief).suffix("%");
+                ui.add_sized(size, drag.range(0..=100))
+                    .on_hover_text("The part of the company tax they keep");
+                right(ui, |ui| {
+                    let price = self.game.charter_price(PLAYER, t);
+                    let have = self.game.nations[PLAYER as usize].money;
+                    let hint = match &price {
+                        Ok(p) => format!("Starts a new company in the capital for {}", money(*p)),
+                        Err(why) => why.clone(),
+                    };
+                    let ok = price.is_ok_and(|p| p <= have);
+                    let b = ui.add_enabled(ok, Button::new("New").small());
+                    if b.on_hover_text(&hint)
+                        .on_disabled_hover_text(&hint)
+                        .clicked()
+                    {
+                        let city = capital;
+                        self.send(Command::Charter { trade: t, city });
+                    }
+                });
+            });
+            if (grant, relief) != old {
+                self.send(Command::SetSupport {
+                    trade: t,
+                    grant: grant as f64 / 100.0,
+                    relief: relief as f64 / 100.0,
+                });
+            }
+        }
+    }
+
+    /// Money for one company, as a gift, a loan or for a part of it.
+    fn fund_company(&mut self, ui: &mut Ui, f: &dl_sim::firms::Firm) {
+        let r = self.game.content.rules.support;
+        if f.owes > 0.0 {
+            let text = format!("{}, {} a month", money(f.owes), money(f.instalment));
+            row(ui, "Owes you", text);
+        }
+        if f.stake > 0.0 {
+            row(ui, "Your part", format!("{:.0}%", f.stake * 100.0))
+                .on_hover_text("Of its profit after tax, paid each month");
+        }
+        section(ui, "Help it with money");
+        let have = self.game.nations[PLAYER as usize].money.max(0.0);
+        ui.horizontal(|ui| {
+            let drag = egui::DragValue::new(&mut self.fund).speed(25.0);
+            let drag = drag.range(100.0..=1e6).custom_formatter(|v, _| money(v));
+            ui.add_sized(vec2(72.0, 22.0), drag);
+            let amount = self.fund;
+            let part = self.game.stake_for(f, amount);
+            let years = r.months / 12.0;
+            let back = amount * (1.0 + r.interest * years);
+            for (how, text, ok, hint) in [
+                (
+                    Fund::Gift,
+                    "Give",
+                    true,
+                    "A gift. All companies trust you a little more".to_owned(),
+                ),
+                (
+                    Fund::Loan,
+                    "Lend",
+                    f.owes <= 0.0,
+                    format!("It pays back {} over {years:.0} years", money(back)),
+                ),
+                (
+                    Fund::Stake,
+                    "Buy in",
+                    f.stake + part <= r.stake,
+                    format!(
+                        "Buys {:.0}% of all it earns from now on. {:.0}% is the most",
+                        part * 100.0,
+                        r.stake * 100.0
+                    ),
+                ),
+            ] {
+                let b = ui.add_enabled(ok && amount <= have, Button::new(text));
+                if b.on_hover_text(&hint)
+                    .on_disabled_hover_text(&hint)
+                    .clicked()
+                {
+                    let firm = f.id;
+                    self.send(Command::FundFirm { firm, amount, how });
+                }
+            }
+        });
     }
 }

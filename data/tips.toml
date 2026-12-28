@@ -1,0 +1,125 @@
+# The words on the Economy tab. An entry without `source` is a source of income;
+# its `about` explains what it depends on. The others are tips, shown when the
+# game sees that they would help.
+#   name    the headline
+#   about   why it helps
+#   source  the source of income it helps
+# In the texts {city}, {n}, {good} and the like are filled in by the game. When
+# each tip shows up is worked out in advice.rs; the ids there must stay.
+
+[taxes]
+name = "Taxes"
+about = "People times their wealth times the tax rate. Work, goods, roads and visitors make people wealthy. Crime and bad government lose a part of it, and high taxes make people poor and unhappy"
+
+[trade]
+name = "Trade"
+about = "The state's ships and trucks buy where goods are cheap and sell where they are dear. More ports, better roads, bigger ships and friendly nations with large cities bring more"
+
+[flights]
+name = "Air travel"
+about = "Fares of the state's airliners. Large and wealthy cities far from each other bring the most"
+
+[works]
+name = "State mines and factories"
+about = "Sales of what they make. A good that lies in heaps sells for little. Better roads bring more out of a mine, better facilities more out of a factory. Companies get more out of the same works than the state"
+
+[firms]
+name = "Companies"
+about = "Tax on their profit, rent for what they lease, loans they pay back and your part of those you own a share of. The less you take, the faster they grow"
+
+[tariffs]
+name = "Tariffs from visitors"
+about = "Paid by foreign merchants who trade in your cities. Trade deals halve them for both sides, but bring more trade"
+
+[upkeep]
+name = "Upkeep"
+about = "Land, roads, vehicles and buildings of the state. Companies pay for what they run"
+
+[military]
+name = "Military"
+about = "Pay, fuel and repairs. Skilled crews and dear equipment cost more each year"
+
+[work]
+source = "taxes"
+name = "Work for {city}"
+about = "{n}% of those who want work there have none. A factory gives them pay, and people with pay are richer, happier and commit less crime"
+
+[office]
+source = "taxes"
+name = "An office in {city}"
+about = "The province is only {n}% governed. Officials bring in more tax, faster building and growth, and less crime"
+
+[comfort]
+source = "taxes"
+name = "More {good} for {city}"
+about = "People there get {n}% of the goods they want. Make {good} nearby or link the city to a place that does: comfort raises both happiness and taxes"
+
+[food]
+source = "taxes"
+name = "Feed {city}"
+about = "It gets {n}% of the food it needs, and most of all lacks {good}. Hungry cities shrink. Claim fertile land around it, or link it to a farming town"
+
+[tax]
+source = "taxes"
+name = "Set the tax of {city} to {n}%"
+about = "A lower tax leaves people more to spend and a higher one brings in more at once. This looks like the better balance there now"
+
+[crime]
+source = "taxes"
+name = "Raise security in {city} to {n}%"
+about = "Crime eats taxes and cargo there. Guards cost money, but thieves cost more"
+
+[roads]
+source = "taxes"
+name = "{road}"
+about = "{city} is poorly linked. Better roads, and best of all a loop of railways, bring trucks, growth and wealth to every city on them"
+
+[port]
+source = "trade"
+name = "A port for {city}"
+about = "Ships carry far more than trucks. What comes and goes makes people wealthier too"
+
+[full_port]
+source = "trade"
+name = "A larger port for {city}"
+about = "There is more {good} there than it can ship. A larger port has more and bigger ships"
+
+[deal]
+source = "trade"
+name = "A trade deal with {nation}"
+about = "They would sign one now. It halves tariffs both ways, and trust grows with it"
+
+[airport]
+source = "flights"
+name = "An airport for {city}"
+about = "Enough people there want to travel. Airliners bring fares, and visitors who spend money"
+
+[deposit]
+source = "works"
+name = "Dig up {good} near {city}"
+about = "Nobody works this deposit yet. A road to the mine carries off more"
+
+[sell]
+source = "works"
+name = "Sell the {what} in {city}"
+about = "{firm} would pay ${n}. It gets more out of it than the state can, carries the upkeep, and pays you tax"
+
+[firm_tax]
+source = "firms"
+name = "Lower the company tax to {tax}%"
+about = "Companies are only {n}% ready to build something new. What they build now pays tax for years"
+
+[grants]
+source = "firms"
+name = "Give grants to companies"
+about = "You pay a part of what they build and they pay the rest. That gets more built for your money than building it all yourself"
+
+[charter]
+source = "firms"
+name = "Start a company for {trade}"
+about = "You have none. Pay for its start in {city}, and it builds and grows on its own from then on"
+
+[army]
+source = "military"
+name = "Your forces are dear"
+about = "They take {n} what comes in. Fewer units with better equipment cost less than many old ones, and factories let you raise more when you need them"

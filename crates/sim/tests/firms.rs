@@ -54,6 +54,9 @@ fn start(g: &mut Game, trade: &str, money: f64) -> u32 {
         this_month: Books::default(),
         last_month: Books::default(),
         doing: String::new(),
+        owes: 0.0,
+        instalment: 0.0,
+        stake: 0.0,
     });
     id
 }

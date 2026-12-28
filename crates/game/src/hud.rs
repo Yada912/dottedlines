@@ -326,30 +326,8 @@ impl Play {
     }
 
     fn nation(&mut self, ui: &mut Ui) {
-        let l = self.game.nations[PLAYER as usize].last_month;
         self.government_line(ui);
-        section(ui, "Last month");
-        for (name, v) in [
-            ("Taxes", l.taxes),
-            ("Trade", l.trade),
-            ("Air travel", l.flights),
-            ("State mines and factories", l.works),
-            ("Company tax and rent", l.firms),
-            ("Tariffs from visitors", l.tariffs),
-            ("Upkeep", l.upkeep),
-            ("Security", l.security),
-            ("Military", l.military),
-            ("Research", l.research),
-            ("Spies", l.spies),
-            ("New building", l.building),
-            ("Expansion", l.expansion),
-        ] {
-            if v != 0.0 {
-                row(ui, name, gain(v));
-            }
-        }
-        ui.separator();
-        row(ui, "Total", gain(l.total()));
+        self.income(ui);
 
         section(ui, "Automation");
         let mut roads = self.game.nations[PLAYER as usize].auto_roads;
@@ -538,7 +516,9 @@ impl Play {
             ui.horizontal(|ui| {
                 label(ui, 62.0, "Tax");
                 let slider = egui::Slider::new(&mut tax, 0..=60).suffix("%");
-                if ui.add(slider).changed() {
+                let r = ui.add(slider);
+                let r = self.what_if(r, &c, "Tax", c.tax, |c, v| c.tax = v.min(0.6));
+                if r.changed() {
                     self.send(Command::SetTax {
                         city: id,
                         tax: tax as f64 / 100.0,
@@ -548,7 +528,9 @@ impl Play {
             ui.horizontal(|ui| {
                 label(ui, 62.0, "Security");
                 let slider = egui::Slider::new(&mut guard, 0..=100).suffix("%");
-                if ui.add(slider).changed() {
+                let r = ui.add(slider);
+                let r = self.what_if(r, &c, "Security", c.security, |c, v| c.security = v);
+                if r.changed() {
                     self.send(Command::SetSecurity {
                         city: id,
                         security: guard as f64 / 100.0,
@@ -629,7 +611,7 @@ impl Play {
                     (_, Upgrade::Size) => "Growing",
                     (_, Upgrade::Facilities) => "Improving",
                 };
-                let left = (w.days - w.done).max(1.0);
+                let left = ((w.days - w.done) / c.work_speed().max(0.01)).max(1.0);
                 ui.add(
                     egui::ProgressBar::new((w.done / w.days) as f32)
                         .desired_height(16.0)

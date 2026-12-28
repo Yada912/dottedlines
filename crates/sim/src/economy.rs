@@ -142,17 +142,7 @@ impl Game {
         let mood = total(&self.mood_parts(c));
         c.happiness += (mood.clamp(0.0, 1.0) - c.happiness) * 0.04;
 
-        let room = 1.0 - c.population / c.housing(content).max(1.0);
-        let growth = if c.food_met < 0.75 {
-            -0.05 * (1.0 - c.food_met)
-        } else {
-            let fed = (c.food_met - 0.75) * 4.0;
-            let mood = ((c.happiness - 0.3) * 2.5).clamp(-1.0, 1.0);
-            let roads = 1.0 + content.rules.road.web.growth * c.linked;
-            let ruled = 1.0 + content.rules.govern.growth * c.ruled;
-            let focus = 1.0 + self.focus_gain(c, |f| f.growth);
-            rules.growth_per_month * mood * fed * room.max(-0.3) * roads * ruled * focus
-        };
+        let growth = self.growth(c);
         c.population = (c.population * (1.0 + growth / 30.0)).max(1.0);
 
         if c.auto {
@@ -162,15 +152,12 @@ impl Game {
             c.security = c.security.clamp(0.05, 0.9);
         }
 
-        let wealth = 0.4 + 0.4 * c.comfort_met + 0.7 * c.power;
-        let taxes = c.population * rules.tax_base * wealth * c.tax * (1.0 - 0.5 * c.crime);
-        let taxes = taxes * (1.0 + content.rules.govern.tax * c.ruled);
+        let taxes = self.tax_income(c);
         let guards = c.population * rules.security_cost * c.security;
         let mut upkeep = 0.0;
         for b in &c.buildings {
             let k = &content.buildings[b.kind];
-            let levels = b.size as f64 + 0.5 * (b.facilities as f64 - 1.0).max(0.0);
-            let cost = k.upkeep_per_year * levels / DAYS_PER_YEAR;
+            let cost = self.upkeep(b);
             match b.firm {
                 Some(_) => paid.push((b.firm, k.earns * b.size as f64 * c.power - cost)),
                 None => upkeep += cost,
@@ -191,6 +178,36 @@ impl Game {
         for (firm, amount) in paid.into_iter().filter(|p| p.0.is_some()) {
             self.earn(firm, c.owner, amount);
         }
+    }
+
+    /// The share by which a city grows in a month.
+    pub fn growth(&self, c: &City) -> f64 {
+        let (content, rules) = (&self.content, &self.content.rules.city);
+        let room = 1.0 - c.population / c.housing(content).max(1.0);
+        if c.food_met < 0.75 {
+            -0.05 * (1.0 - c.food_met)
+        } else {
+            let fed = (c.food_met - 0.75) * 4.0;
+            let mood = ((c.happiness - 0.3) * 2.5).clamp(-1.0, 1.0);
+            let roads = 1.0 + content.rules.road.web.growth * c.linked;
+            let ruled = 1.0 + content.rules.govern.growth * c.ruled;
+            let focus = 1.0 + self.focus_gain(c, |f| f.growth);
+            rules.growth_per_month * mood * fed * room.max(-0.3) * roads * ruled * focus
+        }
+    }
+
+    /// What people pay in a day.
+    pub fn tax_income(&self, c: &City) -> f64 {
+        let rules = &self.content.rules;
+        let wealth = 0.4 + 0.4 * c.comfort_met + 0.7 * c.power;
+        let full = c.population * rules.city.tax_base * wealth * c.tax;
+        full * (1.0 - 0.5 * c.crime) * (1.0 + rules.govern.tax * c.ruled)
+    }
+
+    /// What a building costs its owner each day.
+    pub fn upkeep(&self, b: &Building) -> f64 {
+        let levels = b.size as f64 + 0.5 * (b.facilities as f64 - 1.0).max(0.0);
+        self.content.buildings[b.kind].upkeep_per_year * levels / DAYS_PER_YEAR
     }
 
     /// What a mine or rig digs up in a day. A road helps to carry it off.

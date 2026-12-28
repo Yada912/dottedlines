@@ -201,6 +201,7 @@ pub struct Rules {
     pub trade: TradeRules,
     pub market: crate::market::MarketRules,
     pub firms: crate::firms::FirmRules,
+    pub support: crate::support::SupportRules,
     pub policy: crate::policy::PolicyRules,
     pub plans: crate::plans::PlanRules,
     pub govern: crate::govern::GovernRules,
@@ -668,6 +669,8 @@ pub struct Content {
     pub buildings: Vec<BuildingKind>,
     pub vehicles: Vec<VehicleKind>,
     pub trades: Vec<Trade>,
+    /// Sources of income and tips.
+    pub notes: Vec<crate::advice::Note>,
     /// What can be changed when a game starts, with what was chosen.
     pub settings: Settings,
     pub weapons: Vec<Weapon>,
@@ -902,7 +905,8 @@ struct RawTech {
     nation: BTreeMap<String, f64>,
 }
 
-const FILES: [&str; 15] = [
+const FILES: [&str; 16] = [
+    "tips",
     "settings",
     "firms",
     "spies",
@@ -1305,6 +1309,10 @@ impl Content {
                 id,
             });
         }
+        let mut notes = Vec::new();
+        for (id, n) in entries::<crate::advice::Note>("tips", take("tips"))? {
+            notes.push(crate::advice::Note { id, ..n });
+        }
         let operations = entries::<OpKind>("spies", variants("spies", take("spies"))?)?;
         let operations = operations.into_iter().map(|o| o.1).collect();
         let skies = entries::<SkyKind>("weather", variants("weather", take("weather"))?)?;
@@ -1392,6 +1400,7 @@ impl Content {
             buildings,
             vehicles,
             trades,
+            notes,
             settings: Settings::default(),
             weapons,
             units,

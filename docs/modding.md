@@ -234,6 +234,15 @@ land it wants and what forces may cost is in `[policy]` of `rules.toml`.
 something a province can put first; add your own. Buildings with `role = "government"`
 help their province, or every province with `nationwide = true`.
 
+`[support]` in `rules.toml` holds what the state can do for companies: the largest grant,
+what loans cost and how much of a company the state may own.
+
+## Tips
+
+`tips.toml` holds the words on the Economy tab: what each source of income depends on, and
+the tips for it. Words in braces are filled in by the game. A mod can rewrite them. When a
+tip shows up is decided in the code, so a new id does nothing.
+
 ## Diplomacy
 
 `[diplomacy]` in `rules.toml` holds what treaties, embargoes and broken promises do to

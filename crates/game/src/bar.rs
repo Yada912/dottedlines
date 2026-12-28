@@ -370,8 +370,6 @@ impl Play {
             Tool::Refuel => say(ui, "Click where tankers should wait for other aircraft"),
             _ => match (self.bar, city) {
                 (Bar::Build, Some(c)) => {
-                    let name = self.game.cities[c as usize].name.clone();
-                    say(ui, &format!("In {name}  "));
                     self.speed_note(ui, c);
                 }
                 (Bar::Orders, _) => {
@@ -408,7 +406,12 @@ impl Play {
             s if s > 1.005 => GOOD,
             _ => DIM,
         };
-        let text = format!("Work speed {:.0}%", speed * 100.0);
+        // A long row of bases can leave little room.
+        let text = match ui.available_width() {
+            w if w > 130.0 => format!("Work speed {:.0}%", speed * 100.0),
+            w if w > 48.0 => format!("{:.0}%", speed * 100.0),
+            _ => return,
+        };
         ui.label(RichText::new(text).color(color))
             .on_hover_ui(|ui| {
                 ui.set_width(250.0);
@@ -659,7 +662,10 @@ impl Play {
             ui.painter()
                 .line_segment([plus - vec2(0.0, 4.0), plus + vec2(0.0, 4.0)], s);
             let days = days / self.speed_in(city);
-            let hint = format!("Build it. {}. Takes {days:.0} days", size_hint(&k));
+            let mut hint = format!("Build it. {}. Takes {days:.0} days", size_hint(&k));
+            if r.hovered() {
+                hint += &self.effect_text(city, kind, Upgrade::Size);
+            }
             if r.on_hover_text(hint).clicked() {
                 self.build(city, kind);
             }
@@ -765,7 +771,10 @@ impl Play {
                 let b = Button::new(RichText::new(text).size(11.5)).min_size(vec2(75.0, 38.0));
                 let r = ui.add_enabled(!full && have >= cost, b);
                 let days = days / self.speed_in(city);
-                let hint = format!("{hint}. Takes {days:.0} days");
+                let mut hint = format!("{hint}. Takes {days:.0} days");
+                if (r.hovered() || r.contains_pointer()) && !full {
+                    hint += &self.effect_text(city, kind, up);
+                }
                 let r = r.on_hover_text(&hint).on_disabled_hover_text(&hint);
                 if r.clicked() {
                     self.upgrade(city, slot, up);

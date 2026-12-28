@@ -65,6 +65,11 @@ pub struct Firm {
     pub last_month: Books,
     /// The last thing it did or is saving for.
     pub doing: String,
+    /// What it still has to pay back to the state, and how much each month.
+    pub owes: f64,
+    pub instalment: f64,
+    /// The state's part of its profit, 0 to 1.
+    pub stake: f64,
 }
 
 /// A company's month.
@@ -179,7 +184,7 @@ impl Game {
     pub fn firm_worth(&self, id: u32) -> f64 {
         let own = self.firm_buildings(id).filter(|b| !b.1.leased);
         let ships = self.firm_vehicles(id).filter(|v| !v.leased);
-        self.firm(id).map_or(0.0, |f| f.money)
+        self.firm(id).map_or(0.0, |f| f.money - f.owes)
             + own.map(|b| self.building_value(b.1)).sum::<f64>()
             + ships.map(|v| self.vehicle_price(v.kind)).sum::<f64>()
     }
@@ -238,13 +243,15 @@ impl Game {
     fn close_books(&mut self) {
         for f in &mut self.firms {
             let n = &mut self.nations[f.nation as usize];
-            let tax = f.this_month.profit().max(0.0) * n.firm_tax;
+            let relief = n.support.relief.get(f.trade).copied().unwrap_or(0.0);
+            let tax = f.this_month.profit().max(0.0) * n.firm_tax * (1.0 - relief);
             f.money -= tax;
             f.this_month.tax = tax;
             n.money += tax;
             n.this_month.firms += tax;
             f.last_month = std::mem::take(&mut f.this_month);
         }
+        self.run_support();
     }
 
     /// People with money and trust start a company now and then.
@@ -266,7 +273,8 @@ impl Game {
                 .firms
                 .iter()
                 .filter(|f| f.nation == nation && f.trade == t);
-            self.content.trades[t].weight / (1.0 + 2.0 * same.count() as f64)
+            let help = 1.0 + self.content.rules.support.founders * self.grant(nation, t);
+            self.content.trades[t].weight * help / (1.0 + 2.0 * same.count() as f64)
         };
         let all: Vec<f64> = (0..self.content.trades.len()).map(weight).collect();
         let mut pick = self.rng.f32() as f64 * all.iter().sum::<f64>();
@@ -288,28 +296,7 @@ impl Game {
         } else {
             mine[self.rng.below(mine.len())]
         };
-        let t = &self.content.trades[trade];
-        let (at, cell) = (&self.cities[city].name, self.cities[city].cell);
-        let start = self.rng.below(t.names.len());
-        let names = (0..t.names.len()).map(|i| &t.names[(start + i) % t.names.len()]);
-        let mut names = names.map(|n| n.replace("{city}", at));
-        let free = |n: &String| self.firms.iter().all(|f| f.name != *n);
-        let Some(name) = names.find(free) else { return };
-        let (money, what) = (t.money, t.name.to_lowercase());
-        let id = self.new_id();
-        let text = format!("{name}, a new company in {what}, opened its doors");
-        self.firms.push(Firm {
-            id,
-            name,
-            nation,
-            trade,
-            money,
-            founded: self.day(),
-            this_month: Books::default(),
-            last_month: Books::default(),
-            doing: "Looking for a first chance".into(),
-        });
-        self.tell(nation, Tone::Info, cell, text);
+        self.open_firm(nation, trade, city);
     }
 
     /// Spends a company's money on the best thing it can find.
@@ -318,7 +305,7 @@ impl Game {
         let (id, nation, trade, money) = (f.id, f.nation, f.trade, f.money);
         let r = self.content.rules.firms;
         let purse = money - f.last_month.costs * r.reserve;
-        if purse <= 0.0 || self.rng.f32() as f64 > self.eagerness(nation) {
+        if purse <= 0.0 || self.rng.f32() as f64 > total(&self.eager_in(nation, trade)) {
             return;
         }
         let t = self.content.trades[trade].clone();
@@ -389,14 +376,20 @@ impl Game {
             return;
         };
         let what = self.step_name(&step);
+        let aid = self.aid(nation, trade, cost);
+        let cost = cost - aid;
         if cost > purse {
             self.firms[i].doing = format!("Saving ${cost:.0} for {what}");
             return;
         }
+        self.pay_aid(nation, aid);
         let f = &mut self.firms[i];
         f.money -= cost;
         f.this_month.invested += cost;
-        f.doing = format!("Paid ${cost:.0} for {what}");
+        f.doing = match aid > 0.0 {
+            true => format!("Paid ${cost:.0} for {what}, and the state ${aid:.0}"),
+            false => format!("Paid ${cost:.0} for {what}"),
+        };
         self.firm_does(id, nation, step);
     }
 

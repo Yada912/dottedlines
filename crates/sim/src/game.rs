@@ -14,6 +14,7 @@ use crate::policy::{Agenda, Policy};
 use crate::province::Plan;
 use crate::sense::Contact;
 use crate::spies::{Agency, Mark};
+use crate::support::{Fund, Support};
 use crate::tech::{First, Model, Science};
 use crate::units::{Behaviour, Job, Order, STEPS_PER_HOUR, Unit};
 use crate::war::War;
@@ -134,6 +135,8 @@ pub struct Nation {
     pub firm_tax: f64,
     /// 0 to 1. Falls when the state takes what is theirs.
     pub firm_trust: f64,
+    /// What the state does for companies.
+    pub support: Support,
     pub policy: Policy,
     pub agenda: Agenda,
     /// What it has decided on, in order, and how many of them collect money
@@ -164,6 +167,8 @@ pub struct Ledger {
     pub research: f64,
     /// Networks, operations and training of spies.
     pub spies: f64,
+    /// Grants, loans and gifts to companies.
+    pub support: f64,
     pub building: f64,
     pub expansion: f64,
 }
@@ -182,6 +187,7 @@ impl Ledger {
             + self.military
             + self.research
             + self.spies
+            + self.support
     }
     pub fn total(&self) -> f64 {
         self.running() + self.building + self.expansion
@@ -623,6 +629,26 @@ pub enum Command {
     SetFirmTax {
         tax: f64,
     },
+    /// Help for a trade: the state's share of prices and of the tax it forgoes.
+    SetSupport {
+        trade: usize,
+        grant: f64,
+        relief: f64,
+    },
+    SupportBudget {
+        share: f64,
+        auto: bool,
+    },
+    FundFirm {
+        firm: u32,
+        amount: f64,
+        how: Fund,
+    },
+    /// Pays for a new company in a city.
+    Charter {
+        trade: usize,
+        city: u32,
+    },
     /// Buys something from a company, or takes it without paying. Ends a lease.
     TakeBack {
         asset: Asset,
@@ -795,6 +821,11 @@ impl Game {
             last_month: Ledger::default(),
             auto_roads: true,
             firm_tax: content.rules.firms.tax,
+            support: Support {
+                budget: content.rules.support.budget,
+                auto: true,
+                ..Default::default()
+            },
             firm_trust: 1.0,
             policy: Policy::default(),
             agenda: Agenda::default(),
@@ -966,6 +997,14 @@ impl Game {
                 self.nations[nation as usize].firm_tax = tax.clamp(0.0, most);
                 Ok(())
             }
+            Command::SetSupport {
+                trade,
+                grant,
+                relief,
+            } => self.set_support(nation, trade, grant, relief),
+            Command::SupportBudget { share, auto } => self.support_budget(nation, share, auto),
+            Command::FundFirm { firm, amount, how } => self.fund_firm(nation, firm, amount, how),
+            Command::Charter { trade, city } => self.charter(nation, trade, city),
             Command::TakeBack { asset, pay } => self.take_back(nation, asset, pay),
             Command::Privatise { asset, lease } => self.privatise(nation, asset, lease),
             Command::AutoRoads { on } => {

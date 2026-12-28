@@ -487,3 +487,12 @@ about = "What many roads and rails bring a city"
 scale = ["rules.road.web.growth", "rules.road.web.work", "rules.road.web.trucks", "rules.market.power_roads"]
 min = 0.25
 max = 4
+
+[company_grants]
+group = "Companies"
+name = "Largest grant"
+about = "The part of what companies build that a state can pay"
+set = "rules.support.grant"
+min = 0
+max = 1
+step = 0.05

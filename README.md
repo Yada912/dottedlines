@@ -136,6 +136,11 @@ province, or turn off automatic roads.
 - **Companies:** people start their own, which build mines, factories, ships, airports and
   laboratories. You tax them, buy or seize what they have, or sell and lease them yours.
   High taxes and seizures stop them from growing.
+- **Support:** in the Companies tab, pay a part of what a trade builds, give it a tax
+  break, or start a new company. Open a company to give or lend it money or buy a part of it.
+- **Tips:** the Economy tab says what would help each source of income, with a guess at what
+  it brings and a button that does it. Hints on buildings, taxes and security show what a
+  change does to a city in time.
 - **Sea ice:** cold seas freeze in winter and close to ships. Harbours near ice keep
   icebreakers of their own, and an icebreaker ship opens a way for your fleet.
 - **Time:** a fictional calendar from year 0, with day and night on the map. Every speed

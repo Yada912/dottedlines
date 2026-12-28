@@ -277,6 +277,22 @@ eager_war = 0.1                # taken by each war, up to three
 lab_days = 0.07                # research speed from each size level of a research
 lab_money = 0.05               # centre, and share of the price private ones pay
 
+# What the state can do for companies.
+[support]
+grant = 0.6                    # the largest share of a price the state pays
+budget = 0.05                  # of the state's income a month for grants, at first
+most_budget = 0.4
+eager = 0.6                    # eagerness added by a grant of the whole price
+founders = 6                   # a grant of the whole price brings this many times
+                               # more founders to a trade
+auto_grant = 0.3               # what the government gives when it picks by itself,
+auto_trades = 2                # and to how many trades
+charter = 1.4                  # price of a new company, times what founders bring
+interest = 0.05                # a year, on loans
+months = 36                    # to pay a loan back
+stake = 0.49                   # largest part of a company the state can hold
+gift_trust = 0.1               # trust won by a gift as large as the company
+
 [road]
 cost_per_cell = 26.0
 days_per_cell = 1.6

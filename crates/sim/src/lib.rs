@@ -6,6 +6,7 @@
 //! state and the same commands therefore give the same game, which is what
 //! lockstep multiplayer needs later on.
 
+pub mod advice;
 mod ai;
 pub mod air;
 pub mod combat;
@@ -36,6 +37,7 @@ mod scenario;
 pub mod sense;
 pub mod settings;
 pub mod spies;
+pub mod support;
 pub mod tech;
 mod trade;
 pub mod units;
