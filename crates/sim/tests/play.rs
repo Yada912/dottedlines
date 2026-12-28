@@ -528,6 +528,47 @@ fn two_cities_can_share_a_province() {
     assert_eq!(g.province_cities(1), [1, 0]);
 }
 
+/// Borders drawn over a city bring it into the province, up to the limit.
+#[test]
+fn drawn_borders_take_cities_along() {
+    let mut g = game(8, 5);
+    g.nations[0].money = 1e7;
+    let first = found(&mut g);
+    for target in g.world.grid.within(g.cities[0].cell, 9) {
+        let budget = 2000.0;
+        let _ = g.apply(PLAYER, Command::Expand { target, budget });
+        days(&mut g, 1);
+    }
+    days(&mut g, 60);
+    let most = g.content.rules.province.cities as usize;
+    while g.cities.iter().filter(|c| c.owner == PLAYER).count() < most + 2 {
+        neighbour(&mut g);
+    }
+    let mine: Vec<u32> = (0..g.cities.len() as u32)
+        .filter(|&c| g.cities[c as usize].owner == PLAYER)
+        .collect();
+    for &city in &mine {
+        assert!(g.province_cities(g.cities[city as usize].seat).len() <= most);
+        let _ = g.apply(PLAYER, Command::SplitProvince { city });
+        let c = &g.cities[city as usize];
+        assert_eq!(
+            g.province[c.cell as usize], city,
+            "it stands on its own land"
+        );
+    }
+    let paint = |g: &mut Game, c: u32| {
+        let cells = vec![g.cities[c as usize].cell];
+        g.apply(PLAYER, Command::Paint { city: first, cells })
+    };
+    for &c in &mine[1..most] {
+        paint(&mut g, c).unwrap();
+        assert_eq!(g.cities[c as usize].seat, first);
+    }
+    assert!(paint(&mut g, mine[most]).is_err());
+    assert_ne!(g.cities[mine[most] as usize].seat, first);
+    assert_eq!(g.province_cities(first).len(), most);
+}
+
 /// A second city as close to the first as the rules allow.
 fn neighbour(g: &mut Game) -> u32 {
     let home = g.cities[0].cell;

@@ -34,11 +34,8 @@ const FUNDING: [&str; 4] = ["None", "Low", "Medium", "High"];
 
 impl Play {
     pub fn open_desk(&mut self, open: bool) {
+        self.close_screens();
         self.desk.open = open;
-        if open {
-            self.lab.open = false;
-            self.embassy.open = false;
-        }
     }
 
     pub fn show_desk(&mut self, nation: u8) {

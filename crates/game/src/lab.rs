@@ -101,10 +101,9 @@ fn count_button(ui: &mut Ui, text: &str, ok: bool) -> bool {
 
 impl Play {
     pub fn open_lab(&mut self, open: bool) {
+        self.close_screens();
         self.lab.open = open;
         if open {
-            self.desk.open = false;
-            self.embassy.open = false;
             self.lab.draft = None;
             self.lab.preset = None;
         }

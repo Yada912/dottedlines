@@ -30,14 +30,8 @@ const NAMES: [(&str, &str); AREAS] = [
 pub fn first_policy() -> Policy {
     Policy {
         on: true,
-        defence: Defence {
-            posts: [true, true, false, false],
-            air: true,
-            ships: true,
-            troops: true,
-            reach_km: 150.0,
-            help: true,
-        },
+        defence: Defence::usual(),
+        staff: true,
         ..Policy::default()
     }
 }
@@ -161,6 +155,13 @@ impl Play {
                 self.bar = crate::bar::Bar::Government;
                 self.rule = crate::bar::Rule::Priorities;
             }
+            if ui
+                .button("Taxes")
+                .on_hover_text("Taxes of the whole nation")
+                .clicked()
+            {
+                self.show_taxes();
+            }
             let count = self.game.nations[PLAYER as usize].queue.len();
             if ui.button(format!("See {count} plans")).clicked() {
                 self.open_plans();
@@ -199,6 +200,18 @@ impl Play {
                     everywhere = ui.button("Use for all").on_hover_text(hint).clicked();
                 } else {
                     small(ui, "Changes here count everywhere");
+                }
+                let area = self.game.area_of_city(seat);
+                let all = &self.game.nations[PLAYER as usize].areas;
+                if let Some(a) = all.iter().find(|a| a.id == area) {
+                    let hint = "The area of operation this province belongs to";
+                    if ui
+                        .link(format!("In {}", a.name))
+                        .on_hover_text(hint)
+                        .clicked()
+                    {
+                        self.show_area(area);
+                    }
                 }
             });
             gap(ui);

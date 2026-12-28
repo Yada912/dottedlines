@@ -157,6 +157,18 @@ fn walk(v: &mut Value, keys: &[&str], whole: bool, by: &mut dyn FnMut(f64) -> f6
         (Value::Array(all), ["*", rest @ ..]) => {
             return all.iter_mut().map(|v| walk(v, rest, whole, by)).sum();
         }
+        // An entry of a list goes by its id, or by what it is on.
+        (Value::Array(all), [key, rest @ ..]) => {
+            let is = |v: &Value| {
+                ["id", "on"]
+                    .iter()
+                    .any(|f| v.get(f).and_then(Value::as_str) == Some(key))
+            };
+            return match all.iter_mut().find(|v| is(v)) {
+                Some(v) => walk(v, rest, whole, by),
+                None => 0,
+            };
+        }
         _ => return 0,
     };
     let new = by(old);

@@ -110,6 +110,11 @@ pub struct Play {
     pub bar_for: Option<Select>,
     /// Structures drawn on the map: place, reach, city and building.
     pub chips: Vec<(Pos2, f32, u32, usize)>,
+    /// What is planned or raised beside cities, with words for it.
+    pub coming: Vec<(Pos2, f32, String)>,
+    pub show_plans: bool,
+    /// Land that plans will claim, and what it was worked out from.
+    ahead: (u64, Vec<u32>),
     /// 0 is paused, then the five speeds from the rules.
     pub speed: usize,
     last_speed: usize,
@@ -138,7 +143,7 @@ pub struct Play {
     pub page: Page,
     pub lane_lines: Vec<(u32, Vec<(Pos2, usize)>)>,
     pub moving_via: Option<MovingVia>,
-    painting: Vec<u32>,
+    pub painting: Vec<u32>,
     pub political: bool,
     /// Show the radar reach of every unit.
     pub coverage: bool,
@@ -193,6 +198,10 @@ pub struct Play {
     pub lab: Lab,
     pub desk: Desk,
     pub embassy: Embassy,
+    pub office: crate::nation::Office,
+    pub command: crate::military::CommandRoom,
+    /// Units to give to an area once the screen is drawn.
+    pub hand_over: Option<(Vec<u32>, u32)>,
     pub saves: Vec<Save>,
     pub save_name: String,
     pub rename: Option<(u32, String)>,
@@ -224,6 +233,9 @@ impl Play {
             side: crate::bar::Side::Building,
             bar_for: None,
             chips: Vec::new(),
+            coming: Vec::new(),
+            show_plans: true,
+            ahead: (0, Vec::new()),
             tab: if war_guide { Tab::Forces } else { Tab::Economy },
             speed: 0,
             last_speed: 1,
@@ -278,6 +290,9 @@ impl Play {
             lab: Lab::default(),
             desk: Desk::default(),
             embassy: Embassy::default(),
+            office: Default::default(),
+            command: Default::default(),
+            hand_over: None,
             menu_open: false,
             saves: Vec::new(),
             save_name: game.nations[PLAYER as usize].name.clone(),
@@ -765,12 +780,8 @@ impl Play {
         if hit(Key::Escape) {
             if self.menu_open {
                 self.menu_open = false;
-            } else if self.lab.open {
-                self.lab.open = false;
-            } else if self.embassy.open {
-                self.embassy.open = false;
-            } else if self.desk.open {
-                self.desk.open = false;
+            } else if self.screen_open() {
+                self.close_screens();
             } else if !matches!(self.tool, Tool::Select | Tool::Land) {
                 self.tool = Tool::Select;
             } else if self.selected.is_some() {
@@ -807,7 +818,13 @@ impl Play {
         if self.tool != Tool::Land && hit(Key::O) {
             self.open_embassy(!self.embassy.open);
         }
-        if self.lab.open || self.desk.open || self.embassy.open {
+        if self.tool != Tool::Land && hit(Key::Y) {
+            self.open_office(!self.office.open);
+        }
+        if self.tool != Tool::Land && hit(Key::U) {
+            self.open_command(!self.command.open);
+        }
+        if self.screen_open() {
             return;
         }
         if self.tool != Tool::Land {
@@ -1355,12 +1372,39 @@ impl Play {
     }
 
     /// Sends the land and the highlighted cells to the graphics card.
+    /// Works out which land the player's plans will claim.
+    fn look_ahead(&mut self) {
+        let g = &self.game;
+        let claims = g.nations[PLAYER as usize].queue.iter();
+        let claims = claims.filter_map(|p| match p.command {
+            Command::Expand { target, budget } if self.show_plans => Some((p.id, target, budget)),
+            _ => None,
+        });
+        let claims: Vec<(u32, u32, f64)> = claims.collect();
+        let key = claims.iter().fold(g.land_version as u64 + 1, |h, c| {
+            h.wrapping_mul(1_000_003).wrapping_add(c.0 as u64 + 1)
+        });
+        if key == self.ahead.0 {
+            return;
+        }
+        let mut land: Vec<u32> = Vec::new();
+        for (_, target, budget) in claims {
+            if let Ok(plan) = g.plan_expansion(PLAYER, target, budget) {
+                land.extend(plan.cells);
+            }
+        }
+        land.sort_unstable();
+        land.dedup();
+        self.ahead = (key, land);
+    }
+
     fn upload(&mut self, gl: &glow::Context) {
         self.refresh_plan();
+        self.look_ahead();
         let marked: &[u32] = match (&self.plan, self.painting.is_empty()) {
             (_, false) => &self.painting,
             (Some((_, Ok(plan))), _) => &plan.cells,
-            _ => &[],
+            _ => &self.ahead.1,
         };
         let mark = marked.iter().fold(marked.len() as u64, |h, c| {
             h.wrapping_mul(1_000_003).wrapping_add(*c as u64)

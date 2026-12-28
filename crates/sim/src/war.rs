@@ -1,9 +1,11 @@
 //! War and peace, and how computer nations arm themselves and fight.
 
+use crate::autopilot::TREATIES;
 use crate::content::{Class, Domain, Guidance, Role, UnitKind};
 use crate::diplomacy::Treaty;
 use crate::game::*;
 use crate::province::Step;
+use crate::staff::Branch;
 use crate::units::*;
 use serde::{Deserialize, Serialize};
 
@@ -206,6 +208,18 @@ impl Game {
                 self.campaign(me);
             }
         }
+        for me in 0..self.nations.len() as u8 {
+            let n = &self.nations[me as usize];
+            let acts = !n.ai && n.started && !n.fallen && n.policy.runs[TREATIES];
+            if acts && (self.day() + me as u64).is_multiple_of(30) {
+                self.consider_war(me);
+            }
+            let n = &self.nations[me as usize];
+            let alone = !n.ai && n.started && !n.fallen && n.policy.autopilot();
+            if alone && (self.day() + me as u64).is_multiple_of(4) {
+                self.arm(me);
+            }
+        }
         // A computer nation may play the first seat in a test game.
         if self.nations[0].ai && self.nations[0].started && !self.nations[0].fallen {
             self.arm(0);
@@ -271,6 +285,36 @@ impl Game {
             let of = |b: usize| self.content.buildings[b].cost;
             of(a).total_cmp(&of(b))
         });
+        // An area that should have ships needs a yard, and so on.
+        let lack = self.shortage(me);
+        if let Some((area, branch)) = lack
+            && self.bases_to_fill(me, lack).is_empty()
+        {
+            let raises = |b: &usize| {
+                let units = &self.content.units;
+                units
+                    .iter()
+                    .any(|u| u.from == *b && u.ai_weight > 0 && Branch::of(u.domain) == branch)
+            };
+            let here = mine.iter().filter(|&&c| self.area_of_city(c) == area);
+            let site = here.copied().find_map(|c| {
+                let fits = |b: &&usize| self.building_site(me, c, **b, None).is_ok();
+                Some((c, *bases.iter().filter(|b| raises(b)).find(fits)?))
+            });
+            if let Some((city, kind)) = site {
+                let k = &self.content.buildings[kind];
+                let text = format!("{} in {}", k.name, self.cities[city as usize].name);
+                let build = Command::Build {
+                    city,
+                    kind,
+                    cell: None,
+                    at: None,
+                };
+                if k.cost * margin < money * 1.2 || margin <= 1.0 {
+                    return Some((build, k.cost, text));
+                }
+            }
+        }
         // The very first one is worth saving for.
         let any_base = margin <= 1.0 && self.military_bases(me).is_empty();
         for kind in bases {
@@ -295,7 +339,7 @@ impl Game {
                 return Some((build, cost, text));
             }
         }
-        let bases = self.military_bases(me);
+        let bases = self.bases_to_fill(me, lack);
         if bases.is_empty() {
             return None;
         }
@@ -327,7 +371,13 @@ impl Game {
         let picks: Vec<usize> = (0..self.content.units.len())
             .filter(|&k| {
                 let u = &self.content.units[k];
-                u.from == base && u.cost * margin < money * 1.2 && self.science(me).has(u.tech)
+                let branch = Branch::of(u.domain);
+                let wanted = lack.is_none_or(|l| l.1 == branch);
+                wanted
+                    && self.has_place(me, self.area_of_city(city), branch)
+                    && u.from == base
+                    && u.cost * margin < money * 1.2
+                    && self.science(me).has(u.tech)
             })
             .flat_map(|k| std::iter::repeat_n(k, self.content.units[k].ai_weight as usize))
             .collect();
@@ -358,6 +408,28 @@ impl Game {
         Some((raise, cost, text))
     }
 
+    /// Bases that can raise units now, more often those its aim calls for. With
+    /// something missing, only those that help.
+    fn bases_to_fill(&self, me: u8, lack: Option<(u32, Branch)>) -> Vec<(u32, usize)> {
+        let forces = self.purpose(me).map_or([1.0; 3], |a| a.forces);
+        let mut out = Vec::new();
+        for (city, base) in self.military_bases(me) {
+            let area = self.area_of_city(city);
+            let units = self.content.units.iter();
+            let mut most: f64 = 0.0;
+            for u in units.filter(|u| u.from == base && u.ai_weight > 0) {
+                let b = Branch::of(u.domain);
+                let fits = lack.is_none_or(|l| l == (area, b)) && self.has_place(me, area, b);
+                if fits {
+                    most = most.max(forces[b as usize]);
+                }
+            }
+            let times = (most * 4.0).round() as usize;
+            out.extend(std::iter::repeat_n((city, base), times));
+        }
+        out
+    }
+
     /// Training for a unit that has the experience for it.
     fn train_step(&self, me: u8) -> Option<Step> {
         let ready = |u: &&Unit| {
@@ -379,6 +451,22 @@ impl Game {
         upkeep / (l.taxes + l.trade + l.tariffs + l.firms).max(500.0)
     }
 
+    /// Whether a nation on autopilot has so few forces that others may try.
+    pub(crate) fn is_weak(&self, me: u8) -> bool {
+        let r = &self.content.rules.policy;
+        let n = &self.nations[me as usize];
+        if n.ai || !n.policy.autopilot() || self.day() < r.settle_days {
+            return false;
+        }
+        let others = (0..self.nations.len() as u8).filter(|&o| {
+            let x = &self.nations[o as usize];
+            o != me && x.started && !x.fallen
+        });
+        let all: Vec<f64> = others.map(|o| self.strength(o)).collect();
+        let usual = all.iter().sum::<f64>() / all.len().max(1) as f64;
+        self.strength(me) < r.enough * usual
+    }
+
     /// The most a government lets them cost.
     pub fn army_limit(&self, me: u8) -> f64 {
         let war = if self.enemies(me).is_empty() {
@@ -389,7 +477,8 @@ impl Game {
         let share = self.nations[me as usize]
             .policy
             .share(crate::policy::SAFETY);
-        self.content.rules.policy.army * share * war
+        let least = if self.is_weak(me) { 0.3 } else { 0.0 };
+        (self.content.rules.policy.army * share * war).max(least)
     }
 
     fn consider_war(&mut self, me: u8) {
@@ -399,15 +488,21 @@ impl Game {
                 .iter()
                 .find(|w| w.between(me, them))
                 .map_or(0, |w| w.since);
-            if self.wants_peace(me, them, self.day() - since) && self.rng.f32() < 0.35 {
-                let _ = self.apply(me, Command::OfferPeace { nation: them });
+            if self.wants_peace(me, them, self.day() - since)
+                && self.rng.f32() < 0.35
+                && self.apply(me, Command::OfferPeace { nation: them }).is_ok()
+            {
+                let name = &self.nations[them as usize].name;
+                self.log(me, format!("Offered peace to {name}"));
             }
         }
         let rules = &self.content.rules.war;
-        let (early, chance) = (
-            rules.ai_first_war_year,
-            rules.ai_war_chance * self.level(me).war,
-        );
+        // Only some aims lead a player's nation into wars.
+        let eager = match self.nations[me as usize].ai {
+            true => self.level(me).war,
+            false => self.purpose(me).map_or(0.0, |a| a.war),
+        };
+        let (early, chance) = (rules.ai_first_war_year, rules.ai_war_chance * eager);
         if self.day() < early.saturating_sub(1) * 365 || !self.enemies(me).is_empty() {
             return;
         }
@@ -449,7 +544,7 @@ impl Game {
     }
 
     /// Cities of these nations, with a dock where they have one.
-    fn goals(&self, foes: &[u8]) -> Vec<(u32, Option<u32>)> {
+    pub(crate) fn goals(&self, foes: &[u8]) -> Vec<(u32, Option<u32>)> {
         let theirs = self.cities.iter().filter(|c| foes.contains(&c.owner));
         theirs
             .map(|c| (c.cell, c.docks(&self.content).next().map(|b| b.cell)))
@@ -457,7 +552,7 @@ impl Game {
     }
 
     /// The order that takes a unit against the nearest of these cities.
-    fn advance(&self, u: &Unit, cities: &[(u32, Option<u32>)]) -> Option<Order> {
+    pub(crate) fn advance(&self, u: &Unit, cities: &[(u32, Option<u32>)]) -> Option<Order> {
         let k = self.kind_of(u);
         let near = |cells: Vec<u32>| {
             let grid = &self.world.grid;

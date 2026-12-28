@@ -15,6 +15,8 @@ mod hud;
 mod lab;
 mod map_gl;
 mod menu;
+mod military;
+mod nation;
 mod overlay;
 mod plans;
 mod play;

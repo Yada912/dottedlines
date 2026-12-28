@@ -17,8 +17,6 @@ pub struct FirmRules {
     pub skill: f64,
     pub price: f64,
     pub days: f64,
-    pub tax: f64,
-    pub most_tax: f64,
     pub first: f64,
     pub people: f64,
     pub most: usize,
@@ -35,6 +33,9 @@ pub struct FirmRules {
     pub eager_trust: f64,
     pub eager_wealth: f64,
     pub eager_war: f64,
+    pub eager_banks: f64,
+    pub prosper: f64,
+    pub founders: f64,
     pub lab_days: f64,
     pub lab_money: f64,
 }
@@ -149,6 +150,8 @@ impl Game {
             ("Company tax", -r.eager_tax * n.firm_tax),
             ("Lost trust", -r.eager_trust * (1.0 - n.firm_trust)),
             ("Wealth of the people", r.eager_wealth * (power - 1.0)),
+            ("Banks", r.eager_banks * self.banking(nation)),
+            ("Property tax", -self.property_burden(nation)),
             ("Wars", -r.eager_war * wars),
         ]
     }
@@ -196,7 +199,11 @@ impl Game {
         if day.is_multiple_of(30) {
             self.close_books();
             for nation in 0..self.nations.len() as u8 {
-                self.found_firm(nation);
+                // The larger and richer a nation, the more people try.
+                let tries = 1.0 + self.wealth(nation).0 / self.content.rules.firms.founders;
+                for _ in 0..tries as usize {
+                    self.found_firm(nation);
+                }
                 if self.nations[nation as usize].ai {
                     self.sell_off(nation);
                 }
@@ -254,6 +261,30 @@ impl Game {
         self.run_support();
     }
 
+    /// How many people a nation has, and what they can buy on average.
+    pub fn wealth(&self, nation: u8) -> (f64, f64) {
+        let mine = || self.cities.iter().filter(|c| c.owner == nation);
+        let people: f64 = mine().map(|c| c.population).sum();
+        let power = mine().map(|c| c.population * c.power).sum::<f64>();
+        (people, power / people.max(1.0))
+    }
+
+    /// How many companies a nation can hold: more people and richer ones have
+    /// room for more.
+    pub fn firm_room(&self, nation: u8) -> usize {
+        let r = &self.content.rules.firms;
+        let (people, power) = self.wealth(nation);
+        let rich = (1.0 + r.prosper * (power - 1.0)).max(0.3);
+        ((people / r.people * rich) as usize + 1).min(r.most)
+    }
+
+    fn property_burden(&self, nation: u8) -> f64 {
+        let Some(i) = self.levy_on(crate::taxes::Base::Property) else {
+            return 0.0;
+        };
+        self.content.rules.levy[i].eager * self.levy_rate(nation, i)
+    }
+
     /// People with money and trust start a company now and then.
     pub(crate) fn found_firm(&mut self, nation: u8) {
         let r = self.content.rules.firms;
@@ -262,7 +293,7 @@ impl Game {
             .collect();
         let people: f64 = mine.iter().map(|&c| self.cities[c].population).sum();
         let have = self.firms.iter().filter(|f| f.nation == nation).count();
-        let room = ((people / r.people) as usize + 1).min(r.most);
+        let room = self.firm_room(nation);
         let chance = r.first * self.eagerness(nation);
         if people < 30.0 || have >= room || self.rng.f32() as f64 > chance {
             return;
@@ -397,7 +428,10 @@ impl Game {
     fn grows(&self, city: u32, b: &Building, rich: bool) -> Option<Upgrade> {
         let most = self.content.buildings[b.kind].max_level;
         let center = self.cities[city as usize].buildings[0].size;
-        (rich && b.size < most.min(center)).then_some(Upgrade::Size)
+        // Shops don't grow past their customers.
+        let served = self.content.buildings[b.kind].customers * b.size as f64;
+        let room = served < self.cities[city as usize].population;
+        (rich && room && b.size < most.min(center)).then_some(Upgrade::Size)
     }
 
     /// Whether a company would open a building of this kind in a city.
@@ -410,6 +444,7 @@ impl Game {
                 k.inputs.iter().all(|&(g, r)| c.stock[g] > 15.0 * r)
             }
             Role::Research => c.population > 25.0,
+            Role::Shops | Role::Bank => c.population * c.power > 0.6 * k.customers,
             Role::Airport => {
                 return self
                     .wants_airport(city)

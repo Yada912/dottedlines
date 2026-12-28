@@ -53,11 +53,15 @@ impl Play {
         self.top_bar(ctx);
         if self.tool == Tool::Land {
             self.landing(ctx);
-        } else if self.lab.open || self.desk.open || self.embassy.open {
+        } else if self.screen_open() {
             if self.lab.open {
                 self.lab(ctx);
             } else if self.embassy.open {
                 self.embassy(ctx);
+            } else if self.office.open {
+                self.office(ctx);
+            } else if self.command.open {
+                self.command_room(ctx);
             } else {
                 self.desk(ctx);
             }
@@ -125,6 +129,23 @@ impl Play {
                 self.speed_buttons(ui);
                 ui.separator();
                 if self.tool != Tool::Land {
+                    let mut open = self.office.open;
+                    let on = self.game.nations[PLAYER as usize].policy.autopilot();
+                    let text = match on {
+                        true => RichText::new("Autopilot").color(GOOD),
+                        false => RichText::new("Nation"),
+                    };
+                    let hint = "Autopilot, focus of the nation and national taxes (Y)";
+                    let r = ui.toggle_value(&mut open, text).on_hover_text(hint);
+                    if r.clicked() {
+                        self.open_office(open);
+                    }
+                    let mut open = self.command.open;
+                    let hint = "Areas of operation, army, navy and air force (U)";
+                    let r = ui.toggle_value(&mut open, "Military").on_hover_text(hint);
+                    if r.clicked() {
+                        self.open_command(open);
+                    }
                     self.lab_button(ui);
                     let mut open = self.desk.open;
                     let hint = "Networks, espionage and sabotage (I)";
@@ -154,16 +175,14 @@ impl Play {
                     ui.checkbox(&mut self.political, "Colours of nations (N)");
                     ui.checkbox(&mut self.coverage, "Reach of your radars (B)");
                     ui.checkbox(&mut self.night, "Day and night");
+                    ui.checkbox(&mut self.show_plans, "Plans, and what is being raised");
+                    let mut open = self.weather_open;
+                    let hint = "Clouds, temperature, rain and sea ice (K)";
+                    let r = ui.checkbox(&mut open, "Weather").on_hover_text(hint);
+                    if r.clicked() {
+                        self.toggle_weather();
+                    }
                 });
-                let mut open = self.weather_open;
-                let hint = "Clouds, temperature, rain and sea ice (K)";
-                if ui
-                    .toggle_value(&mut open, "Weather")
-                    .on_hover_text(hint)
-                    .clicked()
-                {
-                    self.toggle_weather();
-                }
             });
         });
     }
@@ -537,6 +556,14 @@ impl Play {
                     });
                 }
             });
+            ui.horizontal(|ui| {
+                label(ui, 62.0, "National");
+                let text = format!("Pays {:.0}% of the national rates", c.local * 100.0);
+                let hint = "Sales tax, property tax, and which cities get relief";
+                if ui.link(text).on_hover_text(hint).clicked() {
+                    self.show_taxes();
+                }
+            });
             let mut auto = c.auto;
             if ui
                 .checkbox(&mut auto, "Adjust these automatically")
@@ -668,6 +695,7 @@ impl Play {
             })
             .count();
         row(ui, "On the way", format!("{traffic}"));
+        self.route_guard(ui, id);
         if self.game.icebound(&l) {
             let text =
                 "Closed by sea ice. It opens again when the ice melts, or behind an icebreaker";
@@ -1368,6 +1396,16 @@ impl Play {
                 let on =
                     |c: &&(egui::Pos2, f32, u32, usize)| p.is_some_and(|p| c.0.distance(p) <= c.1);
                 let Some(&(_, _, city, slot)) = self.chips.iter().find(on) else {
+                    let on = |c: &&(egui::Pos2, f32, String)| {
+                        p.is_some_and(|p| c.0.distance(p) <= c.1 + 1.0)
+                    };
+                    let Some((_, _, text)) = self.coming.iter().find(on) else {
+                        return;
+                    };
+                    let text = text.clone();
+                    map.clone().on_hover_ui_at_pointer(|ui| {
+                        ui.label(RichText::new(text).color(Color32::WHITE));
+                    });
                     return;
                 };
                 let c = &self.game.cities[city as usize];
@@ -1566,6 +1604,11 @@ pub fn size_hint(k: &dl_sim::content::BuildingKind) -> String {
         Role::Airport => "Flies people between cities, larger airliners as it grows".into(),
         Role::Industry => "Adds a production line".into(),
         Role::Research => "Speeds up research further".into(),
+        Role::Shops => format!("Serves {} more people, and gives work", people(k.customers)),
+        Role::Bank => format!(
+            "Serves {} more people. Companies build more readily",
+            people(k.customers)
+        ),
         Role::Government if k.nationwide => "Every province is governed better".into(),
         Role::Government => "Its province is governed better".into(),
         Role::Military => format!("Supports {} more units", k.supports),
@@ -1580,6 +1623,8 @@ pub fn facilities_hint(k: &dl_sim::content::BuildingKind) -> String {
         Role::Airport => "Turns airliners around faster".into(),
         Role::Industry => "Makes more from the same inputs".into(),
         Role::Research => "Gets more out of each laboratory".into(),
+        Role::Shops => "People there are happier".into(),
+        Role::Bank => "Better counters and vaults".into(),
         Role::Government => "Gets more out of its officials".into(),
         Role::Military => "Raises more units at once, and trains and repairs them faster".into(),
         Role::Outpost if k.harvest > 0.0 => "Gets more out of the ground".into(),

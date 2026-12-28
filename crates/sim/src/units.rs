@@ -75,6 +75,8 @@ pub struct Unit {
     /// Steps of disorder after a landing.
     pub(crate) shaken: u32,
     pub plan: Behaviour,
+    /// The area of operations it was given to. Otherwise that of its base.
+    pub area: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,6 +109,8 @@ pub enum Order {
     Escort(u32),
     /// Tankers wait at a refuelling point, by its id.
     Refuel(u32),
+    /// A warship looks after the merchants on a sea route, by its id.
+    Convoy(u32),
 }
 
 /// Standing orders. Units follow them without being told.
@@ -195,6 +199,8 @@ pub enum Mission {
     Hunt,
     /// Look after the key places of the province it is based in.
     Guard,
+    /// The high command decides.
+    Command,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Throttle {
@@ -537,7 +543,9 @@ impl Game {
             (u.pos, u.was, u.spot) = (job.pos, job.pos, job.pos);
             (u.post_at, u.end) = (job.pos, job.pos);
         }
-        if self.guards_here(job.city) {
+        if self.nations[owner as usize].policy.staff {
+            self.units.last_mut().expect("just added").plan.mission = Mission::Command;
+        } else if self.guards_here(job.city) {
             self.units.last_mut().expect("just added").plan.mission = Mission::Guard;
         }
         if self.nations[owner as usize].ai {
@@ -623,6 +631,7 @@ impl Game {
             dug: 0.0,
             shaken: 0,
             plan: Behaviour::default(),
+            area: None,
         });
         id
     }
@@ -857,6 +866,7 @@ impl Game {
                 }
             }
             Order::Escort(t) => self.can_escort(i, t, &k)?,
+            Order::Convoy(l) => self.can_convoy(u, l)?,
             Order::Refuel(p) => {
                 let mine = self.refuel_point(p).is_some_and(|p| p.owner == u.owner);
                 if !mine || k.tanker <= 0.0 {
@@ -1282,6 +1292,11 @@ impl Game {
                 self.keep_up(i, t);
             }
         }
+        if let Order::Convoy(l) = self.units[i].order
+            && (self.step + i as u64).is_multiple_of(STEPS_PER_HOUR)
+        {
+            self.guard_lane(i, l);
+        }
         if self.units[i].path.is_empty() {
             self.settle(i);
             return;
@@ -1634,8 +1649,10 @@ impl Game {
                     }
                 }
             }
-            let free =
-                matches!(u.order, Order::Hold | Order::Patrol(_) | Order::Escort(_)) && !u.on_own;
+            let free = matches!(
+                u.order,
+                Order::Hold | Order::Patrol(_) | Order::Escort(_) | Order::Convoy(_)
+            ) && !u.on_own;
             if !in_war || !free || !u.plan.initiative || u.plan.fire != Fire::Free {
                 continue;
             }
@@ -1658,7 +1675,7 @@ impl Game {
             // On duty in the air it looks after its zone, and nothing else.
             let duty = match u.order {
                 Order::Patrol(_) if k.domain == Domain::Air => Some(u.spot),
-                Order::Escort(_) => self.goal_of(u),
+                Order::Escort(_) | Order::Convoy(_) => self.goal_of(u),
                 _ => None,
             };
             if let (Order::Escort(_), None) = (u.order, duty) {

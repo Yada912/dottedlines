@@ -39,6 +39,8 @@ pub struct Plan {
     pub chosen: bool,
     /// Its own rules for defence, if it has some.
     pub defence: Option<crate::policy::Defence>,
+    /// The area of operations it is in, by its id.
+    pub area: u32,
 }
 
 impl Plan {
@@ -533,6 +535,9 @@ impl Game {
                 k.harvest > 0.0 && dear(good)
             }
             Role::Research => b.size < c.buildings[0].size / 2,
+            Role::Shops | Role::Bank => {
+                b.size < c.buildings[0].size && c.population > k.customers * b.size as f64
+            }
             Role::Government => c.ruled < 0.6 && b.size < c.buildings[0].size / 2,
             Role::Airport => {
                 b.size < c.buildings[0].size && c.waiting > r.full * 12.0 * self.travellers(c)
@@ -544,6 +549,7 @@ impl Game {
         let plain = match k.role {
             Role::Center => c.happiness < r.unhappy,
             Role::Port | Role::Industry | Role::Airport | Role::Research => true,
+            Role::Shops | Role::Bank => b.size > 1,
             Role::Government => c.ruled < 0.6,
             // Units wait in line there.
             Role::Military => {

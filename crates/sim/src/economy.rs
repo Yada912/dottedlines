@@ -3,6 +3,7 @@
 use crate::content::{Need, Role, Stands};
 use crate::game::*;
 use crate::market::total;
+use crate::taxes::Base;
 use crate::tech::Bonus;
 use crate::units::Host;
 use glam::Vec3;
@@ -146,8 +147,16 @@ impl Game {
         c.population = (c.population * (1.0 + growth / 30.0)).max(1.0);
 
         if c.auto {
-            c.tax += if c.happiness > 0.62 { 0.001 } else { -0.001 };
-            c.tax = c.tax.clamp(0.06, 0.45);
+            let n = &self.nations[c.owner as usize];
+            let rate = self.levy_on(Base::Wages).filter(|_| n.one_rate);
+            if let Some(i) = rate {
+                c.tax = (n.levies[i] * c.local).min(0.6);
+            } else {
+                let mood = self.purpose(c.owner).map_or(0.62, |a| a.mood);
+                let mood = mood + 0.15 * (1.0 - c.local);
+                c.tax += if c.happiness > mood { 0.001 } else { -0.001 };
+                c.tax = c.tax.clamp(0.0, 0.45);
+            }
             c.security += if c.crime > 0.08 { 0.004 } else { -0.004 };
             c.security = c.security.clamp(0.05, 0.9);
         }
@@ -156,11 +165,13 @@ impl Game {
         let guards = c.population * rules.security_cost * c.security;
         let mut upkeep = 0.0;
         for b in &c.buildings {
-            let k = &content.buildings[b.kind];
             let cost = self.upkeep(b);
             match b.firm {
-                Some(_) => paid.push((b.firm, k.earns * b.size as f64 * c.power - cost)),
-                None => upkeep += cost,
+                Some(_) => paid.push((b.firm, self.custom(c, b) - cost)),
+                None => {
+                    paid.push((None, self.custom(c, b)));
+                    upkeep += cost;
+                }
             }
         }
         let works: f64 = paid.iter().filter(|p| p.0.is_none()).map(|p| p.1).sum();
@@ -192,16 +203,17 @@ impl Game {
             let roads = 1.0 + content.rules.road.web.growth * c.linked;
             let ruled = 1.0 + content.rules.govern.growth * c.ruled;
             let focus = 1.0 + self.focus_gain(c, |f| f.growth);
-            rules.growth_per_month * mood * fed * room.max(-0.3) * roads * ruled * focus
+            let dues = 1.0 - self.dues_take(c, |l| l.growth).min(1.0);
+            rules.growth_per_month * mood * fed * room.max(-0.3) * roads * ruled * focus * dues
         }
     }
 
     /// What people pay in a day.
     pub fn tax_income(&self, c: &City) -> f64 {
-        let rules = &self.content.rules;
-        let wealth = 0.4 + 0.4 * c.comfort_met + 0.7 * c.power;
-        let full = c.population * rules.city.tax_base * wealth * c.tax;
-        full * (1.0 - 0.5 * c.crime) * (1.0 + rules.govern.tax * c.ruled)
+        let levies = self.content.rules.levy.iter().zip(&c.dues);
+        let others = levies.filter(|l| *l.1 > 0.0);
+        let others: f64 = others.map(|(l, r)| self.tax_base(c, l.on) * r).sum();
+        self.tax_base(c, Base::Wages) * c.tax + others
     }
 
     /// What a building costs its owner each day.
@@ -283,7 +295,10 @@ impl Game {
             return Err(format!("{one} only works in the capital"));
         }
         // A company may work beside the state, but only one of each.
-        let both = matches!(k.role, Role::Industry | Role::Research);
+        let both = matches!(
+            k.role,
+            Role::Industry | Role::Research | Role::Shops | Role::Bank
+        );
         let same = |b: &Building| b.kind == kind && (!both || b.firm.is_some() == private);
         if c.buildings.iter().any(same) {
             return Err(format!("{} already has {}", c.name, a(&name)));
@@ -757,6 +772,8 @@ fn placeholder() -> City {
         visitors: 0.0,
         waiting: 0.0,
         auto: false,
+        local: 1.0,
+        dues: Vec::new(),
         buildings: Vec::new(),
         stock: Vec::new(),
         incoming: Vec::new(),

@@ -194,6 +194,7 @@ impl Play {
             Order::Strike(_) => "striking",
             Order::Patrol(_) => "patrolling",
             Order::Escort(_) => "escorting",
+            Order::Convoy(_) => "with merchants",
             Order::Refuel(_) => "giving fuel",
             Order::Board(_) => "boarding",
             Order::Land(_) => "landing",
@@ -340,6 +341,11 @@ impl Play {
             ui.spacing_mut().item_spacing.x = 3.0;
             ui.spacing_mut().button_padding.x = 5.0;
             for (m, text, hint) in [
+                (
+                    Mission::Command,
+                    "Command",
+                    "Do what their area needs: patrol, escort, guard, or attack in a war (U)",
+                ),
                 (
                     Mission::StandBy,
                     "Stand by",

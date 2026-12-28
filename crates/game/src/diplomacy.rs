@@ -38,11 +38,9 @@ fn tag(ui: &mut Ui, text: &str, color: Color32) {
 
 impl Play {
     pub fn open_embassy(&mut self, open: bool) {
+        self.close_screens();
         self.embassy.open = open;
         self.embassy.sure = false;
-        if open {
-            (self.lab.open, self.desk.open) = (false, false);
-        }
     }
 
     pub fn show_embassy(&mut self, nation: u8) {

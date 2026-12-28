@@ -43,6 +43,9 @@ impl Game {
                 }
             }
             self.equip(nation);
+            if self.nations[nation as usize].policy.staff {
+                self.hand_over_units(nation);
+            }
             self.nations[nation as usize].money = 40_000.0;
             self.nations[nation as usize].this_month = Ledger::default();
         }

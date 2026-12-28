@@ -1,6 +1,7 @@
 //! The government that runs a nation by its priorities, and what provinces do
 //! to defend themselves.
 
+use crate::autopilot::{JOBS, Note};
 use crate::content::{Domain, Role};
 use crate::game::*;
 use crate::plans::{By, Planned};
@@ -23,6 +24,11 @@ pub struct PolicyRules {
     pub fade: f64,
     pub patience: f64,
     pub pace: f64,
+    pub quick: f64,
+    pub rounds: usize,
+    pub settle_days: u64,
+    pub enough: f64,
+    pub core: usize,
     pub cells: f64,
     pub claim: f64,
     pub army: f64,
@@ -42,6 +48,12 @@ pub struct Policy {
     pub cities: bool,
     /// What provinces do for their defence, unless they have their own rules.
     pub defence: Defence,
+    /// The high command leads units that have no orders from the player.
+    pub staff: bool,
+    /// What else runs by itself, see `autopilot.rs`.
+    pub runs: [bool; JOBS],
+    /// What it is all for, by its place in `[[aim]]`.
+    pub aim: usize,
 }
 
 impl Default for Policy {
@@ -52,6 +64,9 @@ impl Default for Policy {
             reserve: 1000.0,
             cities: true,
             defence: Defence::default(),
+            staff: false,
+            runs: [false; JOBS],
+            aim: 0,
         }
     }
 }
@@ -74,6 +89,8 @@ pub struct Agenda {
     pub next: [Option<(String, f64)>; AREAS],
     /// What it did or waits for, in words.
     pub doing: String,
+    /// What was decided without the player lately, the newest last.
+    pub log: Vec<Note>,
 }
 
 /// Places in a province that are worth guarding.
@@ -105,6 +122,18 @@ pub struct Defence {
 }
 
 impl Defence {
+    /// Guards at cities and bases, and everyone answers an attack.
+    pub fn usual() -> Defence {
+        Defence {
+            posts: [true, true, false, false],
+            air: true,
+            ships: true,
+            troops: true,
+            reach_km: 150.0,
+            help: true,
+        }
+    }
+
     pub fn reacts(&self) -> bool {
         self.air || self.ships || self.troops
     }
@@ -128,11 +157,13 @@ impl Game {
             n.agenda.next = Default::default();
             n.agenda.doing.clear();
         }
+        let old = n.policy;
         n.policy = Policy {
             weights: policy.weights.map(|w| w.clamp(0.0, 1.0)),
             reserve: policy.reserve.max(0.0),
             ..policy
         };
+        self.take_over(nation, old);
         Ok(())
     }
 
@@ -146,7 +177,15 @@ impl Game {
                 n.agenda.spent = n.agenda.spent.map(|s| s * fade);
             }
             if n.policy.on && n.started && !n.fallen {
-                self.govern(i as u8);
+                // A nation that is left alone has to keep up with the others.
+                let rounds = if n.policy.autopilot() {
+                    self.content.rules.policy.rounds
+                } else {
+                    1
+                };
+                for _ in 0..rounds {
+                    self.govern(i as u8);
+                }
             }
         }
         if month {
@@ -196,10 +235,29 @@ impl Game {
     /// Spends on the area that is furthest behind its share.
     fn govern(&mut self, me: u8) {
         let n = &self.nations[me as usize];
-        let policy = n.policy;
+        let mut policy = n.policy;
+        // Under a high command, a war moves money to the forces.
+        let war = policy.staff && !self.enemies(me).is_empty() || self.is_weak(me);
+        if war {
+            policy.weights[SAFETY] = 4.0 * policy.weights[SAFETY].max(0.8);
+        }
+        // Whoever starts with an army falls behind for good.
+        if !war && policy.autopilot() && self.day() < self.content.rules.policy.settle_days {
+            policy.weights[SAFETY] *= 0.1;
+            policy.weights[LAND] = policy.weights[LAND].max(0.5) * 2.0;
+        }
+        // A young nation saves for its next city, which `think` founds.
+        let r = &self.content.rules.policy;
+        let cities = self.cities.iter().filter(|c| c.owner == me).count();
+        if !war && policy.autopilot() && cities < r.core && self.day() < r.settle_days {
+            return;
+        }
+        let n = &self.nations[me as usize];
         let free = n.money - policy.reserve + n.last_month.running().min(0.0);
         // A full treasury lasts a while instead of a few days.
-        let pace = self.content.rules.policy.pace / 30.0;
+        let quick = policy.autopilot();
+        let r = &self.content.rules.policy;
+        let pace = if quick { r.quick } else { r.pace } / 30.0;
         let spare = (n.agenda.purse + free.max(0.0) * pace).min(free.max(0.0));
         self.nations[me as usize].agenda.purse = spare;
         let n = &self.nations[me as usize];
@@ -210,7 +268,7 @@ impl Game {
         let due = |a: usize| agenda.spent[a] / policy.weights[a];
         let mut order: Vec<usize> = (0..AREAS).filter(|&a| policy.weights[a] > 0.0).collect();
         order.sort_by(|&a, &b| due(a).total_cmp(&due(b)));
-        let ahead = self.content.rules.plans.ahead;
+        let ahead = self.content.rules.plans.ahead * if quick { 2 } else { 1 };
         // What it could have saved soon.
         let reach = spare.max(income * 0.5);
         for &area in &order {
@@ -470,19 +528,23 @@ impl Game {
                 )
             })
             .collect();
-        let sea: Vec<u32> = posts
-            .iter()
-            .filter_map(|&p| {
-                let near = self.world.grid.within(p, 2);
-                near.into_iter()
-                    .find(|&c| self.world.is_water(c) && self.world.sea_at(p).is_some())
-            })
-            .collect();
+        let sea = self.sea_posts(&posts);
         self.spread(&troops, &posts, false);
         self.spread(&ships, &sea, true);
     }
 
-    fn spread(&mut self, units: &[usize], posts: &[u32], patrol: bool) {
+    /// Water beside these places, for those that have some.
+    pub(crate) fn sea_posts(&self, posts: &[u32]) -> Vec<u32> {
+        let w = &self.world;
+        let beside = |&p: &u32| {
+            let near = w.grid.within(p, 2);
+            near.into_iter()
+                .find(|&c| w.is_water(c) && w.sea_at(p).is_some())
+        };
+        posts.iter().filter_map(beside).collect()
+    }
+
+    pub(crate) fn spread(&mut self, units: &[usize], posts: &[u32], patrol: bool) {
         if posts.is_empty() || units.is_empty() {
             return;
         }

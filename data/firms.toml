@@ -49,3 +49,19 @@ names = ["{city} Laboratories", "{city} Technologies", "{city} Institute"]
 builds = ["research_centre"]
 money = 4200
 weight = 1.5
+
+[retail]
+name = "Retail"
+about = "Opens shops where people have money to spend, which gives work and comfort"
+names = ["{city} Stores", "{city} Trading Company", "{city} Markets", "{city} Department Stores"]
+builds = ["shops"]
+money = 2400
+weight = 3
+
+[banking]
+name = "Banking"
+about = "Runs banks. The more people they serve, the readier all companies are to build"
+names = ["Bank of {city}", "{city} Savings Bank", "{city} Credit"]
+builds = ["bank"]
+money = 4600
+weight = 1.5

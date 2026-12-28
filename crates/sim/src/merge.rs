@@ -219,10 +219,13 @@ impl Game {
         }
     }
 
-    /// Computer nations let their big neighbours grow together.
+    /// Nations that run by themselves let their big neighbours grow together.
     pub(crate) fn merge_neighbours(&mut self) {
         let pair = (0..self.cities.len() as u32)
-            .filter(|&c| self.nations[self.cities[c as usize].owner as usize].ai)
+            .filter(|&c| {
+                let n = &self.nations[self.cities[c as usize].owner as usize];
+                n.ai || n.policy.autopilot()
+            })
             .find_map(|c| {
                 let people = |c: u32| self.cities[c as usize].population;
                 let all = self.merge_partners(c);

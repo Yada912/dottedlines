@@ -123,3 +123,43 @@ about = "You have none. Pay for its start in {city}, and it builds and grows on 
 source = "military"
 name = "Your forces are dear"
 about = "They take {n} what comes in. Fewer units with better equipment cost less than many old ones, and factories let you raise more when you need them"
+
+[base]
+source = "military"
+name = "A {what} near {city}"
+about = "No base lies within {n} km of it, so nothing would reach it in time. Units from a base there also guard the towns around"
+
+[escort]
+source = "trade"
+name = "Escort for {a} to {b}"
+about = "Merchants were attacked on this route and nobody guards it. Your nearest warship can sail along with them, which makes them much harder to hit"
+
+[warship]
+source = "trade"
+name = "A warship for {a} to {b}"
+about = "Merchants were attacked on this route and you have no free warship. A corvette is enough against raiders, and it can guard other routes later"
+
+[study]
+source = "works"
+name = "Study {tech}"
+about = "It helps the whole nation: {n}. Of all you could study now, it brings the most for its price"
+
+[found]
+source = "taxes"
+name = "Found another city"
+about = "There is good land of yours that no city works. A village costs little, and in a few years it pays taxes and buys goods like the others"
+
+[bank]
+source = "firms"
+name = "Open a bank in {city}"
+about = "Banks serve {n}% of your people. The more they serve, the readier companies are to build and hire"
+
+[relief]
+source = "taxes"
+name = "Lower the taxes in {city}"
+about = "People there are unhappy, and taxes are a large part of it. At {n}% of the national rates they calm down and the city grows again"
+
+[sales]
+source = "taxes"
+name = "A sales tax of {n}%"
+about = "You spend more than you get, and people can bear a little more. A low tax on all they buy is felt less than a higher one on what they earn"

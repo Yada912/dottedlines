@@ -73,6 +73,10 @@ pub enum Role {
     Airport,
     /// Speeds up research.
     Research,
+    /// Sells to people in its city.
+    Shops,
+    /// Lends to companies.
+    Bank,
     /// Helps to run its province, or the whole nation from the capital.
     Government,
     /// Raises and supports units.
@@ -125,6 +129,8 @@ pub struct BuildingKind {
     pub jobs: f64,
     /// What a company gets from customers, per day and size level.
     pub earns: f64,
+    /// Thousand people each size level can serve. Zero if that doesn't matter.
+    pub customers: f64,
     pub facilities_comfort: f64,
     /// Units per size level.
     pub supports: u32,
@@ -201,6 +207,9 @@ pub struct Rules {
     pub trade: TradeRules,
     pub market: crate::market::MarketRules,
     pub firms: crate::firms::FirmRules,
+    pub taxes: crate::taxes::TaxRules,
+    #[serde(default)]
+    pub levy: Vec<crate::taxes::Levy>,
     pub support: crate::support::SupportRules,
     pub policy: crate::policy::PolicyRules,
     pub plans: crate::plans::PlanRules,
@@ -208,6 +217,9 @@ pub struct Rules {
     pub diplomacy: crate::diplomacy::DiplomacyRules,
     #[serde(default)]
     pub focus: Vec<crate::govern::Focus>,
+    #[serde(default)]
+    pub aim: Vec<crate::autopilot::Aim>,
+    pub staff: crate::staff::StaffRules,
     pub road: RoadRules,
     pub ai: AiRules,
     pub war: WarRules,
@@ -295,7 +307,6 @@ pub struct Rank {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TradeRules {
     pub min_profit: f64,
-    pub tariff: f64,
     pub cost_per_1000km: f64,
     pub foreign_partners: usize,
     pub own_partners: usize,
@@ -767,6 +778,8 @@ struct RawBuilding {
     #[serde(default)]
     earns: f64,
     #[serde(default)]
+    customers: f64,
+    #[serde(default)]
     vehicles_per_size: u32,
     #[serde(default)]
     facilities_comfort: f64,
@@ -1149,6 +1162,7 @@ impl Content {
                 bigger: bigger.collect::<Result<_, _>>()?,
                 jobs: b.jobs,
                 earns: b.earns,
+                customers: b.customers,
                 vehicles_per_size: b.vehicles_per_size,
                 facilities_comfort: b.facilities_comfort,
                 supports: b.supports,

@@ -59,7 +59,11 @@ impl Play {
         section(ui, "Company tax");
         let n = &self.game.nations[PLAYER as usize];
         let (mut tax, trust, last) = (n.firm_tax, n.firm_trust, n.last_month.firms);
-        let most = self.game.content.rules.firms.most_tax;
+        let levies = &self.game.content.rules.levy;
+        let most = self
+            .game
+            .levy_on(dl_sim::taxes::Base::Profit)
+            .map_or(0.0, |i| levies[i].most);
         ui.horizontal(|ui| {
             label(ui, 82.0, "Tax on profit");
             ui.spacing_mut().slider_width = 118.0;

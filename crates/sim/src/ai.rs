@@ -3,7 +3,7 @@
 use crate::game::*;
 use crate::grid::NONE;
 use crate::plans::{By, Planned};
-use crate::policy::{ECONOMY, INDUSTRY, LAND};
+use crate::policy::{ECONOMY, INDUSTRY, LAND, SAFETY};
 
 impl Game {
     /// How good a place is for a city: its land, a coast and a river.
@@ -74,8 +74,24 @@ impl Game {
     pub(crate) fn think(&mut self) {
         for i in 0..self.nations.len() {
             let n = &self.nations[i];
-            let every = self.level(i as u8).think_days.max(1);
-            if n.ai && n.started && !n.fallen && (self.day() + i as u64).is_multiple_of(every) {
+            let mut every = self.level(i as u8).think_days.max(1);
+            let alone = !n.ai && n.policy.autopilot();
+            if alone {
+                // The rest of the days belong to the forces.
+                let grows = 1.0 - n.policy.share(SAFETY) * (self.day() > 400) as u8 as f64;
+                if (self.day() * 7 % 10) as f64 >= grows * 10.0 {
+                    continue;
+                }
+                every = 1;
+                if self.is_weak(i as u8) {
+                    continue;
+                }
+            }
+            if (n.ai || alone)
+                && n.started
+                && !n.fallen
+                && (self.day() + i as u64).is_multiple_of(every)
+            {
                 // Rich nations get more done.
                 for _ in 0..4 {
                     self.think_for(i as u8);

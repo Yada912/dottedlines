@@ -328,7 +328,10 @@ impl Play {
             }
             Tool::Province(c) => {
                 let name = self.game.cities[c as usize].name.clone();
-                say(ui, &format!("Paint your land into {name}'s province"));
+                say(
+                    ui,
+                    &format!("Paint your land into {name}'s province. Cities on it come along"),
+                );
                 if ui.button("Automatic borders").clicked() {
                     self.send(Command::ResetProvince { city: c });
                 }

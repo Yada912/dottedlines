@@ -338,6 +338,8 @@ impl Game {
             security: 0.3,
             happiness: 0.6,
             crime: 0.1,
+            local: 1.0,
+            dues: Vec::new(),
             damage: 0.0,
             support: 0.0,
             linked: 0.0,
@@ -395,6 +397,7 @@ impl Game {
         if !self.nations[nation as usize].ai && self.can_share(id, host).is_ok() {
             self.cities[id as usize].seat = self.cities[host as usize].seat;
         }
+        self.free_land_around(id);
         self.supply_vehicles(id);
         self.nations[nation as usize].borders_stale = true;
         self.refresh_borders();
@@ -402,12 +405,85 @@ impl Game {
         Ok(())
     }
 
+    /// Lets a new city have the land around it that was painted for another, so
+    /// that it does not stand inside a province it is no part of.
+    fn free_land_around(&mut self, city: u32) {
+        let grid = &self.world.grid;
+        let (cell, owner) = (
+            self.cities[city as usize].cell,
+            self.cities[city as usize].owner,
+        );
+        for c in grid.within(cell, 6) {
+            let i = c as usize;
+            if self.owner[i] != owner || !self.painted[i] {
+                continue;
+            }
+            let other = self.cities.get(self.province[i] as usize).map(|x| x.cell);
+            if other.is_none_or(|x| grid.dist(cell, c) <= grid.dist(x, c)) {
+                self.painted[i] = false;
+            }
+        }
+    }
+
+    /// Cities of other provinces that come along when these cells are painted into
+    /// the province of `city`: those painted over, and those left with no other
+    /// neighbours.
+    pub fn taken_in(&self, city: u32, cells: &[u32]) -> Vec<u32> {
+        let seat = self.cities[city as usize].seat;
+        let owner = self.cities[city as usize].owner;
+        let ours = |c: u32| cells.contains(&c) || self.seat_of(c) == Some(seat);
+        let near = |c: u32| self.world.grid.near(c).filter(|&n| n != NONE);
+        let inside = |c: &City| {
+            let land = |n: &u32| self.owner[*n as usize] == owner;
+            cells.contains(&c.cell)
+                || near(c.cell).any(|n| cells.contains(&n)) && near(c.cell).filter(land).all(ours)
+        };
+        (0..self.cities.len() as u32)
+            .filter(|&i| {
+                let c = &self.cities[i as usize];
+                c.owner == owner && c.seat != seat && inside(c)
+            })
+            .collect()
+    }
+
+    /// Whether these cells can go to a province, with the cities on them.
+    pub fn can_paint(&self, city: u32, cells: &[u32]) -> Done {
+        let all = self.taken_in(city, cells);
+        let have = self.province_cities(self.cities[city as usize].seat).len();
+        let most = self.content.rules.province.cities as usize;
+        if all.is_empty() || have + all.len() <= most {
+            return Ok(());
+        }
+        let names: Vec<&str> = all
+            .iter()
+            .map(|&c| self.cities[c as usize].name.as_str())
+            .collect();
+        Err(format!(
+            "These borders take in {}. That makes {} cities, and a province holds {most} at most",
+            names.join(" and "),
+            have + all.len()
+        ))
+    }
+
     pub(crate) fn paint(&mut self, nation: u8, city: u32, cells: &[u32]) -> Done {
         self.own_city(nation, city)?;
         for &c in cells {
             self.valid(c)?;
+        }
+        self.can_paint(city, cells)?;
+        let joined = self.taken_in(city, cells);
+        for &c in &joined {
+            self.leave_province(c);
+        }
+        let seat = self.cities[city as usize].seat;
+        for &c in &joined {
+            self.cities[c as usize].seat = seat;
+        }
+        for &c in cells {
+            // Cities that come along go on working their own land.
+            let theirs = joined.contains(&self.province[c as usize]);
             let holds_city = self.cities.iter().any(|x| x.cell == c);
-            if self.owner[c as usize] == nation && !holds_city {
+            if self.owner[c as usize] == nation && !holds_city && !theirs {
                 self.painted[c as usize] = true;
                 self.province[c as usize] = city;
             }

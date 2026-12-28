@@ -226,7 +226,15 @@ Maps can have 400 to 1,500,000 cells. The built-in sizes run from 16,000 to
 port or airport they keep vehicles at, their names and how often they are founded.
 What they earn and how tax, trust and wars change their plans is in `[firms]` of
 `rules.toml`. `price` in `vehicles.toml` is what a company pays for a vehicle, and
-`earns` in `buildings.toml` what its customers bring in a day.
+`earns` in `buildings.toml` what its customers bring in a day. With `customers` a building
+serves that many thousand people per size level, like shops and banks do.
+`people` and `prosper` in `[firms]` decide how many companies a nation has room for.
+
+## Taxes
+
+Each `[[levy]]` in `rules.toml` is a national tax: what it is `on`, its first and highest rate,
+and what it takes from mood, wealth, growth, companies, trade and trust. `[taxes]` holds what
+the game thinks people can bear.
 
 ## Government
 
@@ -239,6 +247,10 @@ help their province, or every province with `nationwide = true`.
 
 `[support]` in `rules.toml` holds what the state can do for companies: the largest grant,
 what loans cost and how much of a company the state may own.
+
+Each `[[aim]]` is a focus for the autopilot: its priorities, how happy taxes leave people, which
+forces and technologies it likes, and how it fights. Add your own and it shows up on the
+Nation screen. `[staff]` holds when a sea route is dangerous and how ships guard it.
 
 ## Tips
 

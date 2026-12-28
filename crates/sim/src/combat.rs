@@ -474,10 +474,14 @@ impl Game {
         };
         let (from, owner) = (u.pos, u.owner);
         let cell = path[(at as usize).min(path.len() - 1)];
-        let p = w.hit * self.crew(u).hit * 0.6;
+        let goal = self.world.grid.pos[cell as usize];
+        let mut p = w.hit * self.crew(u).hit * 0.6;
+        // Escorts lay smoke, jam and get in the way.
+        if self.is_covered(self.vehicles[v].owner, goal) {
+            p *= self.content.rules.staff.cover;
+        }
         self.spend(i, slot);
         let hit = (self.rng.f32() as f64) < p;
-        let goal = self.world.grid.pos[cell as usize];
         self.show(
             from,
             goal,
@@ -487,6 +491,7 @@ impl Game {
         if !hit {
             return;
         }
+        self.mark_danger(&path);
         let ship = self.vehicles.remove(v);
         if let (Some(c), true) = (&ship.cargo, to != NONE) {
             let stock = &mut self.cities[to as usize].incoming[c.good];

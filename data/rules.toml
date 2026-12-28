@@ -48,7 +48,6 @@ ranks = [
 
 [trade]
 min_profit = 12.0              # vehicles wait instead of sailing for less
-tariff = 0.10                  # share of a foreign sale paid to the host nation
 cost_per_1000km = 6.0
 foreign_partners = 3           # nearest foreign ports a new port links to
 own_partners = 6
@@ -63,6 +62,7 @@ power_trade = 0.35             # and when a lot of goods pass through
 power_roads = 0.18             # and in the middle of a web of railways
 power_visitors = 0.12          # and when many people fly in
 power_tax = 0.7                # taken by a tax of 100%
+power_firms = 0.2              # added when companies give work to everyone
 power_crime = 0.4
 trade_per_1000 = 8.0           # daily money in goods that counts as a lot
 travel = 0.25                  # people per 1,000 who want to fly, each day
@@ -136,6 +136,88 @@ about = "Bases and units first, raised faster"
 weights = [0.7, 0.8, 0.8, 2.4]
 units = 0.3
 wealth = -0.05
+
+# What the whole nation is after when it runs by itself. `weights` are the
+# priorities the government starts with, `mood` is the happiness its taxes leave
+# people with, `forces` how much it likes army, navy and air force, `study` the
+# branches of technology that come first, `attack` the share of its forces that
+# attack in a war and `war` how eager it is to start one (it never does without).
+[[aim]]
+name = "Balance"
+about = "A bit of everything"
+weights = [0.5, 0.5, 0.5, 0.5]
+mood = 0.62
+forces = [1.0, 1.0, 1.0]
+attack = 0.66
+
+[[aim]]
+name = "Prosperity"
+about = "Rich and happy cities, much trade and low taxes"
+weights = [1.0, 0.6, 0.35, 0.25]
+mood = 0.72
+forces = [0.75, 1.25, 1.0]
+study = ["industry", "sea"]
+attack = 0.5
+
+[[aim]]
+name = "Industry"
+about = "Mines and factories first, and what they need"
+weights = [0.6, 1.0, 0.5, 0.3]
+mood = 0.6
+forces = [1.0, 1.0, 1.0]
+study = ["industry"]
+attack = 0.6
+
+[[aim]]
+name = "Expansion"
+about = "New villages and as much land as it can hold"
+weights = [0.5, 0.45, 1.0, 0.3]
+mood = 0.62
+forces = [1.25, 1.0, 0.75]
+attack = 0.66
+
+[[aim]]
+name = "Fortress"
+about = "Strong defences at home. It attacks nobody"
+weights = [0.5, 0.5, 0.3, 1.0]
+mood = 0.6
+forces = [1.25, 0.75, 1.25]
+study = ["land", "sensors", "missiles"]
+attack = 0.0
+
+[[aim]]
+name = "Sea power"
+about = "Trade across the seas and a navy that guards it"
+weights = [0.8, 0.4, 0.3, 0.8]
+mood = 0.62
+forces = [0.5, 2.0, 0.75]
+study = ["sea", "sensors"]
+attack = 0.6
+
+[[aim]]
+name = "Conquest"
+about = "Forces first. It may start wars with weaker nations"
+weights = [0.4, 0.6, 0.4, 1.0]
+mood = 0.55
+forces = [1.5, 1.0, 1.25]
+study = ["land", "air", "missiles"]
+attack = 0.8
+war = 1.0
+
+# The high command leads units that have no orders of their own.
+[staff]
+near_km = 600                  # enemies this close make a sea route dangerous
+seen = 0.25                    # danger a day from each enemy seen there
+sunk = 1.5                     # and from each merchant that is sunk
+enemy = 0.5                    # an enemy port near a route keeps it at this
+risky = 0.4                    # from here on a route counts as dangerous
+fade = 0.9                     # danger left after a day
+guards = 2                     # most ships for one route
+home = 0.34                    # share of the ships that stay near their ports
+cover = 0.35                   # chance to hit a merchant with a warship beside it
+cover_km = 150
+area_km = 900                  # provinces this close to the capital are its home area
+moves = 3                      # units sent off at once
 
 [diplomacy]
 deal_tariff = 0.25             # of the usual tariff, under a trade deal
@@ -237,6 +319,12 @@ most = 60                      # plans of your own
 # How a government that runs the nation by itself spends its money.
 fade = 0.75                    # what it spent counts this much less each month
 pace = 1.0                     # share of the free treasury it may use in a month
+quick = 6.0                    # the same on autopilot, where nobody else spends,
+rounds = 3                     # and how many things it decides in a day
+settle_days = 400              # on autopilot land comes first until then
+core = 4                       # and before that it saves for this many cities
+enough = 0.8                   # and later it arms until it is this strong, against
+                               # what others have on average
 patience = 4.0                 # months of income it saves for one thing
 cells = 70                     # land it wants for each city in a province
 claim = 150                    # it saves at least this much for a bit of new land
@@ -254,11 +342,12 @@ thrive = 0.12                  # yearly profit on what they own that makes them 
 skill = 1.25                   # private mines and factories make this much more
 price = 0.85                   # they build for less
 days = 0.6                     # and in less time
-tax = 0.25                     # on their profit, until the player changes it
-most_tax = 0.8
-first = 0.7                    # chance each month of a new company, if all is well
-people = 220                   # thousand people for each company
-most = 10                      # companies in a nation
+first = 0.7                    # chance of a new company each time people try
+founders = 400                 # thousand people for each try more than one a month
+people = 130                   # thousand people for each company
+prosper = 1.5                  # times how much richer than usual people are: more
+                               # room for companies in rich nations, less in poor ones
+most = 40                      # companies in a nation
 reserve = 0.5                  # months of costs they keep aside
 bankrupt = -900                # they close with less money than this
 ships = 2                      # private ones for each size level of a port
@@ -274,8 +363,70 @@ eager_tax = 1.25               # taken by a tax of 100%
 eager_trust = 0.9              # taken when all trust is lost
 eager_wealth = 0.3             # added when people have twice the usual wealth
 eager_war = 0.1                # taken by each war, up to three
+eager_banks = 0.15             # added when banks serve everyone
 lab_days = 0.07                # research speed from each size level of a research
 lab_money = 0.05               # centre, and share of the price private ones pay
+
+# Taxes of the whole nation. `on` says what a tax is taken from:
+#   wages     what people earn; a city finds its own rate unless the nation sets one
+#   goods     what they buy
+#   property  homes and private works, a year
+#   profit    what companies earn
+#   visitors  what foreign merchants sell in your cities
+# `rate` is where it starts and `most` the highest. The rest is what a tax of 100%
+# takes: mood and wealth of people, growth of cities, eagerness of companies, trade
+# with visitors, and trust of other nations.
+[[levy]]
+name = "Income tax"
+about = "Taken from what people earn. Left alone, every city finds the rate its people can bear"
+on = "wages"
+rate = 0.2
+most = 0.6
+
+[[levy]]
+name = "Sales tax"
+about = "Taken from all that people buy. Rich cities with full shops bring the most"
+on = "goods"
+rate = 0.0
+most = 0.3
+mood = 0.5
+wealth = 0.6
+
+[[levy]]
+name = "Property tax"
+about = "Taken each year from homes and from what companies have built. It slows building, not work"
+on = "property"
+rate = 0.0
+most = 0.1
+mood = 1.0
+growth = 5.0
+eager = 2.5
+
+[[levy]]
+name = "Company tax"
+about = "Taken from the profit of companies. The less you take, the faster they build and the more are founded"
+on = "profit"
+rate = 0.25
+most = 0.8
+trade = 0.6
+
+[[levy]]
+name = "Tariffs"
+about = "Taken from what foreign merchants sell here. High ones keep them away and annoy their nations"
+on = "visitors"
+rate = 0.1
+most = 0.5
+trade = 1.6
+trust = 60
+
+[taxes]
+goods = 0.5                    # money each 1,000 people spend a day in good shops
+homes = 45                     # worth of the homes of 1,000 people
+most_local = 1.5               # largest share of the national rates a city can pay
+step = 0.2                     # by which the game suggests to change a share
+content = 0.62                 # a city this happy can pay more
+unhappy = 0.5                  # and below this it needs relief
+most_sales = 0.1               # the highest sales tax a government picks by itself
 
 # What the state can do for companies.
 [support]
@@ -514,7 +665,7 @@ reach_km = 90
 
 # Provinces: how many cities can share one, and the plans that run them.
 [province]
-cities = 3
+cities = 4                     # that can share one
 share_km = 600                 # cities further apart can't share
 budget = 800                   # a month, until the player changes it
 cells = 80                     # the size it grows to, until the player changes it

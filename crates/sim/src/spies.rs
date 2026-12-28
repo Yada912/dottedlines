@@ -1,6 +1,7 @@
 //! Espionage: networks in other nations, operations, and what nations think of
 //! each other when they find out.
 
+use crate::autopilot::SPYING;
 use crate::content::Domain;
 use crate::game::*;
 use serde::{Deserialize, Serialize};
@@ -542,7 +543,7 @@ impl Game {
         for me in 0..self.nations.len() as u8 {
             let n = &self.nations[me as usize];
             let turn = (self.day() + me as u64 * 3).is_multiple_of(15);
-            if !turn || !n.ai || !n.started || n.fallen || self.day() < 300 {
+            if !turn || !self.runs(me, SPYING) || !n.started || n.fallen || self.day() < 300 {
                 continue;
             }
             let (money, month) = (n.money, n.last_month.running());

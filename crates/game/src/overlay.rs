@@ -98,6 +98,9 @@ pub fn route_lines(
     lines
 }
 
+/// Planned things shown beside a city.
+const MOST_SIGNS: usize = 6;
+
 impl Play {
     /// Draws the overlay and notes where everything clickable is.
     pub fn draw_overlay(&mut self, painter: &Painter) {
@@ -260,6 +263,7 @@ impl Play {
                 (_, true) => WARN,
                 (true, _) => Color32::from_rgb(196, 184, 150).gamma_multiply(0.75),
                 _ if air => Color32::WHITE.gamma_multiply(0.10),
+                _ if g.is_risky(l) => BAD.gamma_multiply(0.7),
                 (false, _) => ACCENT.gamma_multiply(0.24),
             };
             let color = if l.open {
@@ -402,9 +406,11 @@ impl Play {
                 .expect("populations are numbers")
         });
         self.chips.clear();
+        self.coming.clear();
         let dark = self.daylight().dark;
         for i in order {
             let stacked = self.draw_structures(painter, i, size);
+            let stacked = stacked + self.draw_coming(painter, i, size, stacked);
             let c = &self.game.cities[i];
             let color = rgb(self.game.nations[c.owner as usize].color);
             let light = color.lerp_to_gamma(Color32::WHITE, 0.35);
@@ -562,6 +568,105 @@ impl Play {
         under
     }
 
+    /// Under the buildings of a city: what is planned there, dashed, and units
+    /// being raised. Returns the height of the row.
+    fn draw_coming(&mut self, painter: &Painter, i: usize, size: f32, above: f32) -> f32 {
+        let g = &self.game;
+        let c = &g.cities[i];
+        if c.owner != PLAYER || size < 8.5 || !self.show_plans {
+            return 0.0;
+        }
+        let Some(home) = self.in_view(c.pos) else {
+            return 0.0;
+        };
+        enum Sign<'a> {
+            Building(&'a dl_sim::content::Icon),
+            Unit(dl_sim::content::Class),
+        }
+        // What it is, how far it is, whether it has begun, and words for it.
+        let mut all: Vec<(Sign, f32, bool, String)> = Vec::new();
+        for j in g.jobs.iter().filter(|j| j.city == i as u32) {
+            let k = g.standard(PLAYER, j.design);
+            let done = (j.done / k.build_days.max(0.1)).clamp(0.0, 1.0) as f32;
+            let text = format!("{}, {:.0}% ready", k.name, done * 100.0);
+            all.push((Sign::Unit(k.class), done, true, text));
+        }
+        for p in &g.nations[PLAYER as usize].queue {
+            let saved = (p.saved / p.cost.max(1.0)).clamp(0.0, 1.0) as f32;
+            let text = format!("Planned: {}, {:.0}% paid", p.text, saved * 100.0);
+            let sign = match p.command {
+                Command::Build { city, kind, .. } if city == i as u32 => {
+                    // Those away from the city show where they will stand.
+                    if p.cell.is_some_and(|x| x != c.cell) {
+                        continue;
+                    }
+                    Sign::Building(&g.content.buildings[kind].icon)
+                }
+                Command::Upgrade { city, slot, .. } if city == i as u32 => {
+                    let Some(b) = c.buildings.get(slot) else {
+                        continue;
+                    };
+                    Sign::Building(&g.content.buildings[b.kind].icon)
+                }
+                Command::Raise {
+                    city,
+                    kind,
+                    cell: None,
+                    ..
+                } if city == i as u32 => Sign::Unit(g.standard(PLAYER, kind).class),
+                _ => continue,
+            };
+            all.push((sign, saved, false, text));
+        }
+        if all.is_empty() {
+            return 0.0;
+        }
+        let more = all.len().saturating_sub(MOST_SIGNS);
+        all.truncate(MOST_SIGNS);
+        let r = (size * 0.24).clamp(5.5, 8.0);
+        let wide = r * 2.0 + 3.0;
+        let level = c.buildings[0].size as f32;
+        let mut at = home;
+        at.y += city_radius(level, size) + above + r + 6.0;
+        at.x -= wide * (all.len() as f32 - 1.0) / 2.0;
+        let mut shown = Vec::new();
+        for (sign, done, begun, text) in all {
+            let body = Rect::from_center_size(at, Vec2::splat(r * 2.0));
+            painter.rect_filled(body, 2.0, BACK.gamma_multiply(0.8));
+            let color = if begun { ACCENT } else { WARN };
+            let edge = Stroke::new(1.0, color);
+            if begun {
+                painter.rect_stroke(body, 2.0, edge, StrokeKind::Inside);
+            } else {
+                let [a, b, c, d] = [
+                    body.left_top(),
+                    body.right_top(),
+                    body.right_bottom(),
+                    body.left_bottom(),
+                ];
+                painter.extend(Shape::dashed_line(&[a, b, c, d, a], edge, 3.0, 2.0));
+            }
+            // How much of it is done or paid.
+            let low = body.left_bottom() - vec2(0.0, 2.0);
+            let bar = Rect::from_min_size(low, vec2(body.width() * done, 2.0));
+            painter.rect_filled(bar, 0.0, color);
+            let ink = TEXT.gamma_multiply(if begun { 1.0 } else { 0.75 });
+            match sign {
+                Sign::Building(sign) => structure(painter, at, r * 0.6, sign, ink),
+                Sign::Unit(class) => icon(painter, at, r * 0.6, Some(class), ink),
+            }
+            shown.push((at, r, text));
+            at.x += wide;
+        }
+        if more > 0 {
+            let font = FontId::proportional(10.0);
+            let at = at - vec2(r * 0.6, 0.0);
+            painter.text(at, Align2::LEFT_CENTER, format!("+{more}"), font, WARN);
+        }
+        self.coming.extend(shown);
+        r * 2.0 + 5.0
+    }
+
     /// The exact ends of a route: the structures it links.
     fn ends(&self, path: &[u32]) -> [Vec3; 2] {
         let end = |c: u32, next: u32| match self.game.world.is_water(next) {
@@ -600,11 +705,47 @@ impl Play {
     }
 
     /// What is about to be placed, under the pointer.
+    /// Beside the pointer while borders are drawn: the cities they take in, or
+    /// why they can't.
+    fn border_note(&self, p: &Painter, at: Pos2, city: u32) {
+        let g = &self.game;
+        let taken = g.taken_in(city, &self.painting);
+        if taken.is_empty() {
+            return;
+        }
+        let have = g.province_cities(g.cities[city as usize].seat).len() + taken.len();
+        let most = g.content.rules.province.cities;
+        let names: Vec<&str> = taken
+            .iter()
+            .map(|&c| g.cities[c as usize].name.as_str())
+            .collect();
+        let ok = g.can_paint(city, &self.painting).is_ok();
+        let mut text = format!("Takes in {}", names.join(", "));
+        text += &match ok {
+            true => format!("\n{have} of {most} cities"),
+            false => format!("\n{have} cities, but {most} is the most. This won't work"),
+        };
+        let color = if ok { GOOD } else { BAD };
+        let text = p.layout(text, FontId::proportional(12.5), color, 320.0);
+        let body = Rect::from_min_size(at + vec2(18.0, 14.0), text.size()).expand(6.0);
+        p.rect(body, 2.0, BACK, Stroke::new(1.0, color), StrokeKind::Inside);
+        p.galley(body.min + vec2(6.0, 6.0), text, color);
+        for &c in &taken {
+            if let Some(q) = self.on_screen(g.cities[c as usize].cell) {
+                p.circle_stroke(q, 15.0, Stroke::new(2.0, color));
+            }
+        }
+    }
+
     fn draw_ghost(&self, painter: &Painter, size: f32) {
         let Some((cell, at, on)) = self.aim() else {
             return;
         };
         let Some(p) = self.in_view(at) else { return };
+        if let Tool::Province(city) = self.tool {
+            self.border_note(painter, p, city);
+            return;
+        }
         let r = (size * 0.3).clamp(8.0, 11.0);
         let body = Rect::from_center_size(p, Vec2::splat(r * 2.0));
         let frame = |ok: bool| {
@@ -673,6 +814,9 @@ impl Play {
     /// What will be where. Of other nations only the place shows, on land that
     /// has been seen.
     fn draw_plans(&self, painter: &Painter, size: f32) {
+        if !self.show_plans {
+            return;
+        }
         let r = (size * 0.3).clamp(7.0, 10.0);
         let dashes = |p: Pos2, r: f32, color: Color32| {
             let ring: Vec<Pos2> = (0..=24)

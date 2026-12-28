@@ -94,7 +94,7 @@ impl Game {
         let guards = c.population * self.content.rules.city.security_cost * c.security;
         let mut works = 0.0;
         for b in c.buildings.iter().filter(|b| b.firm.is_none()) {
-            works += self.guess_sales(&c, b) - self.upkeep(b);
+            works += self.guess_sales(&c, b) + self.custom(&c, b) - self.upkeep(b);
         }
         Outlook {
             income: (self.tax_income(&c) + works - guards) * 30.0,
@@ -185,6 +185,7 @@ impl Game {
             }
         }
         self.firm_tips(me, &mut add);
+        self.wide_tips(me, &mut add);
         add(self.deal_tip(me));
         let l = &self.nations[me as usize].last_month;
         let income = l.running() - l.military;
@@ -201,7 +202,7 @@ impl Game {
     }
 
     /// Fills in the words of a tip. A mod may have taken it out.
-    fn tip(
+    pub(crate) fn tip(
         &self,
         id: &str,
         cell: u32,

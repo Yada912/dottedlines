@@ -122,6 +122,7 @@ impl Game {
                 built: 1.0,
                 level: 0,
                 rise: None,
+                danger: 0.0,
             });
         }
     }
@@ -264,6 +265,7 @@ impl Game {
                 built: 0.0,
                 level,
                 rise: None,
+                danger: 0.0,
             });
         } else {
             self.tracks.push(Track {
@@ -542,6 +544,7 @@ impl Game {
             built: 0.0,
             level: 0,
             rise: None,
+            danger: 0.0,
         });
         let (from, to) = (&self.cities[a as usize].name, &self.cities[b as usize].name);
         let text = format!("Building a road from {from} to {to}");

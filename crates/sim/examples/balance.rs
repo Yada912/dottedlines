@@ -1,7 +1,7 @@
 //! Plays a game between AI nations without graphics and prints how it goes.
 //! Use it to check the effect of changes to the data files:
 //!
-//!     cargo run --release -p dl-sim --example balance -- [years] [seed] [map name]
+//!     cargo run --release -p dl-sim --example balance -- [years] [seed] [map name or -] [aim]
 
 use dl_sim::game::{HOURS_PER_DAY, PLAYER, Place};
 use dl_sim::worldgen::MapSpec;
@@ -14,7 +14,7 @@ fn main() -> Result<(), String> {
     let years: u64 = args.first().and_then(|a| a.parse().ok()).unwrap_or(5);
     let seed: u64 = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(1);
     let content = Content::load(Path::new("."))?;
-    let map = args.get(2).map(|name| {
+    let map = args.get(2).filter(|m| *m != "-").map(|name| {
         let found = content.maps.iter().find(|m| m.name == *name);
         found.ok_or_else(|| format!("No map called {name}"))
     });
@@ -45,7 +45,23 @@ fn main() -> Result<(), String> {
     let cell = game.suggest_start().ok_or("No place to start")?;
     game.nations[PLAYER as usize].ai = false;
     game.apply(PLAYER, Command::Start { cell })?;
-    game.nations[PLAYER as usize].ai = true;
+    // With the name of an aim, the first nation is a player's on autopilot.
+    match args.get(3) {
+        Some(name) => {
+            let aims = &game.content.rules.aim;
+            let aim = aims.iter().position(|a| a.name == *name);
+            let policy = dl_sim::policy::Policy {
+                aim: aim.ok_or_else(|| format!("No aim called {name}"))?,
+                ..Default::default()
+            };
+            let policy = policy.with_autopilot(true);
+            game.apply(PLAYER, Command::SetPolicy { policy })?;
+            // The first aim is the one every nation starts with.
+            let weights = game.content.rules.aim[policy.aim].weights;
+            game.nations[PLAYER as usize].policy.weights = weights;
+        }
+        None => game.nations[PLAYER as usize].ai = true,
+    }
 
     let clock = Instant::now();
     for day in 1..=years * 365 {

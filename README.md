@@ -35,6 +35,8 @@ On Linux you also need the usual X11 or Wayland libraries and OpenGL.
 | V, T | Patrol, strike a place |
 | L | Technology, unit designs and divisions |
 | I | Spies: networks, espionage and sabotage |
+| Y | Nation: autopilot, focus and national taxes |
+| U | Military: areas of operation, army, navy and air force |
 | K | Weather: clouds, temperature, rain and sea ice |
 | R, B | Radar and jammers on or off, show radar reach |
 | F5, F9 | Quick save, quick load |
@@ -121,6 +123,18 @@ province, or turn off automatic roads.
 - **Focus:** each province can put minerals, industry, trade, people or defence first and
   still follow the nation in part. Click its land to see what it builds side by side, what
   comes next, and how far it strays from national policy.
+- **Autopilot:** the Nation screen (Y) runs everything by a focus you pick: balance,
+  prosperity, industry, expansion, fortress, sea power or conquest. It builds, settles, sets
+  taxes, studies, raises units, trades and signs treaties, and writes down what it decided.
+  Each part can be switched off, and what you order yourself is left alone.
+- **National taxes:** income, sales and property tax, company tax and tariffs, on the second
+  page of that screen. Trying a rate shows what it does to money, happiness, wealth, work,
+  crime, growth and companies. Cities that are unhappy or could pay more are listed.
+- **Military:** a screen (U) sorts provinces into areas of operation. In each area the army,
+  navy and air force have a number of units and a way to operate. Warships escort merchants
+  on dangerous routes and patrol the others by themselves.
+- **Planned things** show on the map: land that will be claimed is hatched, and signs beside a
+  city show its planned buildings and the units on their way.
 - **Diplomacy:** a screen (O) shows what you earn from each nation, what state it is in and
   how much it trusts you. Talks, aid, trade deals, pacts and alliances calm things down;
   expelled spies, embargoes and ultimatums put pressure on. Allies join your wars, and

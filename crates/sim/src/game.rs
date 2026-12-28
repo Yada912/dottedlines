@@ -14,6 +14,7 @@ use crate::policy::{Agenda, Policy};
 use crate::province::Plan;
 use crate::sense::Contact;
 use crate::spies::{Agency, Mark};
+use crate::staff::Area;
 use crate::support::{Fund, Support};
 use crate::tech::{First, Model, Science};
 use crate::units::{Behaviour, Job, Order, STEPS_PER_HOUR, Unit};
@@ -133,12 +134,20 @@ pub struct Nation {
     pub auto_roads: bool,
     /// The share of their profit that companies pay.
     pub firm_tax: f64,
+    /// The national rates, one per entry in `[[levy]]`.
+    pub levies: Vec<f64>,
+    /// All cities pay the same tax on wages, instead of finding their own.
+    pub one_rate: bool,
     /// 0 to 1. Falls when the state takes what is theirs.
     pub firm_trust: f64,
     /// What the state does for companies.
     pub support: Support,
     pub policy: Policy,
     pub agenda: Agenda,
+    /// Areas of operations, the home area first, and whether provinces are
+    /// sorted into them by themselves.
+    pub areas: Vec<Area>,
+    pub auto_areas: bool,
     /// What it has decided on, in order, and how many of them collect money
     /// side by side.
     pub queue: Vec<Planned>,
@@ -229,6 +238,10 @@ pub struct City {
     pub waiting: f64,
     /// Tax and security look after themselves.
     pub auto: bool,
+    /// The share of the national rates people here pay, where 1 is all.
+    pub local: f64,
+    /// What they pay by it, one per entry in `[[levy]]`.
+    pub dues: Vec<f64>,
     /// The first is always the city centre.
     pub buildings: Vec<Building>,
     // One entry per good:
@@ -349,6 +362,8 @@ pub struct Lane {
     pub level: u8,
     /// Progress on the next level, 0 to 1.
     pub rise: Option<Rise>,
+    /// How dangerous enemies make a sea route. It fades with time.
+    pub danger: f32,
 }
 
 /// A road to somewhere that is not a city.
@@ -630,6 +645,20 @@ pub enum Command {
     GuardProvince {
         city: u32,
     },
+    /// A national rate. Setting the one on wages gives all cities that rate.
+    SetLevy {
+        levy: usize,
+        rate: f64,
+    },
+    /// Whether all cities pay the same tax on wages.
+    SetOneRate {
+        on: bool,
+    },
+    /// The share of the national rates a city pays.
+    SetLocalTax {
+        city: u32,
+        local: f64,
+    },
     SetFirmTax {
         tax: f64,
     },
@@ -659,6 +688,26 @@ pub enum Command {
         pay: bool,
     },
     /// Sells or leases something to the company that can pay best.
+    /// Changes an area of operations, or makes one if its id is new.
+    SetArea {
+        area: Area,
+    },
+    DropArea {
+        id: u32,
+    },
+    /// Sorts all provinces into areas by where they lie.
+    SortAreas,
+    /// Puts the province of a city into an area.
+    AssignProvince {
+        city: u32,
+        area: u32,
+    },
+    /// Gives units to an area, or to the one of their base, under the high
+    /// command.
+    AssignUnits {
+        units: Vec<u32>,
+        area: Option<u32>,
+    },
     Privatise {
         asset: Asset,
         lease: bool,
@@ -824,7 +873,13 @@ impl Game {
             this_month: Ledger::default(),
             last_month: Ledger::default(),
             auto_roads: true,
-            firm_tax: content.rules.firms.tax,
+            firm_tax: {
+                let mut all = content.rules.levy.iter();
+                all.find(|l| l.on == crate::taxes::Base::Profit)
+                    .map_or(0.0, |l| l.rate)
+            },
+            levies: content.rules.levy.iter().map(|l| l.rate).collect(),
+            one_rate: false,
             support: Support {
                 budget: content.rules.support.budget,
                 auto: true,
@@ -833,6 +888,8 @@ impl Game {
             firm_trust: 1.0,
             policy: Policy::default(),
             agenda: Agenda::default(),
+            areas: crate::staff::first_areas(),
+            auto_areas: true,
             queue: Vec::new(),
             at_once: content.rules.plans.at_once,
             capital: NONE,
@@ -996,11 +1053,21 @@ impl Game {
                 Ok(())
             }
             Command::SetPolicy { policy } => self.set_policy(nation, policy),
+            Command::SetArea { area } => self.set_area(nation, area),
+            Command::DropArea { id } => self.drop_area(nation, id),
+            Command::SortAreas => self.sort_areas(nation),
+            Command::AssignProvince { city, area } => self.assign_province(nation, city, area),
+            Command::AssignUnits { units, area } => self.assign_units(nation, &units, area),
             Command::GuardProvince { city } => self.guard_province(nation, city),
-            Command::SetFirmTax { tax } => {
-                let most = self.content.rules.firms.most_tax;
-                self.nations[nation as usize].firm_tax = tax.clamp(0.0, most);
+            Command::SetLevy { levy, rate } => self.set_levy(nation, levy, rate),
+            Command::SetOneRate { on } => {
+                self.nations[nation as usize].one_rate = on;
                 Ok(())
+            }
+            Command::SetLocalTax { city, local } => self.set_local(nation, city, local),
+            Command::SetFirmTax { tax } => {
+                let levy = self.levy_on(crate::taxes::Base::Profit);
+                self.set_levy(nation, levy.ok_or("No such tax")?, tax)
             }
             Command::SetSupport {
                 trade,
@@ -1038,10 +1105,12 @@ impl Game {
             }
             Command::Order { units, order, at } => {
                 self.order(nation, &units, order, at)?;
-                // Whoever gets orders is no guard any more.
+                // Whoever gets orders is no guard any more, and the high command
+                // leaves it alone.
                 for u in self.units.iter_mut().filter(|u| units.contains(&u.id)) {
-                    if u.plan.mission == crate::units::Mission::Guard {
-                        u.plan.mission = crate::units::Mission::StandBy;
+                    use crate::units::Mission;
+                    if matches!(u.plan.mission, Mission::Guard | Mission::Command) {
+                        u.plan.mission = Mission::StandBy;
                     }
                 }
                 Ok(())
@@ -1134,6 +1203,7 @@ impl Game {
         self.break_ice();
         self.resupply();
         self.run_defences();
+        self.run_staff();
         if !self.wars.is_empty() {
             self.run_missions();
             self.capture();
@@ -1163,6 +1233,11 @@ impl Game {
             self.run_diplomacy();
             self.run_spies();
             self.plan_spies();
+            self.run_autopilots();
+            for me in 0..self.nations.len() as u8 {
+                self.share_levies(me);
+            }
+            self.watch_lanes();
             if self.day().is_multiple_of(5) {
                 self.connect_roads();
             }

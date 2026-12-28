@@ -402,13 +402,19 @@ impl Game {
     fn pick_project(&mut self, me: u8) {
         let rules = &self.content.rules.tech;
         let s = self.science(me);
-        if !s.auto || s.projects.len() >= rules.teams {
+        let auto = s.auto || self.runs(me, crate::autopilot::RESEARCH);
+        if !auto || s.projects.len() >= rules.teams {
             return;
         }
         let year = self.year();
         let left = |p: &Project| self.tech_cost(me, p.tech).0 * (1.0 - p.done);
         let running: f64 = s.projects.iter().map(left).sum();
-        let money = self.nations[me as usize].money - running;
+        let n = &self.nations[me as usize];
+        let mut money = n.money - running;
+        if !n.ai && n.policy.autopilot() {
+            // It spends its money as it comes in, so what counts is its income.
+            money = money.max(rules.reserve * (5.0 * n.last_month.running() - running));
+        }
         let mut best: Option<(u32, usize)> = None;
         for (i, t) in self.content.techs.iter().enumerate() {
             let ready = !s.known[i] && t.needs.iter().all(|&n| s.known[n]);
@@ -420,7 +426,14 @@ impl Game {
                 continue;
             }
             // Each nation has its own order.
-            let taste = (i as u32 * 7 + me as u32 * 13) % 6;
+            let mut taste = (i as u32 * 7 + me as u32 * 13) % 6;
+            // What serves its aim comes a few years before the rest.
+            let id = &self.content.branches[t.branch].id;
+            if let Some(aim) = self.purpose(me).filter(|a| !a.study.is_empty())
+                && !aim.study.contains(id)
+            {
+                taste += 4;
+            }
             if best.is_none_or(|b| t.year + taste < b.0) {
                 best = Some((t.year + taste, i));
             }
@@ -432,6 +445,8 @@ impl Game {
                 done: 0.0,
                 by_itself: true,
             });
+            let name = &self.content.techs[tech].name;
+            self.log(me, format!("Started research: {name}"));
         }
     }
 

@@ -474,6 +474,9 @@ impl Game {
                 };
                 match self.start_plan(me, id) {
                     Ok(()) => {
+                        if let By::Government(_) = before.by {
+                            self.log(me, format!("Started: {}", before.text));
+                        }
                         if before.by == By::Player {
                             let cell = before.cell.unwrap_or(NONE);
                             self.tell(me, Tone::Good, cell, format!("Started: {}", before.text));

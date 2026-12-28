@@ -37,6 +37,7 @@ impl Game {
                 (t.based.is_none() && t.aboard.is_none()).then_some(t.pos)
             }
             Order::Refuel(p) => self.refuel_point(p).map(|p| p.pos),
+            Order::Convoy(l) => self.convoy_goal(u, l),
             Order::Base(h) => self.host_pos(h),
             _ => None,
         }
@@ -49,7 +50,7 @@ impl Game {
     /// Radius of the area a unit looks after.
     pub fn zone_km(&self, u: &Unit) -> f32 {
         match u.order {
-            Order::Escort(_) => self.content.rules.war.escort_km,
+            Order::Escort(_) | Order::Convoy(_) => self.content.rules.war.escort_km,
             _ => u.plan.zone_km,
         }
     }

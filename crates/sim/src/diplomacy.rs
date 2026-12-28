@@ -1,6 +1,7 @@
 //! What nations are to each other: trade between them, treaties, embargoes and
 //! the steps that calm things down or stir them up.
 
+use crate::autopilot::TREATIES;
 use crate::game::*;
 use crate::market::Parts;
 use serde::{Deserialize, Serialize};
@@ -177,7 +178,8 @@ impl Game {
 
     /// The part of a sale that `host` takes from merchants of `from`.
     pub fn tariff(&self, host: u8, from: u8) -> f64 {
-        let usual = self.content.rules.trade.tariff;
+        let levy = self.levy_on(crate::taxes::Base::Visitors);
+        let usual = levy.map_or(0.0, |i| self.levy_rate(host, i));
         match self.has_treaty(host, from, Treaty::Trade) {
             true => usual * self.content.rules.diplomacy.deal_tariff,
             false => usual,
@@ -202,6 +204,14 @@ impl Game {
         }
         if self.embargo(me, them) {
             parts.push(("Embargo", r.embargo_rest));
+        }
+        // Tariffs far from what is usual are noticed.
+        if let Some(i) = self.levy_on(crate::taxes::Base::Visitors) {
+            let l = &self.content.rules.levy[i];
+            let by = l.trust * (l.rate - self.levy_rate(them, i));
+            if by.abs() >= 0.5 {
+                parts.push(("Their tariffs", by));
+            }
         }
         let shared = self.enemies(me);
         if self.enemies(them).iter().any(|e| shared.contains(e)) {
@@ -464,7 +474,7 @@ impl Game {
         }
         for me in 0..self.nations.len() as u8 {
             let n = &self.nations[me as usize];
-            if n.ai && n.started && !n.fallen {
+            if self.runs(me, TREATIES) && n.started && !n.fallen {
                 self.consider_steps(me);
             }
         }
@@ -509,7 +519,14 @@ impl Game {
             rich && wants && agrees && hope && self.can_act(me, them, i).is_ok()
         };
         if let Some(act) = (0..acts.len()).find(|&i| fits(i)) {
-            let _ = self.apply(me, Command::Diplomacy { nation: them, act });
+            let what = acts[act].name.to_lowercase();
+            if self
+                .apply(me, Command::Diplomacy { nation: them, act })
+                .is_ok()
+            {
+                let name = &self.nations[them as usize].name;
+                self.log(me, format!("Dealt with {name}: {what}"));
+            }
         }
     }
 }

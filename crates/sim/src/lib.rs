@@ -9,6 +9,7 @@
 pub mod advice;
 mod ai;
 pub mod air;
+pub mod autopilot;
 pub mod combat;
 pub mod content;
 pub mod crew;
@@ -37,7 +38,10 @@ mod scenario;
 pub mod sense;
 pub mod settings;
 pub mod spies;
+pub mod staff;
+mod suggest;
 pub mod support;
+pub mod taxes;
 pub mod tech;
 mod trade;
 pub mod units;

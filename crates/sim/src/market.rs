@@ -20,6 +20,7 @@ pub struct MarketRules {
     pub power_visitors: f64,
     pub power_roads: f64,
     pub power_tax: f64,
+    pub power_firms: f64,
     pub power_crime: f64,
     pub trade_per_1000: f64,
     pub travel: f64,
@@ -66,7 +67,9 @@ impl Game {
             ("Roads and rails", r.power_roads * c.linked),
             ("Visitors", r.power_visitors * guests.min(1.0)),
             ("Focus of the province", self.focus_gain(c, |f| f.wealth)),
-            ("Taxes", -r.power_tax * c.tax),
+            ("Companies", r.power_firms * self.private_work(c)),
+            ("Tax on wages", -r.power_tax * c.tax),
+            ("Other taxes", -self.dues_take(c, |l| l.wealth)),
             ("Crime", -r.power_crime * c.crime),
         ]
     }
@@ -82,7 +85,8 @@ impl Game {
             ("Facilities", c.buildings.iter().map(ease).sum()),
             ("Wealth", 0.12 * (c.power - 1.0)),
             ("People without work", -0.10 * (1.0 - self.employment(c))),
-            ("Taxes", -1.1 * c.tax),
+            ("Tax on wages", -1.1 * c.tax),
+            ("Other taxes", -self.dues_take(c, |l| l.mood)),
             ("Crime", -0.5 * c.crime),
         ]
     }
@@ -196,6 +200,7 @@ impl Game {
             built: if mode == Mode::Road { 0.0 } else { 1.0 },
             level: 0,
             rise: None,
+            danger: 0.0,
         });
     }
 

@@ -50,6 +50,12 @@ Don't read whole source files, `Cargo.lock` or `data/maps`.
   panels in `provinces.rs` of `game`.
 - **Treaties, embargoes, trade books between nations:** `diplomacy.rs`, steps in
   `[[diplomacy.acts]]`. Ask `trade_cut` and `tariff`, not the numbers in the data.
+- **Autopilot:** `[[aim]]` in `data/rules.toml`; jobs in `autopilot.rs`, building in `policy.rs`,
+  screen in `nation.rs` of `game`. Check with `balance -- 3 1 - "Sea power"`: no aim should fall
+  or end far behind the rivals.
+- **High command, areas, escorts, sea patrols:** `staff.rs`, numbers in `[staff]`; screen in
+  `military.rs` of `game`. Units it leads have `Mission::Command`.
+- **National taxes:** `[[levy]]` and `[taxes]`; `taxes.rs`. `tax_forecast` compares rates.
 - **Road webs:** `network.rs`, numbers in `[road.web]`.
 - **Custom rules:** only `data/settings.toml`; paths to numbers are changed before the data is
   read (`settings.rs`). A new number worth changing gets an entry there.
@@ -59,7 +65,7 @@ Don't read whole source files, `Cargo.lock` or `data/maps`.
   work in `firms.rs` of `sim` and the Companies tab in `firms.rs` of `game`. Pay whoever
   runs a building or vehicle with `earn(firm, nation, amount)`.
 - **Help for companies:** `support.rs`, numbers in `[support]`; screens in `firms.rs` of `game`.
-- **Tips and forecasts:** `advice.rs`; words in `data/tips.toml`. `outlook(city)` is what a city
+- **Tips and forecasts:** `advice.rs`, those for the whole nation in `suggest.rs`; words in `data/tips.toml`. `outlook(city)` is what a city
   comes to, so compare two of them to show what a change does.
 - **World shape:** `plates.rs`; look at it with `cargo run --release -p dl-sim --example world`.
 - **Sea ice:** `ice.rs`, numbers in `[ice]` of `data/rules.toml`. Charts: `charts.rs`.
