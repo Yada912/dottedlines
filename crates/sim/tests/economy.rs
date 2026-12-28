@@ -239,3 +239,39 @@ fn size_and_facilities_are_improved_at_the_same_time() {
     let b = &g.cities[0].buildings[slot];
     assert_eq!((b.size, b.facilities), (2, 2));
 }
+
+#[test]
+fn a_web_of_roads_beats_a_single_line() {
+    let mut g = setup();
+    let roads = |g: &Game| {
+        g.lanes
+            .iter()
+            .filter(|l| l.mode == dl_sim::content::Mode::Road)
+            .count()
+    };
+    let ours = |g: &Game| g.cities.iter().filter(|c| c.owner == 0).count();
+    // Fill the land with cities, and let the nation join them.
+    for c in 0..g.owner.len() as u32 {
+        g.nations[0].money = 1e6;
+        if ours(&g) < 7 && g.owner[c as usize] == 0 && !g.world.is_water(c) {
+            let city = Command::FoundCity { cell: c, at: None };
+            let _ = g.apply(0, city);
+        }
+    }
+    let n = ours(&g);
+    assert!(n >= 4, "{n} cities");
+    let auto = Command::AutoRoads { on: true };
+    g.apply(0, auto).unwrap();
+    for _ in 0..500 {
+        g.nations[0].money = 1e6;
+        for c in &mut g.cities {
+            c.population = 60.0;
+        }
+        day(&mut g);
+    }
+    assert!(roads(&g) >= n, "{} roads for {n} cities", roads(&g));
+    let on_loop = g.cities.iter().filter(|c| c.looped).count();
+    assert!(on_loop >= 3, "{on_loop} cities on a loop");
+    let best = g.cities.iter().map(|c| c.linked).fold(0.0, f64::max);
+    assert!(best > 0.4, "{best}");
+}

@@ -147,7 +147,8 @@ impl Game {
         } else {
             let fed = (c.food_met - 0.75) * 4.0;
             let mood = ((c.happiness - 0.3) * 2.5).clamp(-1.0, 1.0);
-            rules.growth_per_month * mood * fed * room.max(-0.3)
+            let roads = 1.0 + content.rules.road.web.growth * c.linked;
+            rules.growth_per_month * mood * fed * room.max(-0.3) * roads
         };
         c.population = (c.population * (1.0 + growth / 30.0)).max(1.0);
 
@@ -620,10 +621,13 @@ impl Game {
             })
             .collect();
         let heals = self.content.rules.war.damage_heals;
+        let web = self.content.rules.road.web;
         for (c, s) in self.cities.iter_mut().zip(support) {
             // Factories and technology together.
             let better = self.nations[c.owner as usize].science.bonus(Bonus::Build);
-            c.support = (1.0 + s) * better - 1.0;
+            // Material and crews get to well connected cities faster.
+            let roads = 1.0 + web.work * c.linked;
+            c.support = (1.0 + s) * better * roads - 1.0;
             c.damage = (c.damage - heals).max(0.0);
         }
     }
@@ -717,6 +721,8 @@ fn placeholder() -> City {
         crime: 0.0,
         damage: 0.0,
         support: 0.0,
+        linked: 0.0,
+        looped: false,
         food_met: 0.0,
         comfort_met: 0.0,
         power: 0.9,

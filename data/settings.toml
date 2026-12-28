@@ -462,3 +462,11 @@ group = "Science and world"
 name = "Risk for spies"
 about = "How often they are caught"
 scale = ["spies.*.caught"]
+
+[road_web]
+group = "Cities and land"
+name = "Benefit of road webs"
+about = "What many roads and rails bring a city"
+scale = ["rules.road.web.growth", "rules.road.web.work", "rules.road.web.trucks", "rules.market.power_roads"]
+min = 0.25
+max = 4

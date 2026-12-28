@@ -22,6 +22,7 @@ pub mod maps;
 pub mod market;
 pub mod merge;
 pub mod names;
+pub mod network;
 mod noise;
 pub mod path;
 mod plates;

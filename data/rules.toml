@@ -60,6 +60,7 @@ land_jobs = 0.12               # thousand people per worked cell
 power = 0.5                    # buying power without anything else; 1 is usual
 power_work = 0.45              # added when everyone has work
 power_trade = 0.35             # and when a lot of goods pass through
+power_roads = 0.18             # and in the middle of a web of railways
 power_visitors = 0.12          # and when many people fly in
 power_tax = 0.7                # taken by a tax of 100%
 power_crime = 0.4
@@ -128,12 +129,26 @@ auto_share = 0.12              # and one road may take this share of it
 # Each level multiplies the numbers above. `pace` is the time units need for a
 # km, with 1 for open ground. `speed` multiplies the speed of trucks and trains.
 # `haul` is how much more a mine gives once such a road reaches it. Provinces that
-# upgrade by themselves build it between two centres of the size in `town`.
+# upgrade by themselves build it between two centres of the size in `town`. `link`
+# is how much it counts for the web below.
 levels = [
-  { name = "Road", cost = 1.0, days = 1.0, pace = 0.7, speed = 1.0, haul = 0.2, town = 1 },
-  { name = "Highway", cost = 2.2, days = 1.4, pace = 0.5, speed = 1.5, haul = 0.35, town = 3 },
-  { name = "Railway", cost = 3.6, days = 1.8, pace = 0.32, speed = 2.3, haul = 0.6, town = 5 },
+  { name = "Road", cost = 1.0, days = 1.0, pace = 0.7, speed = 1.0, haul = 0.2, link = 1.0, town = 1 },
+  { name = "Highway", cost = 2.2, days = 1.4, pace = 0.5, speed = 1.5, haul = 0.35, link = 1.7, town = 3 },
+  { name = "Railway", cost = 3.6, days = 1.8, pace = 0.32, speed = 2.3, haul = 0.6, link = 2.6, town = 5 },
 ]
+
+# Roads that form a web. Each city gets a value from 0 to 1 for its links, and the
+# rest of these say what a value of 1 brings.
+[road.web]
+links = 4.0                    # links that make about two thirds of the value
+loops = 0.25                   # share of it for a second way round
+growth = 0.5                   # people come faster
+work = 0.35                    # everything is built faster
+trucks = 5                     # more trucks
+eager = 0.7                    # and they leave for this much less profit
+detour = 1.8                   # when the way by road is this much longer than
+reach_km = 700                 # the straight line, nations add a road by themselves
+most = 6                       # roads to one city, and no more than its size + 1
 
 [ai]
 

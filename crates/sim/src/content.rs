@@ -299,6 +299,7 @@ pub struct RoadRules {
     /// of it one road may take.
     pub auto_money: f64,
     pub auto_share: f64,
+    pub web: crate::network::WebRules,
     /// From a plain road up to a railway.
     pub levels: Vec<RoadLevel>,
 }
@@ -313,6 +314,8 @@ pub struct RoadLevel {
     pub speed: f64,
     /// How much more a mine at such a road gives, as a share.
     pub haul: f64,
+    /// How much such a road counts for the web of a city.
+    pub link: f64,
     /// Provinces build it between centres of this size.
     pub town: u8,
 }

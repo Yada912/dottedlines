@@ -339,6 +339,8 @@ impl Game {
             crime: 0.1,
             damage: 0.0,
             support: 0.0,
+            linked: 0.0,
+            looped: false,
             food_met: 1.0,
             comfort_met: 0.0,
             power: 0.9,

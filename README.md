@@ -126,6 +126,8 @@ province, or turn off automatic roads.
   icebreakers of their own, and an icebreaker ship opens a way for your fleet.
 - **Time:** a fictional calendar from year 0, with day and night on the map. Every speed
   can be slowed to a half, a quarter or an eighth.
+- **Road webs:** many links, loops and railways bring a city more trucks, wealth, growth
+  and faster building. Upgrade one road, or all of them at once.
 - **Building:** size and facilities grow side by side. Better facilities raise more units
   at once, and ships come with their aircraft or troops, unless you want them empty.
 - **Weather:** storms have names and categories. Rain, hurricanes, gales, snow, sandstorms and fog follow the climate of

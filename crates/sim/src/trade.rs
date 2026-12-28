@@ -243,7 +243,8 @@ impl Game {
             if level <= l.level {
                 return Err("These cities have a road like that already".into());
             }
-            return self.upgrade_road(nation, l.id);
+            let id = l.id;
+            return self.upgrade_road(nation, id, level);
         }
         let ends = [self.spot_in(from, ends[0])?, self.spot_in(to, ends[1])?];
         self.pay(nation, cost)?;
@@ -277,19 +278,28 @@ impl Game {
         Ok(())
     }
 
-    /// What the next level of a road costs, by the id of its route or track.
-    pub fn road_upgrade(&self, id: u32) -> Option<(u8, f64)> {
-        let lane = self.lane(id).filter(|l| l.mode == Mode::Road);
-        let (path, level) = match self.tracks.iter().find(|t| t.id == id) {
-            Some(t) => (&t.path, t.level),
-            None => lane.map(|l| (&l.path, l.level))?,
-        };
-        let next = level + 1;
-        if next as usize >= self.content.rules.road.levels.len() {
+    /// What a better level of a road costs, by the id of its route or track.
+    pub fn road_upgrade_to(&self, id: u32, to: u8) -> Option<f64> {
+        let (path, level) = self.road_of(id)?;
+        if to <= level || to as usize >= self.content.rules.road.levels.len() {
             return None;
         }
         let have = path.iter().map(|&c| (c, level)).collect();
-        Some((next, self.road_cost(path, next, &have)))
+        Some(self.road_cost(path, to, &have))
+    }
+
+    /// The next level of a road and what it costs.
+    pub fn road_upgrade(&self, id: u32) -> Option<(u8, f64)> {
+        let next = self.road_of(id)?.1 + 1;
+        Some((next, self.road_upgrade_to(id, next)?))
+    }
+
+    fn road_of(&self, id: u32) -> Option<(&Vec<u32>, u8)> {
+        let lane = self.lane(id).filter(|l| l.mode == Mode::Road);
+        match self.tracks.iter().find(|t| t.id == id) {
+            Some(t) => Some((&t.path, t.level)),
+            None => lane.map(|l| (&l.path, l.level)),
+        }
     }
 
     /// The next level of a road, if the cities at its ends are big enough for it.
@@ -300,7 +310,7 @@ impl Game {
         (size(l.a).min(size(l.b)) >= town).then_some((level, cost))
     }
 
-    pub(crate) fn upgrade_road(&mut self, nation: u8, id: u32) -> Done {
+    pub(crate) fn upgrade_road(&mut self, nation: u8, id: u32, to: u8) -> Done {
         let track = self.tracks.iter().position(|t| t.id == id);
         let lane = match track {
             Some(t) if self.tracks[t].owner != nation => {
@@ -309,7 +319,9 @@ impl Game {
             Some(_) => 0,
             None => self.own_lane(nation, id)?,
         };
-        let (_, cost) = self.road_upgrade(id).ok_or("It is as good as it gets")?;
+        let cost = self
+            .road_upgrade_to(id, to)
+            .ok_or("It is as good as it gets")?;
         let (built, rise) = match track {
             Some(t) => (self.tracks[t].built, self.tracks[t].rise),
             None => (self.lanes[lane].built, self.lanes[lane].rise),
@@ -319,9 +331,10 @@ impl Game {
         }
         self.pay(nation, cost)?;
         self.nations[nation as usize].this_month.building -= cost;
+        let rise = Some(Rise { to, done: 0.0 });
         match track {
-            Some(t) => self.tracks[t].rise = Some(0.0),
-            None => self.lanes[lane].rise = Some(0.0),
+            Some(t) => self.tracks[t].rise = rise,
+            None => self.lanes[lane].rise = rise,
         }
         Ok(())
     }
@@ -337,17 +350,17 @@ impl Game {
     /// Five days of road work.
     fn work_on_roads(&mut self) {
         let r = &self.content.rules.road;
-        let step = |built: &mut f64, level: &mut u8, rise: &mut Option<f64>, cells: usize| {
+        let step = |built: &mut f64, level: &mut u8, rise: &mut Option<Rise>, cells: usize| {
             let pace = |l: u8| {
                 let days = r.levels[l as usize].days * r.days_per_cell;
                 5.0 / (days * cells as f64).max(0.1)
             };
             if *built < 1.0 {
                 *built = (*built + pace(*level)).min(1.0);
-            } else if let Some(p) = rise {
-                *p += pace(*level + 1);
-                if *p >= 1.0 {
-                    *level += 1;
+            } else if let Some(r) = rise {
+                r.done += pace(r.to);
+                if r.done >= 1.0 {
+                    *level = r.to;
                     *rise = None;
                 }
             }
@@ -379,7 +392,9 @@ impl Game {
             let busy = |l: &&Lane| l.rise.is_some() || l.built < 1.0;
             let mine =
                 |l: &&Lane| l.mode == Mode::Road && self.cities[l.a as usize].owner == i as u8;
-            if self.lanes.iter().filter(mine).any(|l| busy(&l)) {
+            let working = self.lanes.iter().filter(mine).filter(busy).count();
+            // Bigger road nets are worked on in several places at once.
+            if working > self.lanes.iter().filter(mine).count() / 10 {
                 continue;
             }
             let people = |l: &Lane| {
@@ -389,11 +404,12 @@ impl Game {
                 .lanes
                 .iter()
                 .filter(mine)
+                .filter(|l| !busy(l))
                 .filter(|l| self.worth_upgrade(l).is_some_and(|u| u.1 < limit))
                 .max_by(|a, b| people(a).total_cmp(&people(b)))
-                .map(|l| l.id);
-            if let Some(id) = pick {
-                let _ = self.apply(i as u8, Command::UpgradeRoad { id });
+                .map(|l| (l.id, l.level + 1));
+            if let Some((id, to)) = pick {
+                let _ = self.apply(i as u8, Command::UpgradeRoad { id, to });
             }
         }
     }
@@ -457,6 +473,7 @@ impl Game {
             if !n.auto_roads || mine.len() < 2 {
                 continue;
             }
+            let budget = n.money * 0.5;
             // Which cities can already reach each other.
             let mut group: Vec<u32> = (0..self.cities.len() as u32).collect();
             for l in self.lanes.iter().filter(|l| l.mode == Mode::Road) {
@@ -476,7 +493,7 @@ impl Game {
                 }
             }
             pairs.sort_by(|p, q| p.0.total_cmp(&q.0));
-            let budget = n.money * 0.5;
+            let mut joined = false;
             for (_, a, b, x, y) in pairs.into_iter().take(3) {
                 let Some(path) = self.road_way(nation, &[x, y]) else {
                     continue;
@@ -485,26 +502,49 @@ impl Game {
                 if path.len() > max || cost > budget || self.pay(nation, cost).is_err() {
                     continue;
                 }
-                self.nations[nation as usize].this_month.building -= cost;
-                let id = self.new_id();
-                self.lanes.push(Lane {
-                    id,
-                    mode: Mode::Road,
-                    a,
-                    b,
-                    path,
-                    via: Vec::new(),
-                    open: true,
-                    built: 0.0,
-                    level: 0,
-                    rise: None,
-                });
-                let (from, to) = (&self.cities[a as usize].name, &self.cities[b as usize].name);
-                let text = format!("Building a road from {from} to {to}");
-                self.tell(nation, Tone::Info, x, text);
+                self.add_road(nation, a, b, path, cost);
+                joined = true;
                 break;
             }
+            if joined || !self.day().is_multiple_of(15) {
+                continue;
+            }
+            // All of them are joined, so make a web of it.
+            let Some((a, b)) = self.missing_link(nation) else {
+                continue;
+            };
+            let [x, y] = [a, b].map(|c| self.cities[c as usize].cell);
+            let Some(path) = self.own_way(nation, x, y) else {
+                continue;
+            };
+            let cost = self.road_cost(&path, 0, &self.road_cells(nation));
+            if path.len() <= max && cost < budget * 0.4 && self.pay(nation, cost).is_ok() {
+                self.add_road(nation, a, b, path, cost);
+            }
         }
+        self.refresh_web();
+    }
+
+    /// Starts a road between two cities that has been paid for.
+    fn add_road(&mut self, nation: u8, a: u32, b: u32, path: Vec<u32>, cost: f64) {
+        self.nations[nation as usize].this_month.building -= cost;
+        let id = self.new_id();
+        let cell = path[0];
+        self.lanes.push(Lane {
+            id,
+            mode: Mode::Road,
+            a,
+            b,
+            path,
+            via: Vec::new(),
+            open: true,
+            built: 0.0,
+            level: 0,
+            rise: None,
+        });
+        let (from, to) = (&self.cities[a as usize].name, &self.cities[b as usize].name);
+        let text = format!("Building a road from {from} to {to}");
+        self.tell(nation, Tone::Info, cell, text);
     }
 
     /// Moves a route so that it passes through `via`, in order.
@@ -562,6 +602,13 @@ impl Game {
         let c = &self.cities[city as usize];
         let owner = c.owner;
         let mut missing = Vec::new();
+        // Well connected cities have work for more trucks.
+        let truck = self
+            .content
+            .vehicles
+            .iter()
+            .position(|v| v.mode == Mode::Road);
+        let mut more = (c.linked * self.content.rules.road.web.trucks).round() as usize;
         for b in &c.buildings {
             let k = &self.content.buildings[b.kind];
             let Some(small) = k.vehicle else { continue };
@@ -574,6 +621,9 @@ impl Game {
                 let fits = k.bigger.iter().filter(|&&v| kinds[v].berth <= level);
                 let kind = *fits.max_by_key(|&&v| kinds[v].berth).unwrap_or(&small);
                 want.extend((0..k.vehicles_per_size).map(|_| kind));
+            }
+            if Some(small) == truck {
+                want.extend(vec![small; std::mem::take(&mut more)]);
             }
             let mine = self.vehicles.iter().filter(|v| v.home == city && !v.extra);
             for v in mine {
@@ -775,6 +825,15 @@ impl Game {
                 Mode::Road => self.content.rules.road.levels[lane.level as usize].speed,
                 _ => 1.0,
             };
+            // Good connections make it easy to find a load for the next leg.
+            let eager = match lane.mode {
+                Mode::Road => {
+                    let both = self.cities[city as usize].linked + self.cities[to as usize].linked;
+                    1.0 - self.content.rules.road.web.eager * both / 2.0
+                }
+                _ => 1.0,
+            };
+            let least = trade.min_profit * eager;
             let days = km / (kind.speed_kmh * speed) / 24.0 + 2.0 * kind.load_days;
             let running = trade.cost_per_1000km * kind.running * km / 1000.0;
             let out = self.best_load(city, to, v.owner, room, 0.0);
@@ -783,13 +842,13 @@ impl Game {
                 .best_load(to, city, v.owner, room, others)
                 .map_or(0.0, |b| b.1 - running);
             let (cargo, out) = match out {
-                Some((c, p)) if p - running > trade.min_profit => (Some(c), p - running),
+                Some((c, p)) if p - running > least => (Some(c), p - running),
                 _ => (None, -running),
             };
             // A trip home counts for more, so vehicles don't drift away.
             let home = if to == v.home { 1.3 } else { 1.0 };
             let worth = (out.max(0.0) + 0.45 * back.max(0.0)) * home / days;
-            let good = cargo.is_some() || back > 3.0 * trade.min_profit;
+            let good = cargo.is_some() || back > 3.0 * least;
             if good && best.as_ref().is_none_or(|b| worth > b.0) {
                 best = Some((worth, l, to, cargo));
             }

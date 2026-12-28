@@ -193,6 +193,10 @@ pub struct City {
     pub damage: f64,
     /// What factories here and nearby add to its building speed.
     pub support: f64,
+    /// How well roads and rails connect it, 0 to 1, and whether it lies on a
+    /// loop of them.
+    pub linked: f64,
+    pub looped: bool,
     pub food_met: f64,
     pub comfort_met: f64,
     /// What people here can buy, where 1 is usual.
@@ -298,6 +302,14 @@ pub enum Upgrade {
     Facilities,
 }
 
+/// Work on a better road. The old one stays in use.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Rise {
+    pub to: u8,
+    /// 0 to 1.
+    pub done: f64,
+}
+
 /// A trade route between two cities, by sea or road.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Lane {
@@ -315,7 +327,7 @@ pub struct Lane {
     /// Which of the road levels it is, counted from 0.
     pub level: u8,
     /// Progress on the next level, 0 to 1.
-    pub rise: Option<f64>,
+    pub rise: Option<Rise>,
 }
 
 /// A road to somewhere that is not a city.
@@ -328,7 +340,7 @@ pub struct Track {
     pub ends: [Vec3; 2],
     pub built: f64,
     pub level: u8,
-    pub rise: Option<f64>,
+    pub rise: Option<Rise>,
 }
 
 impl Building {
@@ -475,9 +487,10 @@ pub enum Command {
         ends: [Option<Vec3>; 2],
         level: u8,
     },
-    /// Raises a road, by the id of its route or track, to the next level.
+    /// Raises a road, by the id of its route or track, to a better level.
     UpgradeRoad {
         id: u32,
+        to: u8,
     },
     RemoveRoad {
         id: u32,
@@ -815,7 +828,7 @@ impl Game {
                 ends,
                 level,
             } => self.build_road(nation, from, to, ends, level),
-            Command::UpgradeRoad { id } => self.upgrade_road(nation, id),
+            Command::UpgradeRoad { id, to } => self.upgrade_road(nation, id, to),
             Command::RemoveRoad { id } => self.remove_road(nation, id),
             Command::Upgrade {
                 city,

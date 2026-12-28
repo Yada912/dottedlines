@@ -305,7 +305,14 @@ impl Game {
                         levels[level as usize].name,
                         name.to_lowercase()
                     );
-                    return Some((Command::UpgradeRoad { id: track.id }, cost, text));
+                    return Some((
+                        Command::UpgradeRoad {
+                            id: track.id,
+                            to: level,
+                        },
+                        cost,
+                        text,
+                    ));
                 }
             }
         }
@@ -400,7 +407,14 @@ impl Game {
                 let name = &levels[level as usize].name;
                 let [a, b] = [l.a, l.b].map(|c| &self.cities[c as usize].name);
                 let text = format!("{name} from {a} to {b}");
-                Some((Command::UpgradeRoad { id: l.id }, cost, text))
+                Some((
+                    Command::UpgradeRoad {
+                        id: l.id,
+                        to: level,
+                    },
+                    cost,
+                    text,
+                ))
             })
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }

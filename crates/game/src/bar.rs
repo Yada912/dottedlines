@@ -820,6 +820,54 @@ impl Play {
                 self.road_from = None;
             }
         }
+        ui.separator();
+        // Everything of a lower level at once, the cheapest first.
+        let levels = self.game.content.rules.road.levels.clone();
+        let have = self.game.nations[PLAYER as usize].money;
+        for to in 1..levels.len() as u8 {
+            let own = |c: u32| self.game.cities[c as usize].owner == PLAYER;
+            let lanes = self.game.lanes.iter();
+            let lanes = lanes
+                .filter(|l| l.mode == dl_sim::content::Mode::Road && own(l.a) && l.rise.is_none());
+            let old = lanes.filter(|l| l.level < to && l.built >= 1.0);
+            let price = |l: &dl_sim::game::Lane| self.game.road_upgrade_to(l.id, to);
+            let mut all: Vec<(f64, u32)> = old.filter_map(|l| Some((price(l)?, l.id))).collect();
+            all.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut left = have;
+            let some = all.iter().filter(|r| {
+                left -= r.0;
+                left >= 0.0
+            });
+            let some: Vec<u32> = some.map(|r| r.1).collect();
+            let name = &levels[to as usize].name;
+            let whole: f64 = all.iter().map(|r| r.0).sum();
+            let (rect, r) = card(ui, vec2(142.0, ROOM - 10.0), false, !some.is_empty());
+            let color = if some.is_empty() { DIM } else { Color32::WHITE };
+            let font = FontId::proportional(13.0);
+            let at = rect.center_top();
+            let p = ui.painter();
+            let lines = [
+                ("Upgrade all to".to_owned(), 18.0, DIM),
+                (name.to_lowercase(), 36.0, color),
+                (format!("{} roads", all.len()), 56.0, DIM),
+                (money(whole), 73.0, DIM),
+            ];
+            for (text, y, color) in lines {
+                let at = at + vec2(0.0, y);
+                p.text(at, Align2::CENTER_CENTER, text, font.clone(), color);
+            }
+            let hint = match (all.len(), some.len()) {
+                (0, _) => "Every road between your cities is at least this good".to_owned(),
+                (_, 0) => "There is not enough money for any of them yet".to_owned(),
+                (a, n) if n < a => format!("Your money is enough for {n} of them"),
+                _ => "Start work on all of them".to_owned(),
+            };
+            if r.on_hover_text(hint).clicked() {
+                for id in some {
+                    self.send(Command::UpgradeRoad { id, to });
+                }
+            }
+        }
     }
 
     /// An outpost: its upgrades and the units that use it.

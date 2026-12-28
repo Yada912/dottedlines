@@ -549,6 +549,7 @@ impl Play {
             }
         }
         self.buildings(ui, &c, mine);
+        self.city_roads(ui, id, mine);
 
         section(ui, "Goods");
         egui::Grid::new("goods")
@@ -706,28 +707,88 @@ impl Play {
         });
     }
 
-    /// What kind of road it is, and the button for a better one.
-    fn road_upgrade(&mut self, ui: &mut Ui, id: u32, level: u8, rise: Option<f64>) {
+    /// Every road that leaves a city, with a button for a better one.
+    fn city_roads(&mut self, ui: &mut Ui, city: u32, mine: bool) {
+        section(ui, "Roads and rails");
+        let c = &self.game.cities[city as usize];
+        let hint = causes(
+            "Links to other cities bring trade, more trucks, wealth, faster growth and faster \
+             building. Railways count most, and a second way round adds more",
+            &self.game.link_parts(city),
+        );
+        meter(ui, "Connected", c.linked, level_color(c.linked), &hint);
+        let road = |l: &&dl_sim::game::Lane| l.mode == dl_sim::content::Mode::Road;
+        let all = self.game.lanes.iter().filter(road);
+        let all = all.filter_map(|l| Some((l.id, l.other(city)?, l.level, l.built, l.rise)));
+        let all: Vec<_> = all.collect();
+        if all.is_empty() {
+            let text = "None yet. Draw one with Roads and rails in the bar below.";
+            ui.label(RichText::new(text).small().color(DIM));
+        }
+        let have = self.game.nations[PLAYER as usize].money;
+        for (id, other, level, built, rise) in all {
+            let levels = &self.game.content.rules.road.levels;
+            let name = levels[level as usize].name.clone();
+            let next = self.game.road_upgrade(id);
+            let better = next.map(|n| (n.0, n.1, levels[n.0 as usize].name.clone()));
+            let to = self.game.cities[other as usize].name.clone();
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 5.0;
+                let link = ui.link(&to).on_hover_text("Show this road");
+                if link.clicked() {
+                    self.selected = Some(Select::Lane(id));
+                }
+                ui.label(RichText::new(name).small().color(DIM));
+                right(ui, |ui| match (built, rise, better) {
+                    (b, _, _) if b < 1.0 => {
+                        ui.label(RichText::new(format!("{:.0}% built", b * 100.0)).color(WARN));
+                    }
+                    (_, Some(r), _) => {
+                        let better = &self.game.content.rules.road.levels[r.to as usize].name;
+                        let text = format!("{better} {:.0}%", r.done * 100.0);
+                        ui.label(RichText::new(text).color(WARN));
+                    }
+                    (_, _, Some((to, cost, better))) if mine => {
+                        let b =
+                            egui::Button::new(RichText::new(format!("{better} {}", money(cost))));
+                        let hint = "Start work on the better road";
+                        if ui
+                            .add_enabled(have >= cost, b)
+                            .on_hover_text(hint)
+                            .clicked()
+                        {
+                            self.send(Command::UpgradeRoad { id, to });
+                        }
+                    }
+                    _ => {}
+                });
+            });
+        }
+    }
+
+    /// What kind of road it is, and the buttons for a better one.
+    fn road_upgrade(&mut self, ui: &mut Ui, id: u32, level: u8, rise: Option<dl_sim::game::Rise>) {
         let levels = &self.game.content.rules.road.levels;
         let name = |l: usize| levels.get(l).map_or(String::new(), |l| l.name.clone());
         row(ui, "Kind", name(level as usize));
-        let better = name(level as usize + 1);
-        if let Some(p) = rise {
-            meter(
-                ui,
-                &better,
-                p,
-                WARN,
-                "The old road stays in use until it is done",
-            );
-        } else if let Some((_, cost)) = self.game.road_upgrade(id) {
-            let have = self.game.nations[PLAYER as usize].money;
+        if let Some(r) = rise {
+            let hint = "The old road stays in use until it is done";
+            meter(ui, &name(r.to as usize), r.done, WARN, hint);
+            return;
+        }
+        let count = levels.len() as u8;
+        let have = self.game.nations[PLAYER as usize].money;
+        for to in level + 1..count {
+            let Some(cost) = self.game.road_upgrade_to(id, to) else {
+                continue;
+            };
+            let better = self.game.content.rules.road.levels[to as usize]
+                .name
+                .clone();
             let text = format!("Upgrade to {} for {}", better.to_lowercase(), money(cost));
-            if ui
-                .add_enabled(have >= cost, egui::Button::new(text))
-                .clicked()
-            {
-                self.send(Command::UpgradeRoad { id });
+            let b = egui::Button::new(text).min_size(vec2(230.0, 24.0));
+            if ui.add_enabled(have >= cost, b).clicked() {
+                self.send(Command::UpgradeRoad { id, to });
             }
         }
     }

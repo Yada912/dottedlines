@@ -457,12 +457,11 @@ fn roads_reach_anywhere_and_grow_into_railways() {
     days(&mut g, 40);
     assert_eq!(g.road_at(to).unwrap().pace, 0.7);
     let id = g.tracks[0].id;
-    for _ in 0..2 {
-        g.apply(PLAYER, Command::UpgradeRoad { id }).unwrap();
-        days(&mut g, 60);
-    }
+    // Straight to the best one.
+    g.apply(PLAYER, Command::UpgradeRoad { id, to: 2 }).unwrap();
+    days(&mut g, 60);
     assert_eq!(g.road_at(to).unwrap().name, "Railway");
-    assert!(g.apply(PLAYER, Command::UpgradeRoad { id }).is_err());
+    assert!(g.apply(PLAYER, Command::UpgradeRoad { id, to: 1 }).is_err());
     g.apply(PLAYER, Command::RemoveRoad { id }).unwrap();
     assert!(g.road_at(to).is_none());
 }
