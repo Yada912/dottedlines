@@ -5,8 +5,8 @@ start_radius = 3               # cells granted at the landing site
 hours_per_second = [0.5, 4, 12, 36, 120]  # the five speed settings
 
 [tech]
-start_year = 1960
-skirmish_year = 1985           # a skirmish starts then, with everything of its time
+start_year = 0
+skirmish_year = 25             # a skirmish starts then, with everything of its time
 skirmish_price = 0.12          # of research, since its nations are small
 teams = 3                      # projects at once
 early = 0.15                   # added to price and time for each year ahead
@@ -182,6 +182,8 @@ war_edge = 1.1
 crew = 2
 
 [war]
+lines = 1                      # units a base raises at once, plus one for each
+                               # level of its facilities
 march_off_road = 1.0           # multiplies how much rough ground slows units
 resupply_days = 3.0            # to refill every magazine at a base
 repair_days = 30.0             # from wreck to full, at facilities level 1

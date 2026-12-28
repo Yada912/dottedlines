@@ -62,6 +62,8 @@ pub struct Unit {
     pub base: Option<Host>,
     /// The ship carrying this land unit.
     pub aboard: Option<u32>,
+    /// The ship it was made with. It needs no room at a base on land.
+    pub mother: Option<u32>,
     /// Aircraft: km it can still fly. Satellites: days left.
     pub fuel: f64,
     /// Shots left for each of the kind's weapons.
@@ -225,6 +227,8 @@ pub struct Job {
     pub cell: u32,
     pub pos: Vec3,
     pub done: f64,
+    /// It comes with what it usually carries.
+    pub full: bool,
 }
 
 impl Game {
@@ -313,7 +317,9 @@ impl Game {
         };
         let room = c.buildings.iter().map(room).sum();
         let from = |kind: usize| self.content.units[kind].from == building;
-        let has = self.units.iter().filter(|u| u.home == city && from(u.kind));
+        // What came with a ship lives on the ship.
+        let own = |u: &&Unit| u.home == city && u.mother.is_none() && from(u.kind);
+        let has = self.units.iter().filter(own);
         let coming = self.jobs.iter().filter(|j| j.city == city && from(j.kind));
         (room, (has.count() + coming.count()) as u32)
     }
@@ -364,6 +370,7 @@ impl Game {
         kind: usize,
         cell: Option<u32>,
         at: Option<Vec3>,
+        full: bool,
     ) -> Done {
         self.can_raise(nation, city, kind, cell)?;
         let design = kind;
@@ -375,9 +382,7 @@ impl Game {
         let cell = placed.unwrap_or(base);
         let pos = self.spot_in(cell, at.filter(|_| placed.is_some()))?;
         let cost = k.cost;
-        self.pay(nation, cost)?;
-        self.nations[nation as usize].this_month.military -= cost;
-        self.jobs.push(Job {
+        let job = Job {
             city,
             kind,
             design,
@@ -385,8 +390,40 @@ impl Game {
             cell,
             pos,
             done: 0.0,
-        });
+            full,
+        };
+        let cost = cost + self.wing_cost(nation, &job);
+        self.pay(nation, cost)?;
+        self.nations[nation as usize].this_month.military -= cost;
+        self.jobs.push(job);
         Ok(())
+    }
+
+    /// What a new unit of this kind usually carries, as far as the nation can
+    /// make it: designs and how many of each.
+    pub fn wing(&self, nation: u8, kind: usize) -> Vec<(usize, u32)> {
+        let science = self.science(nation);
+        let all = self.content.units[kind].wing.iter().copied();
+        all.filter(|w| science.has(self.content.units[w.0].tech))
+            .collect()
+    }
+
+    pub fn wing_price(&self, nation: u8, kind: usize) -> f64 {
+        let one = |&(d, n): &(usize, u32)| self.standard(nation, d).cost * n as f64;
+        self.wing(nation, kind).iter().map(one).sum()
+    }
+
+    pub(crate) fn wing_cost(&self, nation: u8, job: &Job) -> f64 {
+        if job.full {
+            self.wing_price(nation, job.kind)
+        } else {
+            0.0
+        }
+    }
+
+    /// How many units a base raises at the same time.
+    pub fn lines(&self, b: &Building) -> u32 {
+        self.content.rules.war.lines + b.facilities as u32
     }
 
     /// Runs once a day: raises, trains, pays for and resupplies units.
@@ -404,13 +441,13 @@ impl Game {
             if b.broken > 0.0 {
                 continue;
             }
-            // Each size level raises one unit at a time.
+            // Better facilities raise more units at a time.
             let line = busy.iter().position(|l| l.0 == j.city && l.1 == k.from);
             let line = line.unwrap_or_else(|| {
                 busy.push((j.city, k.from, 0));
                 busy.len() - 1
             });
-            if busy[line].2 >= b.size as u32 {
+            if busy[line].2 >= self.content.rules.war.lines + b.facilities as u32 {
                 continue;
             }
             busy[line].2 += 1;
@@ -488,7 +525,8 @@ impl Game {
 
     fn spawn(&mut self, job: Job) {
         let owner = self.cities[job.city as usize].owner;
-        self.add_design(owner, job.city, job.design, job.cell);
+        let id = self.add_design(owner, job.city, job.design, job.cell);
+        let name = self.units[self.units.len() - 1].name.clone();
         self.units.last_mut().expect("just added").group = job.division;
         if self.content.units[job.kind].domain == Domain::Land {
             let u = self.units.last_mut().expect("just added");
@@ -502,8 +540,24 @@ impl Game {
             let crew = self.level(owner).crew;
             self.units.last_mut().expect("just added").tier = crew;
         }
-        let text = format!("{} is ready", self.units[self.units.len() - 1].name);
+        let text = format!("{name} is ready");
         self.tell(owner, Tone::Good, job.cell, text);
+        if job.full {
+            for (design, count) in self.wing(owner, job.kind) {
+                for _ in 0..count {
+                    self.add_design(owner, job.city, design, job.cell);
+                    let crew = self.level(owner).crew;
+                    let ai = self.nations[owner as usize].ai;
+                    let u = self.units.last_mut().expect("just added");
+                    u.mother = Some(id);
+                    u.tier = if ai { crew } else { 0 };
+                    match u.based {
+                        Some(_) => (u.based, u.base) = (Some(Host::Unit(id)), Some(Host::Unit(id))),
+                        None => u.aboard = Some(id),
+                    }
+                }
+            }
+        }
     }
 
     /// Puts a finished unit on the map, for scenarios and tests.
@@ -552,6 +606,7 @@ impl Game {
             based: flies.then_some(Host::City(home)),
             base: flies.then_some(Host::City(home)),
             aboard: None,
+            mother: None,
             fuel: if k.domain == Domain::Orbit {
                 years * DAYS_PER_YEAR
             } else {

@@ -48,6 +48,9 @@ pub struct SkyKind {
     pub color: crate::content::Rgb,
     #[serde(default)]
     pub warn: bool,
+    /// What it is called as it gets stronger, with {} for its own name.
+    #[serde(default)]
+    pub classes: Vec<String>,
     #[serde(default = "one")]
     pub sight: f32,
     #[serde(default = "one")]
@@ -96,6 +99,10 @@ pub struct Sky {
     pub life: f32,
     /// How far its way bends off the wind, in radians.
     pub bend: f32,
+    /// Its own name, for the kinds that have classes.
+    pub name: String,
+    /// How strong it gets at its height, 0 to 1.
+    pub peak: f32,
     /// Cities that have been told.
     told: Vec<u32>,
 }
@@ -106,6 +113,10 @@ impl Sky {
         let up = self.age / (self.life * 0.2).min(18.0);
         let down = (self.life - self.age) / (self.life * 0.3).min(30.0);
         up.min(down).clamp(0.0, 1.0)
+    }
+    /// How strong it is now, 0 to 1.
+    pub fn power(&self) -> f32 {
+        self.peak * self.force()
     }
 }
 
@@ -123,6 +134,45 @@ impl Game {
         let time = libm::cosf((day - 205.0) / 365.0 * TAU);
         let sea = if w.is_water(cell) { 0.35 } else { 1.0 };
         mean + self.content.rules.weather.season * (lat / 60.0).clamp(-1.3, 1.3) * time * sea
+    }
+
+    /// Longitude and latitude of a cell in radians. Flat worlds stretch their
+    /// own piece of it.
+    pub fn place_of(&self, cell: u32) -> (f32, f32) {
+        let w = &self.world;
+        let lat = w.lat(cell).to_radians();
+        let turn = w.grid.uv(cell).0 - 0.5;
+        let wide = match w.grid.shape {
+            crate::grid::Shape::Globe { .. } => TAU,
+            crate::grid::Shape::Flat { width, .. } => {
+                let [south, north] = w.lat_range;
+                let middle = libm::cosf(((south + north) / 2.0).to_radians());
+                (width as f32 * w.cell_km / (6371.0 * middle.max(0.2))).min(TAU)
+            }
+        };
+        (turn * wide, lat)
+    }
+
+    /// Where the sun stands overhead: longitude and latitude in radians. `ahead`
+    /// is the part of an hour that has passed since the last tick.
+    pub fn sun(&self, ahead: f64) -> (f32, f32) {
+        let hour = (self.tick % HOURS_PER_DAY) as f64 + ahead;
+        let day = self.day() as f32;
+        let tilt = 23.4f32.to_radians() * libm::cosf((day - 172.0) / 365.0 * TAU);
+        (((12.0 - hour) / 24.0) as f32 * TAU, tilt)
+    }
+
+    /// How high the sun is on a cell: 1 overhead, 0 on the horizon.
+    pub fn sunlight(&self, cell: u32, ahead: f64) -> f32 {
+        let ((lon, lat), (east, north)) = (self.place_of(cell), self.sun(ahead));
+        libm::sinf(lat) * libm::sinf(north)
+            + libm::cosf(lat) * libm::cosf(north) * libm::cosf(lon - east)
+    }
+
+    /// The local time on a cell, in hours.
+    pub fn local_hour(&self, cell: u32) -> f32 {
+        let hour = (self.tick % HOURS_PER_DAY) as f32;
+        (hour + self.place_of(cell).0 / TAU * 24.0).rem_euclid(24.0)
     }
 
     /// How thick the ice on a sea cell is, 0 to 1. It follows the cold by some
@@ -175,6 +225,17 @@ impl Game {
         let (s, depth) = self.sky_at(at)?;
         let k = &self.content.skies[s.kind];
         (k.grounds && depth > 0.5).then_some(k)
+    }
+
+    /// What a system is called: its class and name, or just its kind.
+    pub fn sky_title(&self, s: &Sky) -> String {
+        let k = &self.content.skies[s.kind];
+        let n = k.classes.len();
+        let class = ((s.power() * n as f32) as usize).min(n.saturating_sub(1));
+        match k.classes.get(class) {
+            Some(c) => c.replace("{}", &s.name),
+            None => k.name.clone(),
+        }
     }
 
     fn suits(&self, kind: usize, cell: u32) -> bool {
@@ -236,8 +297,17 @@ impl Game {
             }
             let k = &self.content.skies[kind];
             let (size, days) = (k.size, k.days);
+            let named = !k.classes.is_empty() && !self.content.names.storms.is_empty();
+            let mut name = String::new();
+            if named {
+                let all = &self.content.names.storms;
+                name = all[self.storms as usize % all.len()].clone();
+                self.storms += 1;
+            }
             let id = self.new_id();
             let sky = Sky {
+                name,
+                peak: self.rng.f32(),
                 id,
                 kind,
                 pos: here,
@@ -310,7 +380,13 @@ impl Game {
             if !k.warn {
                 continue;
             }
-            let (harm, name) = (k.harm as f64, k.name.clone());
+            let s = &self.skies[i];
+            // An average one does what the data says.
+            let force = match k.classes.is_empty() {
+                true => 1.0,
+                false => 0.4 + 1.6 * s.power() as f64,
+            };
+            let (harm, name) = (k.harm as f64 * force, self.sky_title(s));
             for c in 0..self.cities.len() {
                 let depth = self.depth(&self.skies[i], self.cities[c].pos);
                 if depth < 0.3 {

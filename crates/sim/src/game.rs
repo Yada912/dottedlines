@@ -33,6 +33,8 @@ pub struct Game {
     pub world: World,
     /// The calendar year of the first day.
     pub start_year: u32,
+    /// How many storms have had a name.
+    pub storms: u32,
     /// Multiplies the price of research.
     pub tech_price: f64,
     /// Every kind of unit with the parts somebody uses.
@@ -274,7 +276,8 @@ pub struct Building {
     /// 0 until first built.
     pub size: u8,
     pub facilities: u8,
-    pub work: Option<Work>,
+    /// What is being done to it: at most one job for size and one for facilities.
+    pub work: Vec<Work>,
     /// Days it stands still after sabotage.
     pub broken: f64,
     /// The company that runs it, on lease from the state or as its own.
@@ -326,6 +329,19 @@ pub struct Track {
     pub built: f64,
     pub level: u8,
     pub rise: Option<f64>,
+}
+
+impl Building {
+    /// The work on its size or its facilities.
+    pub fn doing(&self, up: Upgrade) -> Option<&Work> {
+        self.work.iter().find(|w| w.upgrade == up)
+    }
+    pub fn level(&self, up: Upgrade) -> u8 {
+        match up {
+            Upgrade::Size => self.size,
+            Upgrade::Facilities => self.facilities,
+        }
+    }
 }
 
 impl Lane {
@@ -554,6 +570,8 @@ pub enum Command {
         kind: usize,
         cell: Option<u32>,
         at: Option<Vec3>,
+        /// With the aircraft or troops it usually carries, at their price.
+        full: bool,
     },
     CancelRaise {
         job: usize,
@@ -716,6 +734,7 @@ impl Game {
         nations.extend(rivals.iter().take(200).map(|r| nation(r, true)));
         let mut game = Self {
             start_year: content.rules.tech.start_year,
+            storms: 0,
             tech_price: 1.0,
             models: Vec::new(),
             arms: content.weapons.clone(),
@@ -857,13 +876,15 @@ impl Game {
                 kind,
                 cell,
                 at,
-            } => self.raise(nation, city, kind, cell, at),
+                full,
+            } => self.raise(nation, city, kind, cell, at, full),
             Command::CancelRaise { job } => {
                 let city = self.jobs.get(job).ok_or("No such order")?.city;
                 self.own_city(nation, city)?;
                 let k = self.standard(nation, self.jobs[job].design);
+                let price = k.cost + self.wing_cost(nation, &self.jobs[job]);
                 // What has been spent on it so far is lost.
-                let back = k.cost * (1.0 - self.jobs[job].done / k.build_days).max(0.0);
+                let back = price * (1.0 - self.jobs[job].done / k.build_days).max(0.0);
                 self.jobs.remove(job);
                 let n = &mut self.nations[nation as usize];
                 n.money += back;

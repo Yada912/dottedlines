@@ -356,7 +356,7 @@ impl Game {
                 broken: 0.0,
                 firm: None,
                 leased: false,
-                work: None,
+                work: Vec::new(),
             }],
             stock: self
                 .content

@@ -336,6 +336,8 @@ pub struct Level {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct WarRules {
+    /// Units a base raises at once, on top of one for each facilities level.
+    pub lines: u32,
     pub march_off_road: f64,
     pub resupply_days: f64,
     pub repair_days: f64,
@@ -586,6 +588,8 @@ pub struct UnitKind {
     pub icebreaker: bool,
     pub lift: usize,
     pub hangar: usize,
+    /// What it usually carries when it is new, as kinds of units.
+    pub wing: Vec<(usize, u32)>,
     /// Km of flight it gives others for each km of its own fuel; 0 is no tanker.
     pub tanker: f64,
     /// Its hangar only takes helicopters.
@@ -612,6 +616,8 @@ pub struct Names {
     #[serde(deserialize_with = "de_colors")]
     pub colors: Vec<Rgb>,
     pub cultures: BTreeMap<String, Culture>,
+    /// Storms take these in turn.
+    pub storms: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -831,6 +837,8 @@ struct RawUnit {
     lift: usize,
     #[serde(default)]
     hangar: usize,
+    #[serde(default)]
+    wing: BTreeMap<String, u32>,
     #[serde(default)]
     tanker: f64,
     #[serde(default)]
@@ -1128,7 +1136,8 @@ impl Content {
         for (id, w) in entries::<Weapon>("weapons", variants("weapons", take("weapons"))?)? {
             weapons.push(Weapon { id, ..w });
         }
-        let mut units = Vec::new();
+        let mut units: Vec<UnitKind> = Vec::new();
+        let mut wings = Vec::new();
         for (id, u) in entries::<RawUnit>("units", variants("units", take("units"))?)? {
             let from = buildings.iter().position(|b| b.id == u.from);
             let from = from.ok_or_else(|| {
@@ -1154,6 +1163,7 @@ impl Content {
                     "units.toml, [{id}]: hp and an aircraft's speed must be above 0"
                 ));
             }
+            wings.push(u.wing);
             units.push(UnitKind {
                 id,
                 name: u.name,
@@ -1181,12 +1191,35 @@ impl Content {
                 icebreaker: u.icebreaker,
                 lift: u.lift,
                 hangar: u.hangar,
+                wing: Vec::new(),
                 tanker: u.tanker,
                 carrier_capable: u.carrier_capable,
                 pad: u.pad,
                 tech: find_tech("units", &u.tech)?,
                 ai_weight: u.ai_weight,
             });
+        }
+
+        for (i, wing) in wings.iter().enumerate() {
+            let (mut decks, mut holds) = (0, 0);
+            for (name, &n) in wing {
+                let k = units.iter().position(|k| k.id == *name);
+                let id = &units[i].id;
+                let k = k.ok_or_else(|| {
+                    format!("units.toml, [{id}]: there is no unit called \"{name}\"")
+                })?;
+                match units[k].domain {
+                    Domain::Air => decks += n as usize,
+                    _ => holds += n as usize,
+                }
+                units[i].wing.push((k, n));
+            }
+            if decks > units[i].hangar || holds > units[i].lift {
+                return Err(format!(
+                    "units.toml, [{}]: its wing doesn't fit in it",
+                    units[i].id
+                ));
+            }
         }
 
         let mut techs = Vec::new();

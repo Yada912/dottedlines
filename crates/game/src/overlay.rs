@@ -1,6 +1,7 @@
 //! Everything drawn on top of the ground: routes, vehicles, cities and signs.
 
-use crate::map_gl::{MapGl, Paint, Skies};
+use crate::charts::Chart;
+use crate::map_gl::{MapGl, Paint, Skies, Sun};
 use crate::play::{Play, Select, Tool};
 use crate::style::*;
 use crate::symbols::{Marker, corners, icon, structure};
@@ -141,6 +142,42 @@ impl Play {
         out
     }
 
+    /// Day and night. When days fly past, the night gets fainter, so the map
+    /// doesn't flicker.
+    pub fn daylight(&self) -> Sun {
+        if !self.night || self.chart != Chart::Ground {
+            return Sun::default();
+        }
+        let (lon, lat) = self.game.sun(self.partial_tick);
+        let grid = &self.game.world.grid;
+        let mut flat = [1.0, 1.0, 0.0, 0.0];
+        if !grid.is_globe() {
+            let last = grid.len() as u32 - 1;
+            let (a, b) = (grid.pos[0], grid.pos[last as usize]);
+            let (p, q) = (self.game.place_of(0), self.game.place_of(last));
+            let (x, y) = ((q.0 - p.0) / (b.x - a.x), (q.1 - p.1) / (b.y - a.y));
+            flat = [x, y, p.0 - a.x * x, p.1 - a.y * y];
+        }
+        Sun {
+            dark: (14.0 / self.rate()).min(1.0) as f32,
+            at: [lon, lat],
+            flat,
+        }
+    }
+
+    /// Warm light around cities where it is dark.
+    fn city_lights(&self, p: &Painter, at: Pos2, r: f32, cell: u32, dark: f32) {
+        let high = self.game.sunlight(cell, self.partial_tick);
+        let night = (0.5 - high / 0.3).clamp(0.0, 1.0) * dark;
+        if night <= 0.05 {
+            return;
+        }
+        for (far, light) in [(3.4, 10.0), (2.4, 18.0), (1.6, 34.0)] {
+            let glow = Color32::from_rgba_unmultiplied(255, 196, 110, (light * night) as u8);
+            p.circle_filled(at, r * far, glow);
+        }
+    }
+
     /// Names the weather that is worth going around.
     fn name_storms(&self, p: &Painter) {
         if !self.clouds {
@@ -156,7 +193,7 @@ impl Play {
                 let at = at + vec2(0.0, s.km * size * 0.42);
                 let font = FontId::new(11.0, bold());
                 let color = rgb(k.color);
-                let text = k.name.to_uppercase();
+                let text = self.game.sky_title(s).to_uppercase();
                 for d in [vec2(1.0, 1.0), vec2(-1.0, 1.0)] {
                     p.text(at + d, Align2::CENTER_CENTER, &text, font.clone(), BACK);
                 }
@@ -364,6 +401,7 @@ impl Play {
                 .expect("populations are numbers")
         });
         self.chips.clear();
+        let dark = self.daylight().dark;
         for i in order {
             let stacked = self.draw_structures(painter, i, size);
             let c = &self.game.cities[i];
@@ -379,9 +417,10 @@ impl Play {
                 self.snaps.push((p, c.cell, c.pos));
             }
             let r = city_radius(level, size);
+            self.city_lights(painter, p, r, c.cell, dark);
             let body = Rect::from_center_size(p, Vec2::splat(r * 2.0));
             settlement(painter, body, rank, color, light);
-            if c.buildings.iter().any(|b| b.work.is_some()) && size > 9.0 {
+            if c.buildings.iter().any(|b| !b.work.is_empty()) && size > 9.0 {
                 let ring = Stroke::new(1.0, WARN);
                 painter.rect_stroke(body.expand(3.5), 0.0, ring, StrokeKind::Middle);
             }
@@ -482,10 +521,10 @@ impl Play {
                 let k = &self.game.content.buildings[b.kind];
                 let body = Rect::from_center_size(at, Vec2::splat(r * 2.0));
                 let open = b.size > 0;
-                let edge = match (&b.work, open) {
+                let edge = match (b.work.is_empty(), open) {
                     _ if b.broken > 0.0 => BAD,
-                    (Some(_), _) => WARN,
-                    (None, _) => light.gamma_multiply(0.7),
+                    (false, _) => WARN,
+                    (true, _) => light.gamma_multiply(0.7),
                 };
                 let s = Stroke::new(1.0, edge);
                 painter.rect(body, 2.0, BACK.gamma_multiply(0.88), s, StrokeKind::Inside);

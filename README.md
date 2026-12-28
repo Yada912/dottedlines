@@ -25,6 +25,7 @@ On Linux you also need the usual X11 or Wayland libraries and OpenGL.
 | Wheel | Zoom |
 | E, C, P | Expand, found a city, build a port |
 | Space, 1 to 5 | Pause, game speed |
+| - and + | Half, quarter and eighth time, and back |
 | M, N | Globe or flat map, nation colours |
 | Click, Shift-drag | Select a unit, or several |
 | Right-click | Send the selected units: move, attack, board or land. Aircraft patrol there, or escort the unit you click |
@@ -78,9 +79,9 @@ province, or turn off automatic roads.
   gives orders: weapons free, tight or hold, EMCON, speed, height and depth. Groups
   can attack, defend or hunt by themselves, against a nation you choose.
 - **Forces:** companies, ships, submarines, flights, satellites and missile silos,
-  with technology up to 1995. Each needs a base, costs upkeep, and moves at a pace
+  with technology up to year 35. Each needs a base, costs upkeep, and moves at a pace
   set by the terrain.
-- **Technology:** 83 technologies in seven branches, from 1960 to 1995. Research
+- **Technology:** 83 technologies in seven branches, from year 0 to 35. Research
   costs money and time, and runs by itself or by your queue. New units get the new
   parts at once. Units in service get them at a base or near supplies, a few at a
   time, and you choose who goes first.
@@ -123,7 +124,11 @@ province, or turn off automatic roads.
   High taxes and seizures stop them from growing.
 - **Sea ice:** cold seas freeze in winter and close to ships. Harbours near ice keep
   icebreakers of their own, and an icebreaker ship opens a way for your fleet.
-- **Weather:** rain, cyclones, gales, snow, sandstorms and fog follow the climate of
+- **Time:** a fictional calendar from year 0, with day and night on the map. Every speed
+  can be slowed to a half, a quarter or an eighth.
+- **Building:** size and facilities grow side by side. Better facilities raise more units
+  at once, and ships come with their aircraft or troops, unless you want them empty.
+- **Weather:** storms have names and categories. Rain, hurricanes, gales, snow, sandstorms and fog follow the climate of
   the world and the season, so deserts are dry and green land is wet. They slow
   units and trade, hide them from eyes and radar, change harvests, and storms keep
   aircraft on the ground.

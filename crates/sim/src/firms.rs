@@ -333,8 +333,8 @@ impl Game {
         let rich = books.profit() * 12.0 > r.thrive * (self.firm_worth(id) - money).max(500.0);
         let mut busy = false;
         for (city, b) in self.firm_buildings(id) {
-            busy |= b.work.is_some();
-            if b.work.is_none()
+            busy |= !b.work.is_empty();
+            if b.work.is_empty()
                 && !b.leased
                 && b.size > 0
                 && let Some(up) = self.need(city, b).or_else(|| self.grows(city, b, rich))
@@ -436,7 +436,7 @@ impl Game {
         let mine = self.cities.iter().filter(|c| c.owner == nation);
         let all: Vec<u32> = mine
             .flat_map(|c| &c.buildings)
-            .filter(|b| b.firm.is_none() && b.work.is_none() && b.size > 0)
+            .filter(|b| b.firm.is_none() && b.work.is_empty() && b.size > 0)
             .filter(|b| {
                 self.content
                     .trades
@@ -483,7 +483,7 @@ impl Game {
                 let (c, slot) = self.find_building(id).unwrap();
                 let b = &mut self.cities[c as usize].buildings[slot];
                 b.firm = Some(firm);
-                if let Some(w) = &mut b.work {
+                for w in &mut b.work {
                     w.days *= days;
                 }
             }
@@ -497,7 +497,7 @@ impl Game {
                     Upgrade::Facilities => b.facilities,
                 } + 1;
                 let (_, full) = self.upgrade_cost(b.kind, level, upgrade);
-                self.cities[c as usize].buildings[slot].work = Some(Work {
+                self.cities[c as usize].buildings[slot].work.push(Work {
                     upgrade,
                     days: full * days,
                     done: 0.0,

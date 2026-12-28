@@ -78,10 +78,12 @@ impl Play {
         }
         panel(ctx, "weather", Align2::CENTER_TOP, vec2(0.0, 68.0), |ui| {
             // The same width for every chart, so that the buttons stay in place.
-            ui.set_width(650.0);
+            ui.set_width(705.0);
             ui.horizontal(|ui| {
                 ui.toggle_value(&mut self.clouds, "Clouds")
                     .on_hover_text("Show clouds and storms on the map");
+                ui.toggle_value(&mut self.night, "Night")
+                    .on_hover_text("Show day and night on the map");
                 ui.separator();
                 for (chart, name, hint) in [
                     (Chart::Ground, "Terrain", "The land as it looks"),

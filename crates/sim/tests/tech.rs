@@ -86,7 +86,7 @@ fn research_brings_what_it_needs_and_unlocks_units() {
     assert!(g.nations[0].science.known[hunters]);
     assert!(g.nations[0].money < before);
     g.can_raise(PLAYER, 0, kind, None).unwrap();
-    assert!(g.year() >= 1963);
+    assert!(g.year() >= 3);
 }
 
 #[test]
@@ -228,11 +228,11 @@ fn helicopters_use_small_decks_and_fighters_do_not() {
 #[test]
 fn a_later_year_starts_with_what_is_usual_then() {
     let (mut g, _) = setup();
-    g.begin_in(1985);
+    g.begin_in(25);
     let s = g.science(PLAYER);
     assert!(s.known[tech(&g, "stealth")] && !s.known[tech(&g, "supercruise")]);
     assert!(s.bonus(Bonus::Research) > 1.0);
-    assert_eq!(g.year(), 1985);
+    assert_eq!(g.year(), 25);
     let strike = g.standard(PLAYER, unit(&g, "destroyer"));
     assert_eq!(strike.weapons.len(), 6);
 }

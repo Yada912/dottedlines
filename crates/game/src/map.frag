@@ -17,6 +17,9 @@ uniform int u_skies;
 uniform vec4 u_sky_at[48];    // place and radius, in cells
 uniform vec4 u_sky_look[48];  // colour; look (0 cloud, 1 swirl, 2 haze, 3 snow) + force
 uniform float u_time;
+uniform float u_dark;         // how dark the night is
+uniform vec2 u_sun;           // where it is noon
+uniform vec4 u_sun_flat;      // scale and offset from v_flat to longitude and latitude
 uniform int u_chart;          // the ground texture holds a chart, not terrain
 
 out vec4 color;
@@ -263,6 +266,15 @@ void main() {
         if (px.x < 0.2) c += vec3(0.05, 0.08, 0.09) * max(l.x, l.y);
     }
     c = weather(c);
+    if (u_dark > 0.0) {
+        vec2 p = v_flat * u_sun_flat.xy + u_sun_flat.zw;
+        float high = sin(p.y) * sin(u_sun.y) + cos(p.y) * cos(u_sun.y) * cos(p.x - u_sun.x);
+        float day = smoothstep(-0.16, 0.14, high);
+        vec3 night = c * vec3(0.44, 0.50, 0.70) + vec3(0.0, 0.004, 0.014);
+        vec3 dusk = vec3(1.10, 0.92, 0.80);
+        vec3 light = mix(night, c * mix(dusk, vec3(1.0), smoothstep(0.0, 0.3, high)), day);
+        c = mix(c, light, u_dark);
+    }
     if (u_projection == 0) c *= 0.45 + 0.55 * smoothstep(0.0, 0.55, v_facing);
     color = vec4(c, 1.0);
 }

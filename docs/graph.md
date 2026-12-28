@@ -13,7 +13,7 @@ Switches between the menu and a running game.
 - functions: new
 - uses: game/menu, game/play
 
-## game/bar (1700 lines)
+## game/bar (1750 lines)
 
 The bar along the bottom: building, what is inside a base, and orders.
 
@@ -29,7 +29,7 @@ Charts of the climate that replace the colours of the map, and the small panel u
 - types: Chart
 - functions: chart_colors, weather_panel
 - uses: game/map_gl, game/play, game/style
-- used by: game/play
+- used by: game/overlay, game/play
 
 ## game/custom (200 lines)
 
@@ -85,11 +85,11 @@ The technology screen: the tree, the player's unit designs and divisions.
 The dottedlines window. Finds the data folder and starts the app.
 
 
-## game/map_gl (450 lines)
+## game/map_gl (500 lines)
 
 Draws the ground: one mesh for the whole world, shaded from per-cell textures.
 
-- types: Land, Paint, Skies, MapGl
+- types: Land, Paint, Sun, Skies, MapGl
 - functions: new, set_ground, set_land, paint, destroy, terrain_colors
 - uses: game/view, sim/grid
 - used by: game/charts, game/menu, game/overlay, game/play
@@ -103,20 +103,20 @@ The first screen: choose a world, see it turn, and start or load a game.
 - uses: game/government, game/map_gl, game/style, game/view, sim/content, sim/game, sim/names, sim/settings, sim/worldgen
 - used by: game/app, game/hud, game/play
 
-## game/overlay (800 lines)
+## game/overlay (850 lines)
 
 Everything drawn on top of the ground: routes, vehicles, cities and signs.
 
-- functions: ground, route_lines, draw_overlay, skies, vehicle_position, scale_bar, place_name, owner_of_province, road_line
-- uses: game/map_gl, game/play, game/style, game/symbols, game/view, sim/content, sim/game, sim/grid, sim/units
+- functions: ground, route_lines, draw_overlay, skies, daylight, vehicle_position, scale_bar, place_name, owner_of_province, road_line
+- uses: game/charts, game/map_gl, game/play, game/style, game/symbols, game/view, sim/content, sim/game, sim/grid, sim/units
 - used by: game/bar
 
-## game/play (1400 lines)
+## game/play (1450 lines)
 
 A running game: time, tools and what a click does.
 
 - types: Tool, Select, Exit, MovingVia, Play
-- functions: new, close, go_to, show, pick_units, give, switch_radar, toggle_group, charge_at, aim, defender, set_speed, build_at, land, send, say, budget, refresh_plan, toggle_weather, open_menu, save, load, build, upgrade, mode_name
+- functions: new, close, go_to, show, pick_units, give, switch_radar, toggle_group, charge_at, aim, defender, rate, set_speed, build_at, land, send, say, budget, refresh_plan, toggle_weather, open_menu, save, load, build, upgrade, mode_name
 - uses: game/bar, game/charts, game/forces, game/lab, game/map_gl, game/menu, game/spies, game/style, game/symbols, game/view, sim/content, sim/economy, sim/game, sim/land, sim/merge, sim/units
 - used by: game/app, game/bar, game/charts, game/firms, game/forces, game/government, game/hud, game/lab, game/overlay, game/spies, game/symbols
 
@@ -179,7 +179,7 @@ Shooting, missiles, interception, and taking land.
 - uses: sim/content, sim/game, sim/grid, sim/province, sim/units
 - used by: game/symbols, sim/game, sim/sense
 
-## sim/content (1450 lines)
+## sim/content (1500 lines)
 
 Everything a mod can change, loaded from TOML files.
 
@@ -228,7 +228,7 @@ Private companies: what they own, how they earn and grow, and how a government t
 The state of a game, the commands that change it, and the clock.
 
 - types: Game, Nation, Ledger, City, Building, Work, Upgrade, Lane, Track, Vehicle, Place, Cargo, Settlers, Front, Event, Tone, Payment, Command
-- functions: running, total, work_speed, building, port, docks, housing, storage, usable, other, new, with, level, day, apply, step, step_part, own_city, lane, own_lane, valid, pay, tell, new_id, settler_kind
+- functions: running, total, work_speed, building, port, docks, housing, storage, doing, level, usable, other, new, with, day, apply, step, step_part, own_city, lane, own_lane, valid, pay, tell, new_id, settler_kind
 - uses: sim/air, sim/combat, sim/content, sim/division, sim/firms, sim/grid, sim/names, sim/noise, sim/policy, sim/province, sim/sense, sim/spies, sim/tech, sim/units, sim/war, sim/weather, sim/worldgen
 - used by: game/bar, game/firms, game/forces, game/government, game/hud, game/lab, game/menu, game/overlay, game/play, game/spies, game/symbols, sim/ai, sim/air, sim/combat, sim/crew, sim/division, sim/economy, sim/firms, sim/ice, sim/land, sim/market, sim/merge, sim/names, sim/policy, sim/province, sim/save, sim/scenario, sim/sense, sim/spies, sim/tech, sim/trade, sim/units, sim/war, sim/weather
 
@@ -238,7 +238,7 @@ The cell grid under every map.
 
 - types: Shape, Grid
 - functions: new, len, is_empty, is_globe, near, dist, nearest, uv, at_uv, within, lon_lat, from_lon_lat
-- used by: game/map_gl, game/overlay, game/view, sim/ai, sim/combat, sim/game, sim/land, sim/maps, sim/market, sim/merge, sim/path, sim/plates, sim/policy, sim/province, sim/trade, sim/worldgen
+- used by: game/map_gl, game/overlay, game/view, sim/ai, sim/combat, sim/game, sim/land, sim/maps, sim/market, sim/merge, sim/path, sim/plates, sim/policy, sim/province, sim/trade, sim/weather, sim/worldgen
 
 ## sim/ice (150 lines)
 
@@ -331,7 +331,7 @@ The government that runs a nation by its priorities, and what provinces do to de
 - uses: sim/content, sim/game, sim/grid, sim/province, sim/sense, sim/units
 - used by: game/government, sim/content, sim/game, sim/province, sim/war
 
-## sim/province (550 lines)
+## sim/province (600 lines)
 
 Provinces: which cities share one, and plans that run them.
 
@@ -396,16 +396,16 @@ Routes, and the vehicles that carry goods along them.
 - functions: sea_way_from_port, open_sea_lanes, road_cost, road_cells, road_way, plan_road, build_road, road_upgrade, worth_upgrade, upgrade_road, remove_road, vehicle_speed, connect_roads, route_via, supply_vehicles, move_vehicles
 - uses: sim/content, sim/game, sim/grid, sim/tech
 
-## sim/units (1800 lines)
+## sim/units (1850 lines)
 
 Units: raising, training, grouping, orders and movement.
 
 - types: Unit, Host, Order, Behaviour, Fire, Movement, Radar, Mission, Throttle, Height, WhenLow, Job
-- functions: unit, unit_index, kind_of, trim, own_unit, km_between, toward, support, can_raise, raise, run_military, add_unit, is_supplied, outpost_reach, drill_cost, drill, group, behave, disband, order, spot_in, place_at, formation, pace, road_at, refresh_roads, way, can_host, host_pos, leave_host, nearest_host, move_units, follow, stand_down, resupply, use_judgement, fall_back, bury, route_of, military_bases
+- functions: unit, unit_index, kind_of, trim, own_unit, km_between, toward, support, can_raise, raise, wing, wing_price, wing_cost, lines, run_military, add_unit, is_supplied, outpost_reach, drill_cost, drill, group, behave, disband, order, spot_in, place_at, formation, pace, road_at, refresh_roads, way, can_host, host_pos, leave_host, nearest_host, move_units, follow, stand_down, resupply, use_judgement, fall_back, bury, route_of, military_bases
 - uses: sim/content, sim/economy, sim/game, sim/sense
 - used by: game/bar, game/forces, game/government, game/hud, game/overlay, game/play, game/symbols, sim/air, sim/combat, sim/crew, sim/economy, sim/game, sim/ice, sim/merge, sim/policy, sim/scenario, sim/sense, sim/tech, sim/war
 
-## sim/war (550 lines)
+## sim/war (600 lines)
 
 War and peace, and how computer nations arm themselves and fight.
 
@@ -414,13 +414,13 @@ War and peace, and how computer nations arm themselves and fight.
 - uses: sim/content, sim/economy, sim/game, sim/policy, sim/province, sim/units
 - used by: sim/game
 
-## sim/weather (350 lines)
+## sim/weather (400 lines)
 
 Weather: systems that form where the climate allows, drift with the wind and change what units, trade and farms can do under them.
 
 - types: On, Look, SkyKind, WeatherRules, Sky
-- functions: force, temperature, ice_on, snow, depth, sky_at, sky_effect, grounded_by, first_weather, run_weather
-- uses: sim/content, sim/game, sim/worldgen
+- functions: force, power, temperature, place_of, sun, sunlight, local_hour, ice_on, snow, depth, sky_at, sky_effect, grounded_by, sky_title, first_weather, run_weather
+- uses: sim/content, sim/game, sim/grid, sim/worldgen
 - used by: sim/content, sim/game
 
 ## sim/worldgen (500 lines)

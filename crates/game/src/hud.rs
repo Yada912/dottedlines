@@ -41,7 +41,7 @@ pub fn date(first: u32, day: u64) -> String {
     let (year, mut left) = (first as u64 + day / 365, day % 365);
     for (name, days) in MONTHS {
         if left < days {
-            return format!("{:02} {name} {year}", left + 1);
+            return format!("{:02} {name}, year {year}", left + 1);
         }
         left -= days;
     }
@@ -112,8 +112,11 @@ impl Play {
                 figure(ui, "People", RichText::new(people(population)));
                 figure(ui, "Land", RichText::new(format!("{} cells", n.cells)));
                 ui.separator();
-                let day = ui
-                    .label(RichText::new(date(self.game.start_year, self.game.day())).monospace());
+                let whole = date(self.game.start_year, self.game.day());
+                let (day, year) = whole.split_once(", year ").unwrap_or((&whole, ""));
+                let hour = self.game.tick % 24;
+                let text = RichText::new(format!("{day} {hour:02}:00"));
+                let day = figure(ui, &format!("Year {year}"), text);
                 if self.lagging {
                     day.on_hover_text("This computer can't run the game any faster");
                 }
@@ -223,12 +226,32 @@ impl Play {
                 "Pause (space)".into()
             } else {
                 let hours = self.game.content.rules.hours_per_second[s - 1];
-                format!("{hours} hours per second ({s})")
+                let hours = hours / 2f64.powi(self.slow as i32);
+                match hours < 1.0 {
+                    true => format!("{:.0} minutes per second ({s})", hours * 60.0),
+                    false => format!("{hours} hours per second ({s})"),
+                }
             };
             if r.on_hover_text(hint).clicked() {
                 self.set_speed(s);
             }
         }
+        let name = |slow: u32| match slow {
+            0 => "Full".to_owned(),
+            n => format!("1/{}", 1 << n),
+        };
+        let text = RichText::new(name(self.slow)).color(if self.slow > 0 { WARN } else { TEXT });
+        let b = egui::Button::new(text).min_size(vec2(38.0, 24.0));
+        let r = egui::containers::menu::MenuButton::from_button(b).ui(ui, |ui| {
+            for slow in 0..4 {
+                let b = egui::Button::selectable(self.slow == slow, format!("{} time", name(slow)));
+                if ui.add(b.min_size(vec2(90.0, 24.0))).clicked() {
+                    self.slow = slow;
+                    ui.close();
+                }
+            }
+        });
+        r.0.on_hover_text("Slow every speed down (minus and plus)");
     }
 
     fn landing(&mut self, ctx: &Context) {
@@ -583,7 +606,7 @@ impl Play {
             if mine {
                 self.owner_line(ui, b.id);
             }
-            if let Some(w) = &b.work {
+            for w in &b.work {
                 let text = match (b.size, w.upgrade) {
                     (0, _) => "Building",
                     (_, Upgrade::Size) => "Growing",
@@ -887,8 +910,12 @@ impl Play {
                 self.selected = Some(Select::City(city));
             }
         });
-        if let Some(w) = &b.work {
-            let text = if b.size == 0 { "Building" } else { "Upgrading" };
+        for w in &b.work {
+            let text = match (b.size, w.upgrade) {
+                (0, _) => "Building",
+                (_, Upgrade::Size) => "Growing",
+                (_, Upgrade::Facilities) => "Improving",
+            };
             let left =
                 (w.days - w.done).max(0.0) / self.game.cities[city as usize].work_speed().max(0.01);
             let hint = format!("{left:.0} days left");
@@ -1132,6 +1159,8 @@ impl Play {
 
     /// Temperature and weather on a cell, with what matters most about it.
     fn sky_line(&self, cell: u32) -> String {
+        let hour = self.game.local_hour(cell);
+        let clock = format!("{:02}:{:02}", hour as u32, (hour.fract() * 60.0) as u32);
         let warm = self.game.temperature(cell);
         let ice = if self.game.is_frozen(cell) {
             ", frozen: needs an icebreaker"
@@ -1143,13 +1172,13 @@ impl Play {
         let at = self.game.world.grid.pos[cell as usize];
         let Some((s, depth)) = self.game.sky_at(at).filter(|s| s.1 > 0.25) else {
             return match ice {
-                "" => format!("{warm:.0} °C, fair"),
-                _ => format!("{warm:.0} °C{ice}"),
+                "" => format!("{clock}, {warm:.0} °C, fair"),
+                _ => format!("{clock}, {warm:.0} °C{ice}"),
             };
         };
         let k = &self.game.content.skies[s.kind];
         let less = (1.0 - k.sight) * depth * 100.0;
-        let mut text = format!("{warm:.0} °C, {}", k.name.to_lowercase());
+        let mut text = format!("{clock}, {warm:.0} °C, {}", k.name.to_lowercase());
         if less >= 10.0 {
             text += &format!(", sight -{less:.0}%");
         }
@@ -1392,6 +1421,7 @@ impl Play {
                 ("Drag, WASD", "Move the map"),
                 ("Wheel", "Zoom"),
                 ("Space, 1 to 5", "Pause, speed"),
+                ("- and +", "Slower and full time"),
                 ("Shift-drag", "Select units in a box"),
                 ("Right-click", "Give units an order"),
                 ("G, H, R", "Group, hold, radar"),
@@ -1482,7 +1512,7 @@ pub fn facilities_hint(k: &dl_sim::content::BuildingKind) -> String {
         Role::Airport => "Turns airliners around faster".into(),
         Role::Industry => "Makes more from the same inputs".into(),
         Role::Research => "Gets more out of each laboratory".into(),
-        Role::Military => "Raises, trains and repairs units faster".into(),
+        Role::Military => "Raises more units at once, and trains and repairs them faster".into(),
         Role::Outpost if k.harvest > 0.0 => "Gets more out of the ground".into(),
         Role::Outpost => "Works on units faster".into(),
     }
@@ -1494,8 +1524,8 @@ mod tests {
 
     #[test]
     fn dates_cover_the_year() {
-        assert_eq!(date(1960, 0), "01 Jan 1960");
-        assert_eq!(date(1960, 364), "31 Dec 1960");
-        assert_eq!(date(1960, 365 + 59), "01 Mar 1961");
+        assert_eq!(date(0, 0), "01 Jan, year 0");
+        assert_eq!(date(0, 364), "31 Dec, year 0");
+        assert_eq!(date(0, 365 + 59), "01 Mar, year 1");
     }
 }

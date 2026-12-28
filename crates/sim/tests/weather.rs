@@ -86,7 +86,7 @@ fn winter_brings_snow_and_changes_sides() {
 #[test]
 fn a_storm_blinds_slows_and_grounds() {
     let mut g = game();
-    let storm = kind(&g, "Cyclone");
+    let storm = kind(&g, "Hurricane");
     let mut sky: Sky = g.skies[0].clone();
     sky.kind = storm;
     sky.life = 200.0;
@@ -195,7 +195,7 @@ fn harbours_near_ice_keep_their_own_icebreakers() {
 #[test]
 fn cyclones_turn_away_from_the_equator() {
     let mut g = game();
-    let cyclone = kind(&g, "Cyclone");
+    let cyclone = kind(&g, "Hurricane");
     let mut first = std::collections::BTreeMap::new();
     let (mut away, mut toward) = (0, 0);
     for _ in 0..60 * 4 {
@@ -216,4 +216,41 @@ fn cyclones_turn_away_from_the_equator() {
         away > 5 && away > toward * 5,
         "{away} away, {toward} toward"
     );
+}
+
+#[test]
+fn storms_have_names_and_classes() {
+    let mut g = game();
+    let k = kind(&g, "Hurricane");
+    for _ in 0..24 * 200 {
+        g.step();
+    }
+    let named = g
+        .skies
+        .iter()
+        .filter(|s| !g.content.skies[s.kind].classes.is_empty());
+    let names: Vec<String> = named.map(|s| s.name.clone()).collect();
+    assert!(g.storms > 3 && names.iter().all(|n| !n.is_empty()));
+    let mut s = g.skies[0].clone();
+    (s.kind, s.name) = (k, "Vela".into());
+    (s.age, s.life, s.peak) = (60.0, 200.0, 1.0);
+    assert_eq!(g.sky_title(&s), "Hurricane Vela, category 5");
+    s.peak = 0.1;
+    assert_eq!(g.sky_title(&s), "Tropical storm Vela");
+}
+
+#[test]
+fn the_sun_goes_around_the_world() {
+    let mut g = game();
+    let n = g.owner.len() as u32;
+    let lit = |g: &Game| (0..n).filter(|&c| g.sunlight(c, 0.0) > 0.0).count();
+    let half = lit(&g) as f32 / n as f32;
+    assert!((0.45..0.55).contains(&half), "{half}");
+    let noon = (0..n).max_by(|&a, &b| g.sunlight(a, 0.0).total_cmp(&g.sunlight(b, 0.0)));
+    let noon = noon.unwrap();
+    assert!((g.local_hour(noon) - 12.0).abs() < 1.0);
+    for _ in 0..12 {
+        g.step();
+    }
+    assert!(g.sunlight(noon, 0.0) < 0.0);
 }

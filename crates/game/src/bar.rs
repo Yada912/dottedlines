@@ -255,7 +255,7 @@ impl Play {
     /// Beside the tabs: what a click on the map does now, with its settings.
     fn bar_note(&mut self, ui: &mut Ui, city: Option<u32>) {
         let say = |ui: &mut Ui, text: &str| {
-            ui.label(RichText::new(text).color(DIM));
+            ui.add(egui::Label::new(RichText::new(text).color(DIM)).truncate());
         };
         if self.bar == Bar::Build {
             for (page, name) in [
@@ -672,13 +672,9 @@ impl Play {
             pos2(rect.left() + 7.0, rect.top() + 46.0),
             rect.right_bottom() - vec2(7.0, 6.0),
         );
-        if let Some(w) = &b.work {
+        if let Some(w) = b.work.first().filter(|_| b.size == 0 || b.firm.is_some()) {
             let left = ((w.days - w.done) / self.speed_in(city)).max(1.0);
-            let what = match (b.size, w.upgrade) {
-                (0, _) => "Building",
-                (_, Upgrade::Size) => "Growing",
-                (_, Upgrade::Facilities) => "Improving",
-            };
+            let what = if b.size == 0 { "Building" } else { "Growing" };
             line(
                 ui,
                 low.min,
@@ -716,6 +712,23 @@ impl Play {
                     facilities_hint(&k),
                 ),
             ] {
+                if let Some(w) = b.doing(up) {
+                    let (r, _) = ui.allocate_exact_size(vec2(75.0, 38.0), Sense::hover());
+                    let left = ((w.days - w.done) / self.speed_in(city)).max(1.0);
+                    line(
+                        ui,
+                        r.min,
+                        75.0,
+                        &format!("{name} {}", level + 1),
+                        11.5,
+                        WARN,
+                    );
+                    let at = r.min + vec2(0.0, 14.0);
+                    line(ui, at, 75.0, &format!("{left:.0} days"), 11.0, DIM);
+                    let bar = Rect::from_min_size(r.min + vec2(0.0, 31.0), vec2(71.0, 5.0));
+                    bar_line(ui, bar, (w.done / w.days) as f32, WARN);
+                    continue;
+                }
                 let full = level >= k.max_level;
                 let (cost, days) = self.game.upgrade_cost(kind, level + 1, up);
                 let text = if full {
@@ -1076,6 +1089,20 @@ impl Play {
             ui.set_height(CARD.y);
             ui.spacing_mut().item_spacing.x = 5.0;
             self.row_head(ui, "Raise", 0, |_| {});
+            let science = self.game.science(PLAYER);
+            let carries = science.designs.iter().any(|d| {
+                let k = &self.game.content.units[d.kind];
+                !d.gone && k.from == base && !k.wing.is_empty()
+            });
+            if carries {
+                let b = Button::selectable(self.full, "With\nunits aboard");
+                let hint = "Ships come with the aircraft or troops they usually carry, at \
+                            their price. Switch off to raise them empty.";
+                let r = ui.add(b.min_size(vec2(84.0, CARD.y)));
+                if r.on_hover_text(hint).clicked() {
+                    self.full = !self.full;
+                }
+            }
             self.division_cards(ui, city, base, have, quick);
             let mut locked = 0;
             for kind in 0..self.game.science(PLAYER).designs.len() {
@@ -1089,7 +1116,14 @@ impl Play {
                     continue;
                 }
                 let name = science.designs[kind].name.clone();
-                let ok = have >= k.cost && used < room;
+                let wing = self.game.wing(PLAYER, science.designs[kind].kind);
+                let full = self.full && !wing.is_empty();
+                let more = match full {
+                    true => self.game.wing_price(PLAYER, science.designs[kind].kind),
+                    false => 0.0,
+                };
+                let cost = k.cost + more;
+                let ok = have >= cost && used < room;
                 let on = matches!(self.tool, Tool::Place { kind: x, .. } if x == kind);
                 let (rect, r) = card(ui, CARD, on, ok);
                 let color = if ok { TEXT } else { DIM };
@@ -1097,13 +1131,21 @@ impl Play {
                 icon(ui.painter(), c, 9.0, Some(k.class), color);
                 let at = rect.left_top() + vec2(35.0, 7.0);
                 line(ui, at, 130.0, &name, 12.0, color);
-                let color = if have < k.cost { BAD } else { DIM };
-                let text = format!("{}, {:.0} days", money(k.cost), k.build_days / quick);
+                let color = if have < cost { BAD } else { DIM };
+                let text = format!("{}, {:.0} days", money(cost), k.build_days / quick);
                 line(ui, at + vec2(0.0, 16.0), 130.0, &text, 10.5, color);
                 let r = r.on_hover_ui(|ui| {
                     if used >= room {
                         let text = "This base is full. Raise its size in the Build tab";
                         ui.label(RichText::new(text).color(WARN));
+                    }
+                    if !wing.is_empty() {
+                        let list = wing
+                            .iter()
+                            .map(|&(d, n)| format!("{n} {}", self.game.design_name(PLAYER, d)));
+                        let list: Vec<String> = list.collect();
+                        let what = if full { "Comes with" } else { "Without its" };
+                        ui.label(format!("{what} {}", list.join(", ")));
                     }
                     self.kind_facts(ui, &k);
                 });
@@ -1116,6 +1158,7 @@ impl Play {
                             kind,
                             cell: None,
                             at: None,
+                            full,
                         });
                     }
                 }
@@ -1136,11 +1179,11 @@ impl Play {
 
     /// Divisions this base can raise as a whole.
     fn division_cards(&mut self, ui: &mut Ui, city: u32, base: usize, have: f64, quick: f64) {
-        let size = self.game.cities[city as usize].building(base);
-        let size = size.map_or(1, |b| b.size);
+        let lines = self.game.cities[city as usize].building(base);
+        let lines = lines.map_or(1, |b| self.game.lines(b));
         let presets = self.game.nations[PLAYER as usize].presets.clone();
         for (i, p) in presets.iter().enumerate() {
-            let (cost, days, from) = self.game.preset_cost(PLAYER, p, size);
+            let (cost, days, from) = self.game.preset_cost(PLAYER, p, lines);
             let science = self.game.science(PLAYER);
             let known = |u: &(usize, u32)| science.has(self.game.standard(PLAYER, u.0).tech);
             if from != Some(base) || !p.units.iter().all(known) {

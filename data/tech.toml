@@ -35,7 +35,7 @@ branches = [
 [smoothbore]
 name = "Smoothbore guns"
 branch = "land"
-year = 1964
+year = 4
 cost = 6700
 days = 280
 about = "Tank guns that hit harder"
@@ -48,7 +48,7 @@ arms = { damage = 1.2 }
 [ifv]
 name = "Infantry fighting vehicles"
 branch = "land"
-year = 1966
+year = 6
 cost = 11500
 days = 300
 about = "Tracked carriers with a cannon of their own"
@@ -61,7 +61,7 @@ arms = { damage = 1.25 }
 [turbo_diesel]
 name = "Turbocharged diesels"
 branch = "land"
-year = 1967
+year = 7
 cost = 14000
 days = 310
 about = "More power for tanks and carriers"
@@ -73,7 +73,7 @@ unit = { speed = 1.12 }
 [body_armour]
 name = "Body armour"
 branch = "land"
-year = 1969
+year = 9
 cost = 20000
 days = 330
 about = "Vests and helmets that stop splinters"
@@ -85,7 +85,7 @@ unit = { hp = 1.12 }
 [anti_tank]
 name = "Anti-tank missiles"
 branch = "land"
-year = 1968
+year = 8
 cost = 17000
 days = 320
 needs = ["smoothbore"]
@@ -94,7 +94,7 @@ about = "Wire-guided missiles for a company that hunts tanks"
 [rocket_artillery]
 name = "Rocket artillery"
 branch = "land"
-year = 1970
+year = 10
 cost = 23000
 days = 340
 about = "Whole salvos of rockets at long range"
@@ -102,7 +102,7 @@ about = "Whole salvos of rockets at long range"
 [long_shells]
 name = "Extended-range shells"
 branch = "land"
-year = 1972
+year = 12
 cost = 30000
 days = 360
 about = "Shells that fly further"
@@ -115,7 +115,7 @@ arms = { range = 1.25 }
 [night_vision]
 name = "Night vision"
 branch = "land"
-year = 1974
+year = 14
 cost = 37500
 days = 380
 needs = ["body_armour"]
@@ -129,7 +129,7 @@ arms = { hit = 1.1 }
 [composite_armour]
 name = "Composite armour"
 branch = "land"
-year = 1975
+year = 15
 cost = 41500
 days = 390
 needs = ["smoothbore"]
@@ -142,7 +142,7 @@ unit = { hp = 1.25 }
 [fire_control]
 name = "Laser fire control"
 branch = "land"
-year = 1977
+year = 17
 cost = 49500
 days = 410
 needs = ["night_vision"]
@@ -155,7 +155,7 @@ arms = { hit = 1.2 }
 [tank_turbine]
 name = "Tank turbines"
 branch = "land"
-year = 1980
+year = 20
 cost = 62500
 days = 440
 needs = ["turbo_diesel"]
@@ -168,7 +168,7 @@ unit = { speed = 1.28 }
 [heavy_rounds]
 name = "Heavy metal rounds"
 branch = "land"
-year = 1981
+year = 21
 cost = 67000
 days = 450
 needs = ["smoothbore", "composite_armour"]
@@ -182,7 +182,7 @@ arms = { damage = 1.45 }
 [reactive_armour]
 name = "Reactive armour"
 branch = "land"
-year = 1983
+year = 23
 cost = 76000
 days = 470
 needs = ["composite_armour"]
@@ -195,7 +195,7 @@ unit = { hp = 1.4 }
 [guided_shells]
 name = "Laser-guided shells"
 branch = "land"
-year = 1985
+year = 25
 cost = 86000
 days = 490
 needs = ["long_shells", "fire_control"]
@@ -208,7 +208,7 @@ arms = { range = 1.3, hit = 1.35 }
 [thermal_sights]
 name = "Thermal sights"
 branch = "land"
-year = 1988
+year = 28
 cost = 101000
 days = 520
 needs = ["fire_control"]
@@ -222,7 +222,7 @@ arms = { hit = 1.25 }
 [modular_armour]
 name = "Modular armour"
 branch = "land"
-year = 1993
+year = 33
 cost = 128000
 days = 570
 needs = ["reactive_armour"]
@@ -235,7 +235,7 @@ unit = { hp = 1.6 }
 [missile_boats]
 name = "Naval missile systems"
 branch = "sea"
-year = 1961
+year = 1
 cost = 1500
 days = 250
 about = "Ships built around missiles"
@@ -243,7 +243,7 @@ about = "Ships built around missiles"
 [nuclear_boats]
 name = "Naval reactors"
 branch = "sea"
-year = 1961
+year = 1
 cost = 1500
 days = 250
 about = "Submarines that hardly ever surface"
@@ -251,7 +251,7 @@ about = "Submarines that hardly ever surface"
 [sub_missiles]
 name = "Submarine-launched missiles"
 branch = "sea"
-year = 1964
+year = 4
 cost = 6700
 days = 280
 needs = ["nuclear_boats", "icbm"]
@@ -260,7 +260,7 @@ about = "Missiles hidden under the sea"
 [gas_turbines]
 name = "Marine gas turbines"
 branch = "sea"
-year = 1968
+year = 8
 cost = 17000
 days = 320
 about = "Ships that sprint"
@@ -272,7 +272,7 @@ unit = { speed = 1.14 }
 [towed_sonar]
 name = "Towed sonar"
 branch = "sea"
-year = 1973
+year = 13
 cost = 33500
 days = 370
 about = "A long tail of microphones"
@@ -284,7 +284,7 @@ unit = { sonar = 1.35 }
 [guided_torpedoes]
 name = "Wire-guided torpedoes"
 branch = "sea"
-year = 1972
+year = 12
 cost = 30000
 days = 360
 about = "Torpedoes steered all the way"
@@ -297,7 +297,7 @@ arms = { hit = 1.2, range = 1.25 }
 [sea_skimmers]
 name = "Sea-skimming missiles"
 branch = "sea"
-year = 1975
+year = 15
 cost = 41500
 days = 390
 needs = ["missile_boats"]
@@ -311,7 +311,7 @@ arms = { hit = 1.2, range = 1.2 }
 [quiet_screws]
 name = "Quiet propellers"
 branch = "sea"
-year = 1977
+year = 17
 cost = 49500
 days = 410
 needs = ["nuclear_boats"]
@@ -324,7 +324,7 @@ unit = { signature = 0.8 }
 [ship_steel]
 name = "Splinter-proof hulls"
 branch = "sea"
-year = 1978
+year = 18
 cost = 53500
 days = 420
 about = "Ships that survive a hit"
@@ -336,7 +336,7 @@ unit = { hp = 1.2 }
 [hovercraft]
 name = "Landing hovercraft"
 branch = "sea"
-year = 1984
+year = 24
 cost = 81000
 days = 480
 needs = ["gas_turbines"]
@@ -349,7 +349,7 @@ unit = { speed = 1.35 }
 [combined_turbines]
 name = "Combined turbines"
 branch = "sea"
-year = 1985
+year = 25
 cost = 86000
 days = 490
 needs = ["gas_turbines"]
@@ -362,7 +362,7 @@ unit = { speed = 1.27 }
 [silent_tiles]
 name = "Rubber hull tiles"
 branch = "sea"
-year = 1986
+year = 26
 cost = 91000
 days = 500
 needs = ["quiet_screws"]
@@ -375,7 +375,7 @@ unit = { signature = 0.6 }
 [vertical_launch]
 name = "Vertical launchers"
 branch = "sea"
-year = 1986
+year = 26
 cost = 91000
 days = 500
 needs = ["sea_skimmers"]
@@ -389,7 +389,7 @@ arms = { magazine = 1.5, reload = 0.7 }
 [digital_sonar]
 name = "Digital sonar"
 branch = "sea"
-year = 1988
+year = 28
 cost = 101000
 days = 520
 needs = ["towed_sonar", "microchips"]
@@ -402,7 +402,7 @@ unit = { sonar = 1.75 }
 [stealth_hulls]
 name = "Angled hulls"
 branch = "sea"
-year = 1993
+year = 33
 cost = 128000
 days = 570
 needs = ["ship_steel", "stealth"]
@@ -415,7 +415,7 @@ unit = { signature = 0.6 }
 [swept_strike]
 name = "Strike aircraft"
 branch = "air"
-year = 1962
+year = 2
 cost = 2900
 days = 260
 about = "Fast jets that carry bombs and missiles"
@@ -423,7 +423,7 @@ about = "Fast jets that carry bombs and missiles"
 [drop_tanks]
 name = "Drop tanks"
 branch = "air"
-year = 1962
+year = 2
 cost = 2900
 days = 260
 about = "More fuel, and more drag"
@@ -436,7 +436,7 @@ unit = { range = 1.3, speed = 0.93 }
 [helicopters]
 name = "Turbine helicopters"
 branch = "air"
-year = 1962
+year = 2
 cost = 2900
 days = 260
 about = "Helicopters for ships, and companies that ride in them"
@@ -444,7 +444,7 @@ about = "Helicopters for ships, and companies that ride in them"
 [turbofans]
 name = "Turbofans"
 branch = "air"
-year = 1965
+year = 5
 cost = 9000
 days = 290
 about = "Jets that burn less"
@@ -456,7 +456,7 @@ unit = { range = 1.18, speed = 1.03 }
 [attack_helicopters]
 name = "Attack helicopters"
 branch = "air"
-year = 1969
+year = 9
 cost = 20000
 days = 330
 needs = ["helicopters", "anti_tank"]
@@ -465,7 +465,7 @@ about = "Gunships that hunt tanks"
 [countermeasures]
 name = "Flares and chaff"
 branch = "air"
-year = 1970
+year = 10
 cost = 23000
 days = 340
 about = "Aircraft that throw missiles off"
@@ -477,7 +477,7 @@ unit = { hp = 1.15 }
 [afterburners]
 name = "Afterburning turbofans"
 branch = "air"
-year = 1974
+year = 14
 cost = 37500
 days = 380
 needs = ["turbofans"]
@@ -490,7 +490,7 @@ unit = { range = 1.32, speed = 1.12 }
 [composite_blades]
 name = "Composite rotor blades"
 branch = "air"
-year = 1978
+year = 18
 cost = 53500
 days = 420
 needs = ["helicopters"]
@@ -503,7 +503,7 @@ unit = { speed = 1.15, range = 1.2, hp = 1.1 }
 [fly_by_wire]
 name = "Fly-by-wire"
 branch = "air"
-year = 1979
+year = 19
 cost = 58000
 days = 430
 needs = ["afterburners", "microchips"]
@@ -517,7 +517,7 @@ arms = { hit = 1.08 }
 [stealth]
 name = "Stealth aircraft"
 branch = "air"
-year = 1983
+year = 23
 cost = 76000
 days = 470
 needs = ["fly_by_wire"]
@@ -526,7 +526,7 @@ about = "An aircraft that radar hardly sees"
 [radar_paint]
 name = "Radar-absorbing paint"
 branch = "air"
-year = 1985
+year = 25
 cost = 86000
 days = 490
 needs = ["stealth"]
@@ -540,7 +540,7 @@ unit = { signature = 0.65 }
 [towed_decoys]
 name = "Towed decoys"
 branch = "air"
-year = 1989
+year = 29
 cost = 106500
 days = 530
 needs = ["countermeasures"]
@@ -553,7 +553,7 @@ unit = { hp = 1.32 }
 [supercruise]
 name = "Supercruise engines"
 branch = "air"
-year = 1991
+year = 31
 cost = 117000
 days = 550
 needs = ["afterburners"]
@@ -566,7 +566,7 @@ unit = { range = 1.5, speed = 1.25 }
 [icbm]
 name = "Long-range rockets"
 branch = "missiles"
-year = 1961
+year = 1
 cost = 1500
 days = 250
 about = "Missiles that reach the other side of the world"
@@ -574,7 +574,7 @@ about = "Missiles that reach the other side of the world"
 [area_defence]
 name = "Area air defence"
 branch = "missiles"
-year = 1961
+year = 1
 cost = 1500
 days = 250
 about = "Batteries that cover a whole region"
@@ -582,7 +582,7 @@ about = "Batteries that cover a whole region"
 [radar_homing]
 name = "Radar-homing missiles"
 branch = "missiles"
-year = 1963
+year = 3
 cost = 4600
 days = 270
 about = "Air combat beyond sight"
@@ -595,7 +595,7 @@ arms = { range = 1.25, hit = 1.1 }
 [radar_hunters]
 name = "Radar hunters"
 branch = "missiles"
-year = 1965
+year = 5
 cost = 9000
 days = 290
 needs = ["radar_homing"]
@@ -609,7 +609,7 @@ arms = { hit = 1.2, range = 1.2 }
 [guided_bombs]
 name = "Laser-guided bombs"
 branch = "missiles"
-year = 1971
+year = 11
 cost = 26500
 days = 350
 needs = ["swept_strike"]
@@ -623,7 +623,7 @@ arms = { hit = 1.3 }
 [solid_fuel]
 name = "Solid rocket fuel"
 branch = "missiles"
-year = 1966
+year = 6
 cost = 11500
 days = 300
 needs = ["icbm"]
@@ -636,7 +636,7 @@ arms = { reload = 0.7, range = 1.1 }
 [missile_shield]
 name = "Missile shield"
 branch = "missiles"
-year = 1976
+year = 16
 cost = 45500
 days = 400
 needs = ["area_defence", "phased_array"]
@@ -650,7 +650,7 @@ arms = { hit = 1.2, range = 1.15 }
 [cruise]
 name = "Cruise missiles"
 branch = "missiles"
-year = 1978
+year = 18
 cost = 53500
 days = 420
 needs = ["turbofans", "microchips"]
@@ -659,7 +659,7 @@ about = "Small, low and exact"
 [terrain_maps]
 name = "Terrain-reading guidance"
 branch = "missiles"
-year = 1987
+year = 27
 cost = 96000
 days = 510
 needs = ["cruise"]
@@ -673,7 +673,7 @@ arms = { hit = 1.2, range = 1.3 }
 [all_aspect]
 name = "All-aspect seekers"
 branch = "missiles"
-year = 1979
+year = 19
 cost = 58000
 days = 430
 needs = ["radar_homing"]
@@ -687,7 +687,7 @@ arms = { range = 1.35, hit = 1.25 }
 [many_warheads]
 name = "Multiple warheads"
 branch = "missiles"
-year = 1981
+year = 21
 cost = 67000
 days = 450
 needs = ["solid_fuel"]
@@ -701,7 +701,7 @@ arms = { damage = 1.4 }
 [hit_to_kill]
 name = "Hit-to-kill interceptors"
 branch = "missiles"
-year = 1991
+year = 31
 cost = 117000
 days = 550
 needs = ["missile_shield"]
@@ -715,7 +715,7 @@ arms = { hit = 1.45, range = 1.35 }
 [active_seekers]
 name = "Active radar missiles"
 branch = "missiles"
-year = 1991
+year = 31
 cost = 117000
 days = 550
 needs = ["all_aspect"]
@@ -729,7 +729,7 @@ arms = { range = 1.8, hit = 1.4 }
 [satellite_bombs]
 name = "Satellite-guided bombs"
 branch = "missiles"
-year = 1995
+year = 35
 cost = 139500
 days = 590
 needs = ["guided_bombs", "navigation"]
@@ -743,7 +743,7 @@ arms = { hit = 1.6, range = 1.4 }
 [jamming]
 name = "Radar jamming"
 branch = "sensors"
-year = 1961
+year = 1
 cost = 1500
 days = 250
 about = "Aircraft and companies that blind radar"
@@ -751,7 +751,7 @@ about = "Aircraft and companies that blind radar"
 [early_warning]
 name = "Airborne early warning"
 branch = "sensors"
-year = 1964
+year = 4
 cost = 6700
 days = 280
 about = "A radar that looks down from the sky"
@@ -759,7 +759,7 @@ about = "A radar that looks down from the sky"
 [pulse_doppler]
 name = "Pulse-Doppler radar"
 branch = "sensors"
-year = 1970
+year = 10
 cost = 23000
 days = 340
 about = "Finds low flyers against the ground"
@@ -770,7 +770,7 @@ unit = { radar = 1.18 }
 [receivers]
 name = "Broadband receivers"
 branch = "sensors"
-year = 1972
+year = 12
 cost = 30000
 days = 360
 about = "Hears radars from further away"
@@ -781,7 +781,7 @@ unit = { esm = 1.35 }
 [phased_array]
 name = "Phased-array radar"
 branch = "sensors"
-year = 1975
+year = 15
 cost = 41500
 days = 390
 needs = ["pulse_doppler"]
@@ -793,7 +793,7 @@ unit = { radar = 1.35 }
 [digital_jammers]
 name = "Digital jammers"
 branch = "sensors"
-year = 1983
+year = 23
 cost = 76000
 days = 470
 needs = ["jamming", "microchips"]
@@ -805,7 +805,7 @@ unit = { jam = 1.35 }
 [low_noise_radar]
 name = "Quiet radar"
 branch = "sensors"
-year = 1992
+year = 32
 cost = 122500
 days = 560
 needs = ["phased_array", "digital_jammers"]
@@ -817,7 +817,7 @@ unit = { radar = 1.55 }
 [satellites]
 name = "Reconnaissance satellites"
 branch = "space"
-year = 1962
+year = 2
 cost = 2900
 days = 260
 needs = ["icbm"]
@@ -826,7 +826,7 @@ about = "Eyes above every border"
 [signal_satellites]
 name = "Signals satellites"
 branch = "space"
-year = 1966
+year = 6
 cost = 11500
 days = 300
 needs = ["satellites"]
@@ -835,7 +835,7 @@ about = "Ears above every border"
 [digital_imaging]
 name = "Digital imaging"
 branch = "space"
-year = 1977
+year = 17
 cost = 49500
 days = 410
 needs = ["satellites", "microchips"]
@@ -848,7 +848,7 @@ unit = { sight = 1.3, radar = 1.3, esm = 1.2 }
 [navigation]
 name = "Satellite navigation"
 branch = "space"
-year = 1986
+year = 26
 cost = 91000
 days = 500
 needs = ["signal_satellites", "microchips"]
@@ -858,7 +858,7 @@ nation = { transport = 1.1 }
 [containers]
 name = "Container shipping"
 branch = "industry"
-year = 1962
+year = 2
 cost = 2900
 days = 260
 about = "Goods move in boxes, and move faster"
@@ -867,7 +867,7 @@ nation = { transport = 1.15 }
 [offshore]
 name = "Offshore drilling"
 branch = "industry"
-year = 1961
+year = 1
 cost = 1500
 days = 250
 about = "Rigs and platforms that stand in the sea"
@@ -875,7 +875,7 @@ about = "Rigs and platforms that stand in the sea"
 [motorways]
 name = "Motorways"
 branch = "industry"
-year = 1963
+year = 3
 cost = 4600
 days = 270
 about = "Wide roads for heavy traffic"
@@ -884,7 +884,7 @@ nation = { transport = 1.08 }
 [automation]
 name = "Assembly automation"
 branch = "industry"
-year = 1964
+year = 4
 cost = 6700
 days = 280
 about = "Machines take over the heavy work"
@@ -893,7 +893,7 @@ nation = { build = 1.1 }
 [high_yield]
 name = "High-yield crops"
 branch = "industry"
-year = 1966
+year = 6
 cost = 11500
 days = 300
 about = "The same fields feed more people"
@@ -902,7 +902,7 @@ nation = { farms = 1.15 }
 [reactors]
 name = "Nuclear power"
 branch = "industry"
-year = 1967
+year = 7
 cost = 14000
 days = 310
 about = "Cheap power for every factory"
@@ -911,7 +911,7 @@ nation = { factories = 1.15 }
 [computers]
 name = "Computers"
 branch = "industry"
-year = 1968
+year = 8
 cost = 17000
 days = 320
 about = "Faster calculations, faster science"
@@ -920,7 +920,7 @@ nation = { research = 1.12 }
 [strip_mining]
 name = "Giant excavators"
 branch = "industry"
-year = 1970
+year = 10
 cost = 23000
 days = 340
 about = "Mines give more"
@@ -929,7 +929,7 @@ nation = { mines = 1.2 }
 [microchips]
 name = "Microchips"
 branch = "industry"
-year = 1973
+year = 13
 cost = 33500
 days = 370
 needs = ["computers"]
@@ -939,7 +939,7 @@ nation = { research = 1.12 }
 [machine_tools]
 name = "Computer-run machine tools"
 branch = "industry"
-year = 1976
+year = 16
 cost = 45500
 days = 400
 needs = ["automation", "computers"]
@@ -949,7 +949,7 @@ nation = { build = 1.12 }
 [fast_rail]
 name = "High-speed rail"
 branch = "industry"
-year = 1978
+year = 18
 cost = 53500
 days = 420
 needs = ["motorways"]
@@ -959,7 +959,7 @@ nation = { transport = 1.12 }
 [robots]
 name = "Industrial robots"
 branch = "industry"
-year = 1984
+year = 24
 cost = 81000
 days = 480
 needs = ["machine_tools", "microchips"]
@@ -969,7 +969,7 @@ nation = { factories = 1.2, build = 1.08 }
 [biotech]
 name = "Modern fertiliser"
 branch = "industry"
-year = 1986
+year = 26
 cost = 91000
 days = 500
 needs = ["high_yield"]
@@ -979,7 +979,7 @@ nation = { farms = 1.15 }
 [networks]
 name = "Computer networks"
 branch = "industry"
-year = 1990
+year = 30
 cost = 111500
 days = 540
 needs = ["microchips"]

@@ -240,7 +240,7 @@ impl Game {
                 .province_cities(seat)
                 .iter()
                 .flat_map(|&c| &self.cities[c as usize].buildings)
-                .any(|b| b.work.is_some())
+                .any(|b| !b.work.is_empty())
     }
 
     pub(crate) fn next_harvest(&self, nation: u8, seat: u32) -> Option<Step> {
@@ -440,14 +440,19 @@ impl Game {
             let c = &self.cities[city as usize];
             for (slot, b) in c.buildings.iter().enumerate() {
                 let k = &self.content.buildings[b.kind];
-                if b.work.is_some() || b.size == 0 || b.firm.is_some() || !of(k) {
+                if b.size == 0 || b.firm.is_some() || !of(k) {
                     continue;
                 }
+                let free = |up| b.doing(up).is_none();
                 let upgrade = match plan.upgrade {
                     Growth::Off => None,
                     Growth::Need => self.need(city, b),
-                    Growth::Level(l) if b.size < l.min(k.max_level) => Some(Upgrade::Size),
-                    Growth::Level(l) if b.facilities < l.min(k.max_level) => {
+                    Growth::Level(l) if b.size < l.min(k.max_level) && free(Upgrade::Size) => {
+                        Some(Upgrade::Size)
+                    }
+                    Growth::Level(l)
+                        if b.facilities < l.min(k.max_level) && free(Upgrade::Facilities) =>
+                    {
                         Some(Upgrade::Facilities)
                     }
                     Growth::Level(_) => None,
@@ -502,16 +507,22 @@ impl Game {
                 b.size < c.buildings[0].size && c.waiting > r.full * 12.0 * self.travellers(c)
             }
         };
-        if bigger && b.size < k.max_level {
+        if bigger && b.size < k.max_level && b.doing(Upgrade::Size).is_none() {
             return Some(Upgrade::Size);
         }
         let plain = match k.role {
             Role::Center => c.happiness < r.unhappy,
             Role::Port | Role::Industry | Role::Airport | Role::Research => true,
-            Role::Military => false,
+            // Units wait in line there.
+            Role::Military => {
+                let line = self.jobs.iter().filter(|j| j.city == city);
+                let here = line.filter(|j| self.content.units[j.kind].from == b.kind);
+                here.count() as u32 > self.lines(b)
+            }
             Role::Outpost => k.harvest > 0.0,
         };
-        (plain && b.facilities < b.size).then_some(Upgrade::Facilities)
+        let free = b.doing(Upgrade::Facilities).is_none();
+        (plain && free && b.facilities < b.size).then_some(Upgrade::Facilities)
     }
 
     /// Land next to the province that is worth the most to it.

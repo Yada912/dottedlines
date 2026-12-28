@@ -57,7 +57,12 @@ impl Game {
 
     /// The price of a preset with its discount, the days it takes in a base of
     /// this size, and the building it comes from.
-    pub fn preset_cost(&self, nation: u8, preset: &Preset, size: u8) -> (f64, f64, Option<usize>) {
+    pub fn preset_cost(
+        &self,
+        nation: u8,
+        preset: &Preset,
+        lines: u32,
+    ) -> (f64, f64, Option<usize>) {
         let rules = &self.content.rules.division;
         let (mut cost, mut days, mut longest) = (0.0, 0.0, 0.0f64);
         for &(design, count) in &preset.units {
@@ -70,7 +75,7 @@ impl Game {
         let from = from.map(|u| self.standard(nation, u.0).from);
         (
             cost * (1.0 - rules.discount),
-            longest.max(days / size.max(1) as f64),
+            longest.max(days / lines.max(1) as f64),
             from,
         )
     }
@@ -106,7 +111,7 @@ impl Game {
         let cut = self.content.rules.division.discount;
         for &(design, count) in &p.units {
             for _ in 0..count {
-                self.raise(nation, city, design, None, None)?;
+                self.raise(nation, city, design, None, None, false)?;
                 let back = self.standard(nation, design).cost * cut;
                 let n = &mut self.nations[nation as usize];
                 n.money += back;

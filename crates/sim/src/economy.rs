@@ -382,7 +382,7 @@ impl Game {
             pos,
             size,
             facilities,
-            work: None,
+            work: Vec::new(),
             broken: 0.0,
             firm: None,
             leased: false,
@@ -467,11 +467,11 @@ impl Game {
             firm: None,
             leased: false,
             facilities: 1,
-            work: Some(Work {
+            work: vec![Work {
                 upgrade: Upgrade::Size,
                 days,
                 done: 0.0,
-            }),
+            }],
         });
         Ok(id)
     }
@@ -554,23 +554,24 @@ impl Game {
         if b.firm.is_some() {
             return Err("The company that runs it decides that".into());
         }
-        if b.work.is_some() {
-            return Err(format!(
-                "The {} is being worked on",
-                kind.name.to_lowercase()
-            ));
+        let name = kind.name.to_lowercase();
+        if b.size == 0 {
+            return Err(format!("The {name} is not finished yet"));
         }
-        let level = match up {
-            Upgrade::Size => b.size,
-            Upgrade::Facilities => b.facilities,
-        } + 1;
+        if b.doing(up).is_some() {
+            return Err(match up {
+                Upgrade::Size => format!("The {name} is already being enlarged"),
+                Upgrade::Facilities => format!("The {name} is already being improved"),
+            });
+        }
+        let level = b.level(up) + 1;
         if level > kind.max_level {
             return Err("Already at the highest level".into());
         }
         let (cost, days) = self.upgrade_cost(b.kind, level, up);
         self.pay(nation, cost)?;
         self.nations[nation as usize].this_month.building -= cost;
-        self.cities[city as usize].buildings[slot].work = Some(Work {
+        self.cities[city as usize].buildings[slot].work.push(Work {
             upgrade: up,
             days,
             done: 0.0,
@@ -633,17 +634,18 @@ impl Game {
         for (i, c) in self.cities.iter_mut().enumerate() {
             let speed = c.work_speed();
             for b in &mut c.buildings {
-                let Some(w) = &mut b.work else { continue };
-                w.done += speed;
-                if w.done < w.days {
-                    continue;
+                for w in &mut b.work {
+                    w.done += speed;
+                    if w.done < w.days {
+                        continue;
+                    }
+                    match w.upgrade {
+                        Upgrade::Size => b.size += 1,
+                        Upgrade::Facilities => b.facilities += 1,
+                    }
+                    finished.push((i as u32, b.kind, b.size, w.upgrade, b.cell, b.id));
                 }
-                match w.upgrade {
-                    Upgrade::Size => b.size += 1,
-                    Upgrade::Facilities => b.facilities += 1,
-                }
-                finished.push((i as u32, b.kind, b.size, w.upgrade, b.cell, b.id));
-                b.work = None;
+                b.work.retain(|w| w.done < w.days);
             }
         }
         for (city, kind, size, up, cell, id) in finished {

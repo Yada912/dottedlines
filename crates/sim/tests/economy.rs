@@ -76,7 +76,7 @@ fn build(g: &mut Game, city: usize, role: Role, size: u8) {
     for level in 1..=size {
         while has(&g.cities[city]) < level {
             for b in &mut g.cities[city].buildings {
-                if let Some(w) = &mut b.work {
+                for w in &mut b.work {
                     w.done = w.days;
                 }
             }
@@ -209,4 +209,33 @@ fn work_and_low_taxes_let_people_buy_more() {
     let busy = power(&c);
     c.tax = 0.5;
     assert!(busy > idle + 0.05 && power(&c) < busy - 0.1);
+}
+
+#[test]
+fn size_and_facilities_are_improved_at_the_same_time() {
+    use dl_sim::game::Upgrade;
+    let mut g = setup();
+    build(&mut g, 0, Role::Port, 1);
+    let slot = |g: &Game| {
+        let port = |b: &dl_sim::game::Building| g.content.buildings[b.kind].role == Role::Port;
+        g.cities[0].buildings.iter().position(port).unwrap()
+    };
+    let slot = slot(&g);
+    g.nations[0].money = 1e6;
+    let up = |upgrade| Command::Upgrade {
+        city: 0,
+        slot,
+        upgrade,
+    };
+    g.apply(0, up(Upgrade::Size)).unwrap();
+    g.apply(0, up(Upgrade::Facilities)).unwrap();
+    assert!(g.apply(0, up(Upgrade::Size)).is_err());
+    let b = &g.cities[0].buildings[slot];
+    assert_eq!(b.work.len(), 2);
+    let days = b.work.iter().map(|w| w.days).fold(0.0, f64::max) as u32;
+    for _ in 0..days + 2 {
+        day(&mut g);
+    }
+    let b = &g.cities[0].buildings[slot];
+    assert_eq!((b.size, b.facilities), (2, 2));
 }

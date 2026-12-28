@@ -50,7 +50,7 @@ const NODE: Vec2 = Vec2::new(158.0, 40.0);
 const LANE: f32 = 50.0;
 const HEAD: f32 = 26.0;
 const NAMES: f32 = 78.0;
-const FIRST_YEAR: u32 = 1960;
+const FIRST_YEAR: u32 = 0;
 
 /// What a number of a technology is called, and whether more is better.
 fn stat_name(stat: &str) -> (&'static str, bool) {
@@ -268,7 +268,7 @@ impl Play {
             p.line_segment([pos2(x, o.y + HEAD), pos2(x, rect.bottom())], today);
 
             let place = |t: usize| {
-                let x = NAMES + (techs[t].year.max(FIRST_YEAR) - FIRST_YEAR) as f32 * YEAR;
+                let x = NAMES + (techs[t].year - FIRST_YEAR) as f32 * YEAR;
                 let y = HEAD + lane[t] as f32 * LANE + (LANE - NODE.y) / 2.0;
                 Rect::from_min_size(o + vec2(x + 4.0, y), NODE)
             };
@@ -964,7 +964,7 @@ impl Play {
             }
         }
         ui.add_space(6.0);
-        let text = "Compared with the plain unit of 1960";
+        let text = "Compared with the plain unit of year 0";
         ui.label(RichText::new(text).small().color(DIM));
     }
 
@@ -1200,9 +1200,10 @@ impl Play {
                 let base = &self.game.content.buildings[from];
                 row(ui, "Raised at", base.name.clone());
                 section(ui, "Time");
-                for size in [1u8, 2, 4] {
-                    let days = self.game.preset_cost(PLAYER, preset, size).1;
-                    let name = format!("{} of size {size}", base.name);
+                for level in [1u32, 2, 4] {
+                    let lines = self.game.content.rules.war.lines + level;
+                    let days = self.game.preset_cost(PLAYER, preset, lines).1;
+                    let name = format!("Facilities {level}");
                     row(ui, &name, format!("{days:.0} days"));
                 }
                 ui.add_space(6.0);

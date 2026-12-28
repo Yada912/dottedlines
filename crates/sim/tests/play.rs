@@ -565,7 +565,7 @@ fn big_neighbours_become_one_city() {
     let names: Vec<String> = g.cities.iter().map(|c| c.name.clone()).collect();
     for c in [first, next] {
         g.cities[c as usize].buildings[0].size = 4;
-        g.cities[c as usize].buildings[0].work = None;
+        g.cities[c as usize].buildings[0].work.clear();
     }
     let people = g.cities[0].population + g.cities[next as usize].population;
     g.apply(PLAYER, merge).unwrap();

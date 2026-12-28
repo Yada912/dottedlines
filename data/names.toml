@@ -11,6 +11,9 @@ player_color = "#5AB4E5"
 # One for each rival, so this is also how many there can be.
 colors = ["#D9774A", "#B9A33F", "#A86FB5", "#C9566B", "#6FA86A", "#8C9BD6", "#CF9A5E", "#5FA69A", "#B5C26A", "#D58BB0", "#9C7B5B"]
 
+# Storms and hurricanes take these in turn.
+storms = ["Adara", "Bram", "Cela", "Dorin", "Esk", "Fenna", "Galen", "Hesta", "Ivo", "Jorun", "Kael", "Lunet", "Marek", "Nerys", "Orlo", "Petra", "Quill", "Rhona", "Soren", "Tamsin", "Ulric", "Vela", "Wystan", "Xanthe", "Yorick", "Zelda"]
+
 [cultures.northern]
 name = "Northern"
 roots = ["Hal", "Sund", "Vest", "Nor", "Skar", "Bjorn", "Fjel", "Ask", "Torv", "Ulv", "Grim", "Eid", "Lang", "Stor", "Ry"]

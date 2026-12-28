@@ -1,4 +1,4 @@
-# Everything a nation can command. Technology stops at about 1995.
+# Everything a nation can command. Technology stops at year 35.
 #
 # To make a variant, write `like = "id"` and only the fields that differ.
 #
@@ -24,6 +24,8 @@
 #   amphibious        fights at full strength right after a landing
 #   lift              land units it carries
 #   hangar            aircraft it carries
+#   wing              what comes with it when it is new, such as
+#                     { fighter = 4 }; the player can also raise it empty
 #   tanker            refuels aircraft in the air: km it gives for each km of its
 #                     own fuel
 #   pad               its hangar only takes helicopters
@@ -263,6 +265,7 @@ tech = "missile_boats"
 
 [frigate]
 hangar = 1
+wing = { naval_helicopter = 1 }
 pad = true
 name = "Frigate"
 domain = "sea"
@@ -284,6 +287,7 @@ ai_weight = 4
 
 [destroyer]
 hangar = 1
+wing = { naval_helicopter = 1 }
 pad = true
 like = "frigate"
 name = "Destroyer"
@@ -375,6 +379,7 @@ sight_km = 60
 radar_air_km = 120
 radar_sea_km = 80
 lift = 6
+wing = { marines = 4 }
 signature = 1.2
 ai_weight = 0
 
@@ -395,6 +400,7 @@ radar_air_km = 380
 radar_sea_km = 140
 esm_km = 300
 hangar = 6
+wing = { strike_fighter = 3, naval_helicopter = 1 }
 signature = 1.6
 ai_weight = 1
 
@@ -620,6 +626,7 @@ repair_cost = 3400
 hp = 260
 lift = 3
 hangar = 4
+wing = { marines = 2, naval_helicopter = 2 }
 tech = "helicopters"
 
 [nuclear_submarine]

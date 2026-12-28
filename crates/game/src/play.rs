@@ -143,6 +143,12 @@ pub struct Play {
     pub coverage: bool,
     /// Show the weather on the map.
     pub clouds: bool,
+    /// Show day and night on the map.
+    pub night: bool,
+    /// Slows every speed: halved this many times.
+    pub slow: u32,
+    /// Raise ships with what they usually carry.
+    pub full: bool,
     /// What the ground shows, and which chart was sent last on which day.
     pub chart: Chart,
     charted: (Chart, u64),
@@ -225,6 +231,9 @@ impl Play {
             political: false,
             coverage: false,
             clouds: true,
+            night: true,
+            slow: 0,
+            full: true,
             chart: Chart::Ground,
             charted: (Chart::Ground, 0),
             weather_open: false,
@@ -336,6 +345,7 @@ impl Play {
             chart: self.chart != Chart::Ground,
             nations,
             skies,
+            sun: self.daylight(),
         };
         overlay::ground(ui, &self.map, &self.camera, paint);
         let painter = ui.painter_at(rect);
@@ -348,7 +358,7 @@ impl Play {
         if self.speed == 0 || self.menu_open || !self.game.nations[PLAYER as usize].started {
             return;
         }
-        let rate = self.game.content.rules.hours_per_second[self.speed - 1];
+        let rate = self.rate();
         self.partial_step += dt * rate * STEPS_PER_HOUR as f64;
         // Slow computers run slower instead of freezing.
         let deadline = Instant::now() + Duration::from_millis(14);
@@ -702,6 +712,17 @@ impl Play {
         }
     }
 
+    /// Game hours in a second at the speed that is set.
+    pub fn rate(&self) -> f64 {
+        let all = &self.game.content.rules.hours_per_second;
+        let speed = if self.speed == 0 {
+            self.last_speed
+        } else {
+            self.speed
+        };
+        all[speed.max(1) - 1] / 2f64.powi(self.slow as i32)
+    }
+
     pub fn set_speed(&mut self, speed: usize) {
         if speed == 0 && self.speed > 0 {
             self.last_speed = self.speed;
@@ -736,6 +757,12 @@ impl Play {
         if hit(Key::Space) {
             let next = if self.speed == 0 { self.last_speed } else { 0 };
             self.set_speed(next);
+        }
+        if hit(Key::Minus) {
+            self.slow = (self.slow + 1).min(3);
+        }
+        if hit(Key::Plus) || hit(Key::Equals) {
+            self.slow = self.slow.saturating_sub(1);
         }
         let speeds = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5];
         for (i, k) in speeds.into_iter().enumerate() {
@@ -1005,6 +1032,7 @@ impl Play {
                             kind,
                             cell: Some(cell),
                             at: Some(at),
+                            full: false,
                         };
                         if self.send(raise) && !add {
                             self.tool = Tool::Select;
@@ -1049,8 +1077,8 @@ impl Play {
         if let Some((city, slot)) = here {
             let c = &self.game.cities[city as usize];
             let b = &c.buildings[slot];
-            if b.work.is_some() {
-                return Err(format!("{}'s {name} is being worked on", c.name));
+            if b.size == 0 || b.doing(Upgrade::Size).is_some() {
+                return Err(format!("{}'s {name} is already growing", c.name));
             }
             if b.size >= k.max_level {
                 return Err(format!("{}'s {name} is as big as it gets", c.name));

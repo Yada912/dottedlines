@@ -31,7 +31,7 @@ impl Game {
                     r.merge_size
                 ));
             }
-            if c.buildings.iter().any(|b| b.work.is_some()) {
+            if c.buildings.iter().any(|b| !b.work.is_empty()) {
                 return Err(format!("Wait for the work in {} to finish", c.name));
             }
         }

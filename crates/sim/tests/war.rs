@@ -150,6 +150,7 @@ fn units_are_raised_trained_and_grouped() {
                 kind,
                 cell: None,
                 at: None,
+                full: false,
             },
         )
         .unwrap();
@@ -947,4 +948,44 @@ fn crews_learn_from_exercises_and_fights() {
     let learned = |id: u32| w.g.unit(id).map_or(0.0, |u| u.xp);
     assert!(learned(a) + learned(b) > one.xp + before || w.g.unit(foe).is_none());
     assert!(learned(b) > 0.0, "fighting teaches too");
+}
+
+#[test]
+fn a_carrier_comes_with_its_aircraft() {
+    let mut w = setup(9.0);
+    let ship = w.kind("carrier");
+    let yard = w.g.content.units[ship].from;
+    let known = &mut w.g.nations[0].science.known;
+    known.iter_mut().for_each(|k| *k = true);
+    let has = w.g.cities[0].buildings.iter().any(|b| b.kind == yard);
+    assert!(has, "the test city has a naval yard");
+    let raise = |full| Command::Raise {
+        city: 0,
+        kind: ship,
+        cell: None,
+        at: None,
+        full,
+    };
+    w.g.nations[0].money = 1e6;
+    let (_, before) = w.g.support(0, yard);
+    w.g.apply(PLAYER, raise(false)).unwrap();
+    let empty = 1e6 - w.g.nations[0].money;
+    w.g.nations[0].money = 1e6;
+    w.g.apply(PLAYER, raise(true)).unwrap();
+    let full = 1e6 - w.g.nations[0].money;
+    let wing = w.g.wing(PLAYER, ship);
+    let count: u32 = wing.iter().map(|x| x.1).sum();
+    assert!(count > 1 && full > empty + 1000.0);
+    // Both are built at the same time.
+    for j in &mut w.g.jobs {
+        j.done = 1e4;
+    }
+    w.hours(25);
+    assert!(w.g.jobs.is_empty());
+    let born = w.g.units.iter().filter(|u| u.mother.is_some()).count();
+    assert_eq!(born as u32, count);
+    // They live on the ship and need no room on land.
+    assert_eq!(w.g.support(0, yard).1, before + 2);
+    let on = |u: &&dl_sim::units::Unit| matches!(u.based, Some(Host::Unit(_)));
+    assert_eq!(w.g.units.iter().filter(on).count() as u32, count);
 }

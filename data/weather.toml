@@ -12,6 +12,8 @@
 #   poleward    how strongly it turns away from the equator, as cyclones do
 #   look        "cloud", "swirl", "haze" or "snow", and its colour
 #   warn        named on the map, and reported when it reaches a city
+#   classes     what it is called as it gets stronger, with {} for its own name
+#               from names.toml. Stronger ones do more harm
 #
 # In the middle of it, these are multiplied. 1 is no change.
 #   sight, radar, orbit   how far eyes, radar and satellites see
@@ -60,7 +62,8 @@ farms = 1.15
 grounds = true
 
 [cyclone]
-name = "Cyclone"
+name = "Hurricane"
+classes = ["Tropical storm {}", "Hurricane {}, category 1", "Hurricane {}, category 2", "Hurricane {}, category 3", "Hurricane {}, category 4", "Hurricane {}, category 5"]
 on = "sea"
 temp = [24, 99]
 rain = [0.4, 9]
@@ -80,11 +83,12 @@ march = 0.5
 sail = 0.45
 fly = 0.6
 farms = 0.6
-harm = 0.09
+harm = 0.07
 grounds = true
 
 [gale]
 name = "Gale"
+classes = ["Gale {}", "Storm {}", "Severe storm {}"]
 on = "sea"
 temp = [-6, 16]
 rain = [0.3, 9]

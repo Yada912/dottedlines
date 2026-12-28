@@ -321,6 +321,10 @@ impl Game {
             self.standard(me, kind).cost,
             &self.content.units[kind].name.to_lowercase(),
         );
+        // With its aircraft, when there is money for them.
+        let wing = self.wing_price(me, kind);
+        let full = (cost + wing) * margin < money * 1.2;
+        let cost = if full { cost + wing } else { cost };
         let text = format!(
             "{} in {}",
             crate::economy::capital(&crate::economy::a(name)),
@@ -331,6 +335,7 @@ impl Game {
             kind,
             cell: None,
             at: None,
+            full,
         };
         Some((raise, cost, text))
     }

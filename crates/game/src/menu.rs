@@ -1,7 +1,7 @@
 //! The first screen: choose a world, see it turn, and start or load a game.
 
 use crate::custom;
-use crate::map_gl::{MAX_NATIONS, MapGl, Paint, Skies};
+use crate::map_gl::{MAX_NATIONS, MapGl, Paint, Skies, Sun};
 use crate::overlay;
 use crate::style::*;
 use crate::view::Camera;
@@ -254,6 +254,7 @@ impl Menu {
                     chart: false,
                     nations: vec![0.0; MAX_NATIONS * 3],
                     skies: Skies::default(),
+                    sun: Sun::default(),
                 },
             );
             let on_map = r.hover_pos().and_then(|at| p.camera.unproject(at));

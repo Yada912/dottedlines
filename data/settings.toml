@@ -431,8 +431,8 @@ name = "First year"
 about = "Technology of that time is known"
 whole = true
 set = "rules.tech.start_year"
-min = 1960
-max = 1995
+min = 0
+max = 35
 step = 1
 
 [weather]

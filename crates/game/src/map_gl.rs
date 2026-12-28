@@ -37,6 +37,18 @@ pub struct Paint {
     pub chart: bool,
     pub nations: Vec<f32>,
     pub skies: Skies,
+    pub sun: Sun,
+}
+
+/// Day and night for the shader.
+#[derive(Clone, Copy, Default)]
+pub struct Sun {
+    /// How dark the night is, 0 to 1.
+    pub dark: f32,
+    /// Longitude and latitude where it is noon, in radians.
+    pub at: [f32; 2],
+    /// Turns flat coordinates into longitude and latitude: scale, then offset.
+    pub flat: [f32; 4],
 }
 
 /// The weather in view, as the shader takes it.
@@ -248,6 +260,9 @@ impl MapGl {
             gl.uniform_1_f32(at("u_cell_size").as_ref(), view.cell_size);
             gl.uniform_1_f32(at("u_pixels").as_ref(), pixels);
             gl.uniform_1_f32(at("u_tint").as_ref(), paint.tint);
+            gl.uniform_1_f32(at("u_dark").as_ref(), paint.sun.dark);
+            gl.uniform_2_f32_slice(at("u_sun").as_ref(), &paint.sun.at);
+            gl.uniform_4_f32_slice(at("u_sun_flat").as_ref(), &paint.sun.flat);
             gl.uniform_1_i32(at("u_chart").as_ref(), paint.chart as i32);
             gl.uniform_3_f32_slice(at("u_nations").as_ref(), &paint.nations);
             let n = skies.at.len().min(MAX_SKIES);

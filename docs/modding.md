@@ -45,7 +45,7 @@ row of its `branch` and at its `year`. This one makes tank guns hit harder:
 [tungsten_rounds]
 name = "Tungsten rounds"
 branch = "land"
-year = 1978
+year = 18
 cost = 50000
 days = 420
 needs = ["smoothbore"]
@@ -170,7 +170,7 @@ This is `mods/coastal-war`, which is included and turned off.
 | Growth, crime, taxes, tariffs, game speeds | `rules.toml` |
 | Nation and city names | `names.toml` |
 
-The 1995 limit is only in the data: a mod can add newer weapons today. New kinds
+The limit at year 35 is only in the data: a mod can add newer weapons today. New kinds
 of behaviour, such as a new way of moving or a new class of unit with its own
 symbol, still need code.
 
